@@ -44,3 +44,6 @@ quarantine/
 Thumbs.db
 .vscode/
 .idea/
+
+# shipped detector assets (name lists, trained weights) are code, not runtime data
+!subnet/miner/data/
