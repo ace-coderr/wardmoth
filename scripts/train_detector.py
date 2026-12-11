@@ -114,6 +114,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=f"{HOME / 'train' / 'dataset.jsonl'},{HOME / 'train' / 'dataset_neg.jsonl'}",
                     help="comma-separated JSONL files")
+    ap.add_argument("--pypi-negatives", default=str(HOME / "train" / "dataset_neg_pypi.jsonl"),
+                    help="benign PyPI rows, used only for a false-alarm check, never for training")
     ap.add_argument("--l2", type=float, default=2.0)
     ap.add_argument("--epochs", type=int, default=400)
     ap.add_argument("--live-prior", type=float, default=0.02)
@@ -127,7 +129,13 @@ def main() -> None:
         if r["key"] not in seen:
             seen.add(r["key"])
             uniq.append(r)
-    rows = uniq
+    # npm is the scored ecosystem. PyPI rows never train the model: with no downloadable PyPI positives,
+    # PyPI negatives would only teach it that "PyPI" means benign.
+    pypi_rows = [r for r in uniq if r["ecosystem"] != "npm"]
+    if Path(args.pypi_negatives).exists():
+        pypi_rows += [json.loads(l) for l in Path(args.pypi_negatives).read_text().splitlines() if l.strip()]
+    pypi_rows = [r for r in {r["key"]: r for r in pypi_rows}.values() if r["label"] == 0]
+    rows = [r for r in uniq if r["ecosystem"] == "npm"]
     pos = [r for r in rows if r["label"] == 1]
     neg = [r for r in rows if r["label"] == 0]
     print(f"rows {len(rows)}: {len(pos)} malicious, {len(neg)} benign")
@@ -163,9 +171,17 @@ def main() -> None:
         "families": len({family(r['name']) for r in pos}),
     }
     final.save()
+    pypi_check = None
+    if pypi_rows:
+        ps = [final.predict(r["features"]) for r in pypi_rows]
+        pypi_check = {"benign_pypi_rows": len(ps),
+                      "share_flagged_at_0.5": sum(p >= 0.5 for p in ps) / len(ps),
+                      "share_flagged_at_0.8": sum(p >= 0.8 for p in ps) / len(ps),
+                      "note": "false-alarm sanity check on benign PyPI releases only. There are no PyPI positives, "
+                              "so this is not a measure of PyPI detection."}
     top = sorted(zip(final.features, final.weights), key=lambda t: -abs(t[1]))
     metrics = {"composition": comp, "time_split": time_eval, "family_split": fam_eval,
-               "live_prior": args.live_prior, "l2": args.l2,
+               "live_prior": args.live_prior, "l2": args.l2, "pypi_false_alarm_check": pypi_check,
                "weights": [{"feature": k, "weight": round(w, 4)} for k, w in top]}
     (REPO / "docs" / "DETECTOR_METRICS.json").write_text(json.dumps(metrics, indent=1))
     for name, ev in (("time split", time_eval), ("family split", fam_eval)):
@@ -176,6 +192,8 @@ def main() -> None:
             print(" ", eco, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in e.items()})
         for op in ev["operating_points"]:
             print("  ", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in op.items()})
+    if pypi_check:
+        print("\nPyPI false-alarm check (benign only, not a detection measure):", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in pypi_check.items() if k != "note"})
     print("\ntop weights:", [(k, round(w, 2)) for k, w in top[:14]])
 
 

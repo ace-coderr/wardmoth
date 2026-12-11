@@ -1,0 +1,90 @@
+"""Export the attack experiment's measured results for the Attack Lab and docs/ATTACKS.md.
+
+Reads only the running API and the validator's own log; nothing is edited by hand.
+
+    python scripts/export_attack_run.py [--api http://127.0.0.1:8000] [--exp ~/.wardmoth/experiment]
+
+Writes  web/data/attack-run.json            summary read by the Attack Lab
+        docs/attack-run/miners.json         per-miner state and chain incentive
+        docs/attack-run/rounds.json         every closed round in full
+        docs/attack-run/validator.log.gz    the raw validator log
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import shutil
+import time
+from pathlib import Path
+
+import httpx
+
+REPO = Path(__file__).resolve().parents[1]
+HONEST = "wardmoth-static"
+
+
+def strategy_of(model: str | None) -> str:
+    if not model:
+        return "unknown"
+    return "honest (static analysis + model)" if model.startswith(HONEST) else model.replace("attack-", "")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--api", default="http://127.0.0.1:8000")
+    ap.add_argument("--exp", default=str(Path.home() / ".wardmoth" / "experiment"))
+    a = ap.parse_args()
+    c = httpx.Client(timeout=60)
+    miners = c.get(f"{a.api}/v1/miners").json()
+    rounds_list = c.get(f"{a.api}/v1/rounds", params={"limit": 200}).json()["rounds"]
+    rounds = [c.get(f"{a.api}/v1/rounds/{r['round_id']}").json() for r in rounds_list]
+    net = c.get(f"{a.api}/v1/network").json()
+    if not rounds:
+        raise SystemExit("no closed round yet; nothing to export")
+
+    live = [m for m in miners["miners"] if m.get("axon") and m["uid"] != miners["owner_uid"]]
+    total_inc = sum(m["incentive"] for m in live) or 1.0
+    rows = []
+    for m in sorted(live, key=lambda m: -m["incentive"]):
+        r = m.get("latest_round") or {}
+        rows.append({"uid": m["uid"], "hotkey": m["hotkey"], "strategy": strategy_of(m.get("model")), "rounds": m["rounds"],
+                     "skill": r.get("skill"), "ema": m["ema"], "incentive": m["incentive"],
+                     "emission_share": m["incentive"] / total_inc, "eligible": m["eligible"],
+                     "answers": m["answers"], "failures": m["failures"]})
+    honest = [r for r in rows if r["strategy"].startswith("honest")]
+    cheaters = [r for r in rows if not r["strategy"].startswith("honest")]
+    if honest and cheaters:
+        best = max(cheaters, key=lambda r: r["emission_share"])
+        h = max(honest, key=lambda r: r["emission_share"])
+        if h["emission_share"] > best["emission_share"]:
+            verdict = (f"After {len(rounds)} scored round(s) the honest miner earned {h['emission_share']:.1%} of miner emission; "
+                       f"the best cheater ({best['strategy']}) earned {best['emission_share']:.1%}.")
+        else:
+            verdict = (f"After {len(rounds)} scored round(s) the honest miner earned {h['emission_share']:.1%} of miner emission "
+                       f"and {best['strategy']} earned {best['emission_share']:.1%}. The honest miner did NOT come out ahead.")
+    else:
+        verdict = f"{len(rounds)} scored round(s); no honest/cheater comparison available."
+    cfg = net.get("config") or {}
+    pos = sum(r["n_positives"] for r in rounds_list)
+    items = sum(r["n_items"] for r in rounds_list)
+    note = (f"{len(rounds)} rounds, {items} scored challenges, {pos} malicious releases, maturity "
+            f"{cfg.get('maturity_s', 0) / 3600:g} h, npm only, exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
+    out = {"note": note, "verdict": verdict, "miners": rows}
+    (REPO / "web" / "data").mkdir(exist_ok=True)
+    (REPO / "web" / "data" / "attack-run.json").write_text(json.dumps(out, indent=1))
+    d = REPO / "docs" / "attack-run"
+    d.mkdir(exist_ok=True)
+    (d / "miners.json").write_text(json.dumps(miners, indent=1))
+    (d / "rounds.json").write_text(json.dumps(rounds, indent=1))
+    log = Path(a.exp) / "logs" / "validator.log"
+    if log.exists():
+        with log.open("rb") as src, gzip.open(d / "validator.log.gz", "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    print(verdict)
+    for r in rows:
+        print(f"  uid {r['uid']:>2} {r['strategy']:34} rounds {r['rounds']} ema {r['ema']} share {r['emission_share']:.1%}")
+
+
+if __name__ == "__main__":
+    main()
