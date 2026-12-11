@@ -2,7 +2,7 @@
 
 ## What Wardmoth publishes
 
-For each new npm or PyPI release it samples, Wardmoth publishes a probability that the release is malicious, with short evidence strings (for example "install hook invokes an interpreter or downloader"), after the challenge deadline. It never publishes package contents, extracted payloads or working indicators beyond what is needed to explain a score.
+For each new npm or PyPI release it samples (only npm is scored; PyPI is monitored), Wardmoth publishes a probability that the release is malicious, with short evidence strings (for example "install hook invokes an interpreter or downloader"), after the challenge deadline. It never publishes package contents, extracted payloads or working indicators beyond what is needed to explain a score.
 
 A probability is an estimate. A high score does not mean a maintainer did something wrong, and a low score does not mean a release is safe. Use it as a second opinion next to your own review, not as a verdict about a person.
 

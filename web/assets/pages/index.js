@@ -8,6 +8,7 @@
     const hot = p !== null && p >= 0.8;
     const [e, rest] = [i.ecosystem, i.name + "@" + i.version];
     const chips = [];
+    if (e === "PyPI") chips.push(el("span", { class: "badge", title: "PyPI answers are shown but not part of any scoring round" }, "monitored, not scored"));
     if (i.first_publish) chips.push(el("span", { class: "badge amber" }, "first release"));
     if (i.label === 1) chips.push(el("span", { class: "badge bad" }, "confirmed malicious"));
     else if (i.label === 0) chips.push(el("span", { class: "badge ok" }, "no advisory"));
@@ -30,7 +31,7 @@
       WM.countUp(document.getElementById("s-rounds"), net ? net.counts.rounds : 0);
       feedBox.replaceChildren();
       if (!feed.items.length) {
-        feedBox.append(WM.empty(minP > 0 ? "Nothing at this risk level" : "No releases yet", minP > 0 ? "No judged release is at or above that probability right now. That is the normal state: most packages are fine." : "The validator has not challenged a release yet. New npm and PyPI releases appear here within moments of publication."));
+        feedBox.append(WM.empty(minP > 0 ? "Nothing at this risk level" : "No releases yet", minP > 0 ? "No judged release is at or above that probability right now. That is the normal state: most packages are fine." : "The validator has not challenged a release yet. New npm releases appear here within moments of publication."));
         return;
       }
       let fresh = false;

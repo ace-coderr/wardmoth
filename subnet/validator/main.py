@@ -35,7 +35,7 @@ from subnet.protocol.ledger import Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
-from subnet.scoring.families import cap_families
+from subnet.scoring.rounds import build_items
 from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
 
 from .store import Store
@@ -288,24 +288,18 @@ class Validator:
         if not rel_rows:
             return None
         labels = {r["key"]: r for r in rel_rows}
-        keep = cap_families([(r["key"], r["key"].split(":", 1)[0], r["key"].split(":", 1)[1].rsplit("@", 1)[0]) for r in rel_rows],
-                            self.params.family_cap)
         chs = self.store.rows(
             "SELECT c.challenge_id, c.item_key, c.stage, c.issued_ns, c.ledger_seq FROM challenges c "
             "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.source='feed' "
             "AND i.published_ns <= ?",
             (horizon,))
-        items, asked_all = [], set()
-        for c in chs:
-            lab = labels[c["item_key"]]
-            if c["item_key"] not in keep:
-                continue   # over the per-family cap for this round
-            if c["issued_ns"] >= lab["label_ns"]:
-                continue   # issued after the answer was public: not a test of anything
-            entry = self.ledger.get(c["ledger_seq"])
-            asked = frozenset(entry.body.get("asked", [])) if entry else frozenset()
-            asked_all |= asked
-            items.append(Item(c["challenge_id"], c["stage"], lab["label"], lab["label_ns"], release=c["item_key"], asked=asked))
+
+        def asked_of(seq: int) -> frozenset:
+            entry = self.ledger.get(seq)
+            return frozenset(entry.body.get("asked", [])) if entry else frozenset()
+
+        items, asked_all, skipped = build_items(rel_rows, chs, asked_of, family_cap=self.params.family_cap,
+                                                scored=self.params.scored_ecosystems)
         positives = sum(1 for k in {i.release for i in items} if labels[k]["label"] == 1)
         if len(items) < self.params.min_items or positives < self.params.min_positives:
             return None
@@ -332,7 +326,8 @@ class Validator:
             self.store.x("INSERT OR REPLACE INTO miner_state VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
         for k in labels:
             self.store.x("UPDATE items SET round_id=? WHERE key=?", (rid, k))
-        log.info("round %d closed: %d items, %d malicious releases, base rate %.3f", rid, len(items), positives, res.base_rate)
+        log.info("round %d closed: %d items, %d malicious releases, base rate %.3f; left out: %s", rid, len(items), positives,
+                 res.base_rate, dict(skipped))
         for m, r in sorted(res.miners.items(), key=lambda t: -t[1].skill):
             log.info("  %s skill %+.3f ema %+.3f rounds %d", m[:10], r.skill, st[m].ema, st[m].rounds)
         return rid
@@ -415,7 +410,7 @@ def main() -> None:
     ap.add_argument("--endpoint", default="ws://127.0.0.1:9944")
     ap.add_argument("--netuid", type=int, required=True)
     ap.add_argument("--data-dir", default=os.path.expanduser("~/.wardmoth/validator"))
-    ap.add_argument("--maturity-hours", type=float, default=168)
+    ap.add_argument("--maturity-hours", type=float, default=12)
     ap.add_argument("--window-s", type=float, default=60)
     ap.add_argument("--stages", default="0,1800,14400,86400", help="stage offsets in seconds")
     ap.add_argument("--max-per-min", type=int, default=6)

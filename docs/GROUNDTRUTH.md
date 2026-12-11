@@ -2,7 +2,7 @@
 
 ## Live labels (the only labels that pay)
 
-A challenged release is labelled once its maturity window closes. The window is configurable and defaults to 7 days (`groundtruth/labeler.py`).
+A challenged release is labelled once its maturity window closes. The window is configurable; the deployment and the experiment use 12 hours. Only npm releases are scored; PyPI releases are labelled the same way for display but never enter a scoring round.
 
 | Label | Rule | Label timestamp |
 | --- | --- | --- |
@@ -56,8 +56,8 @@ Benign items are every non-yanked release of `bittensor`, `bittensor-cli`, `bitt
 
 | Brief | What the data shows (checked 2026-12-11) |
 | --- | --- |
-| "March 2026 `bittensor-wallet` 4.0.2 PyPI compromise" | **Not found.** There is no OSV/OpenSSF advisory for `bittensor-wallet` at any version. PyPI's release list for `bittensor-wallet` goes 4.0.1 (2025-10-28), then 4.1.0 (2026-05-28), with no 4.0.2, and deps.dev agrees. A release that was uploaded and then deleted would also be missing, so the gap is consistent with the brief but proves nothing. With no advisory and no artifact, there is nothing honest to replay, so it is not in the set. |
-| "August 2025 typosquats of `bittensor` (e.g. `bitensor`)" | `bitensor` returns 404 on PyPI and has no OSV entry. The closest verified record is **`bitensor-cli` 9.9.0 (MAL-2025-47748, published 2025-09-26)**, which is in the set. |
+| March 2026 `bittensor-wallet` 4.0.2 | **Confirmed as an incident by StepSecurity (2026-03-17), but not usable as a label.** There is no OSV/OpenSSF advisory for `bittensor-wallet` at any version (4.0.2 queried again on 2026-12-11), the version is yanked, and no artifact is retrievable. PyPI's release list shows 4.0.1 then 4.1.0. The release is cited as incident context in docs/PITCH.md only and is not in the replay set. |
+| August 2025 typosquats | **Confirmed as an incident by GitLab (2025-08-06), but not usable as a label.** The five packages it names (`bitensor` 9.9.4 and 9.9.5, `bittenso` 9.9.5, `bittenso-cli` 9.9.4, `qbittensor` 9.9.4) have no OSV advisory (queried api.osv.dev for each version on 2026-12-11) and were removed the same day. They are incident context only. The nearest verified advisory is a different package, **`bitensor-cli` 9.9.0 (MAL-2025-47748, published 2025-09-26)**, which is in the set. |
 
 ### Lead time
 

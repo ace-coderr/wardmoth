@@ -71,6 +71,17 @@ def wait_for_price(sub, netuid: int, max_burn: float, poll_s: float) -> float:
         time.sleep(poll_s)
 
 
+def holdings(sub, netuid, wallets, validator_hotkey) -> float:
+    """Everything we own in test TAO: free balances of every wallet plus the validator's stake."""
+    total = sum(tao(sub.balances.get(w.coldkeypub.ss58_address)) for w in wallets)
+    if netuid is not None and validator_hotkey:
+        try:
+            total += tao(sub.staking.get(wallets[1].coldkeypub.ss58_address, validator_hotkey, netuid).amount)
+        except Exception:
+            pass
+    return total
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--network", choices=list(ENDPOINTS), required=True)
@@ -97,7 +108,11 @@ def main() -> int:
     owner_ck = owner.coldkeypub.ss58_address
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     netuid = a.netuid if a.netuid is not None else state.get("netuid")
+    all_wallets = [owner, validator, *miners]
     cost = tao(sub.subnets.subnet_registration_cost())
+    if "holdings_before" not in state and not a.dry_run:
+        state["holdings_before"] = holdings(sub, netuid, all_wallets, validator.hotkey.ss58_address)
+        state_path.write_text(json.dumps(state, indent=2))
     log(f"owner coldkey {owner_ck} balance τ{tao(sub.balances.get(owner_ck)):.4f}; subnet creation costs τ{cost:.4f}")
     if a.dry_run:
         import math
@@ -161,6 +176,16 @@ def main() -> int:
     state["neurons"] = [{"uid": n.uid, "hotkey": n.hotkey, "coldkey": n.coldkey, "permit": bool(n.validator_permit)} for n in mg.neurons]
     state_path.write_text(json.dumps(state, indent=2))
     log(f"netuid {netuid}: {len(state['neurons'])} neurons. Record the netuid in README.md.")
+    now = holdings(sub, netuid, all_wallets, vhk)
+    before = state.get("holdings_before")
+    burns = sum(v.get("price_tao", 0.0) for v in state.get("registered", {}).values())
+    spent = None if before is None else before - now
+    state["spend"] = {"held_before_tao": before, "held_now_tao": now, "total_spent_tao": spent,
+                      "neuron_burns_tao_at_quoted_price": burns, "stake_tao_kept_as_stake": a.stake}
+    state_path.write_text(json.dumps(state, indent=2))
+    log("SPEND REPORT (test TAO): held before τ%s, now τ%.4f, spent τ%s; neuron burns at quoted prices τ%.4f; "
+        "τ%.2f of the validator stake is still held as stake and counted in the 'now' figure"
+        % ("n/a" if before is None else f"{before:.4f}", now, "n/a" if spent is None else f"{spent:.4f}", burns, a.stake))
     return 0
 
 
