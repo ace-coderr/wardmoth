@@ -31,15 +31,16 @@ class Release(BaseModel):
     name: str = Field(min_length=1, max_length=214)
     version: str = Field(min_length=1, max_length=128)
     published_at: str = Field(description="ISO-8601 UTC publish time reported by the registry")
-    tarball_url: str = Field(max_length=2048)
+    tarball_url: Optional[str] = Field(default=None, max_length=2048,
+                                       description="registry artifact URL; None for metadata-only replay items")
     tarball_integrity: Optional[str] = Field(default=None, max_length=256,
                                              description="registry integrity string, e.g. sha512-... or sha256:...")
     metadata: dict = Field(default_factory=dict)
 
     @field_validator("tarball_url")
     @classmethod
-    def _https_registry(cls, v: str) -> str:
-        if not v.startswith("https://"):
+    def _https_registry(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.startswith("https://"):
             raise ValueError("tarball_url must be https")
         return v
 

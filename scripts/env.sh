@@ -22,4 +22,5 @@ ensure_venv() {
   fi
   "$PY" -m pip install -q --upgrade pip
   "$PY" -m pip install -q -r "$REPO_ROOT/requirements.txt"
+  "$PY" -m pip install -q -e "$REPO_ROOT"
 }
