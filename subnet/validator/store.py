@@ -43,6 +43,9 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(items)")}
+        if "source" not in cols:   # 'feed' = sampled by the validator, 'api' = requested through /v1/check
+            self.db.execute("ALTER TABLE items ADD COLUMN source TEXT DEFAULT 'feed'")
         self.lock = threading.RLock()
 
     def x(self, q: str, args: tuple = ()) -> sqlite3.Cursor:
