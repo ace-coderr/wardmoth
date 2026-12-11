@@ -34,6 +34,8 @@ class Item:
     stage: int
     label: int
     label_ns: int
+    release: str = ""      # all stages of one release share this; originality spans them
+    asked: Optional[frozenset] = None   # miners this challenge was sent to (None = everyone)
 
 
 @dataclass(frozen=True)
@@ -103,13 +105,22 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
     base = clip(sum(w(it.stage) * it.label for it in items) / total_w)
     base_loss = {it.challenge_id: loss(base, it.label, params.beta) for it in items}
     denom = sum(w(it.stage) * base_loss[it.challenge_id] for it in items) or 1e-12
-    free_abstains = int(math.floor(params.abstain_cap * len(items)))
     out = {m: MinerRound(m) for m in miners}
+
+    def was_asked(it: Item, m: str) -> bool:
+        return it.asked is None or m in it.asked
+
+    # each miner is judged only on the challenges it was sent (a miner that joined mid-round
+    # is not charged for items issued before it existed)
+    denom_m = {m: sum(w(it.stage) * base_loss[it.challenge_id] for it in items if was_asked(it, m)) or 1e-12
+               for m in miners}
+    free_abstains = {m: int(math.floor(params.abstain_cap * sum(1 for it in items if was_asked(it, m))))
+                     for m in miners}
     used_abstains = {m: 0 for m in miners}
 
-    for it in sorted(items, key=lambda x: x.challenge_id):
-        lb = base_loss[it.challenge_id]
-        wi = w(it.stage)
+    valid_by_item: dict[str, dict[str, Answer]] = {}
+    by_release: dict[str, list[Answer]] = {}
+    for it in items:
         valid: dict[str, Answer] = {}
         for a in by_item.get(it.challenge_id, []):
             if a.miner not in out:
@@ -120,9 +131,33 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
             prev = valid.get(a.miner)
             if prev is None or a.commit_ns < prev.commit_ns:
                 valid[a.miner] = a
-        # earlier non-abstaining answers, in commit order, for originality
-        ordered = sorted((a for a in valid.values() if a.p is not None), key=lambda a: (a.commit_ns, a.miner))
+        valid_by_item[it.challenge_id] = valid
+        by_release.setdefault(it.release or it.challenge_id, []).extend(a for a in valid.values() if a.p is not None)
+
+    def originality(a: Answer, rel: str) -> float:
+        """1 unless another miner committed a near-identical answer on this release first.
+
+        "First" uses the miner's claim time: the earliest commit, at any stage, of an
+        answer of its own within delta of this one. Restating your own earlier answer at a
+        re-check keeps your claim; copying someone's public stage-0 answer at stage 1 does not.
+        """
+        lp = logit(a.p)
+        same = by_release.get(rel, [])
+        claim = min(b.commit_ns for b in same if b.miner == a.miner and abs(logit(b.p) - lp) < params.originality_delta)
+        claim = min(claim, a.commit_ns)
+        o = 1.0
+        for b in same:
+            if b.miner != a.miner and b.commit_ns < claim:
+                o = min(o, min(1.0, abs(lp - logit(b.p)) / params.originality_delta))
+        return o
+
+    for it in sorted(items, key=lambda x: x.challenge_id):
+        lb = base_loss[it.challenge_id]
+        wi = w(it.stage)
+        valid = valid_by_item[it.challenge_id]
         for m in miners:
+            if not was_asked(it, m):
+                continue
             r = out[m]
             a = valid.get(m)
             if a is None or a.p is None:
@@ -131,17 +166,14 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
                 else:
                     r.abstained += 1
                 used_abstains[m] += 1
-                if used_abstains[m] > free_abstains:
+                if used_abstains[m] > free_abstains[m]:
                     r.penalised_abstains += 1
                     r.credited += wi * -lb      # as bad as doubling the baseline's loss
                 continue
             p = clip(a.p)
             lm = loss(p, it.label, params.beta)
             gain = lb - lm
-            earlier = [b for b in ordered if (b.commit_ns, b.miner) < (a.commit_ns, a.miner)]
-            orig = 1.0
-            for b in earlier:
-                orig = min(orig, min(1.0, abs(logit(p) - logit(b.p)) / params.originality_delta))
+            orig = originality(Answer(a.challenge_id, a.miner, p, a.commit_ns), it.release or it.challenge_id)
             credited = gain * orig if gain > 0 else gain
             r.credited += wi * credited
             r.answered += 1
@@ -159,8 +191,8 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
             r.calibration[b_][0] += 1
             r.calibration[b_][1] += p
             r.calibration[b_][2] += it.label
-    for r in out.values():
-        r.skill = r.credited / denom
+    for m, r in out.items():
+        r.skill = r.credited / denom_m[m]
     return RoundResult(base, denom / total_w, len(items), sum(it.label for it in items), out)
 
 

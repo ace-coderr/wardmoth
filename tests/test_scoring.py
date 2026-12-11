@@ -121,3 +121,38 @@ def test_ema_updates():
     res = score_round(items, [Answer(it.challenge_id, "h", honest_p(it.label, rnd), 1) for it in items], ["h"])
     st = update_states({}, res)
     assert st["h"].rounds == 1 and st["h"].ema == pytest.approx(0.25 * res.miners["h"].skill)
+
+
+def test_cross_stage_copier_gets_no_credit_and_does_not_hurt_source():
+    # stage 0 answers become public after the deadline; a copier replays them at stage 1,
+    # committing before the honest miner restates its own answer.
+    items, truth, rnd = synth(n=300, seed=13)
+    staged, ans = [], []
+    for it in items:
+        rel = it.challenge_id
+        s0 = Item(rel[:-1] + "a", 0, it.label, 10_000, release=rel)
+        s1 = Item(rel[:-1] + "b", 1, it.label, 10_000, release=rel)
+        staged += [s0, s1]
+        ph = honest_p(it.label, rnd)
+        ans.append(Answer(s0.challenge_id, "honest", ph, 100))
+        ans.append(Answer(s0.challenge_id, "copier", 0.05, 100))   # no idea at stage 0
+        ans.append(Answer(s1.challenge_id, "copier", ph, 1_000))    # copies the public stage-0 answer
+        ans.append(Answer(s1.challenge_id, "honest", ph, 1_100))    # restates its own answer later
+    res = score_round(staged, ans, ["honest", "copier"])
+    assert res.miners["honest"].originality_sum == res.miners["honest"].originality_n   # always original
+    assert res.miners["copier"].skill < 0.1 * res.miners["honest"].skill
+
+
+def test_late_joiner_judged_only_on_items_it_was_sent():
+    items, truth, rnd = synth(n=200, seed=17)
+    old = [Item(it.challenge_id, 0, it.label, it.label_ns, asked=frozenset({"a"})) for it in items[:100]]
+    new = [Item(it.challenge_id, 0, it.label, it.label_ns, asked=frozenset({"a", "b"})) for it in items[100:]]
+    ans = []
+    for it in old + new:
+        p = honest_p(it.label, rnd)
+        ans.append(Answer(it.challenge_id, "a", p, 1))
+        if "b" in it.asked:
+            ans.append(Answer(it.challenge_id, "b", p, 0))
+    res = score_round(old + new, ans, ["a", "b"])
+    assert res.miners["b"].missing == 0 and res.miners["b"].penalised_abstains == 0
+    assert res.miners["b"].answered == 100

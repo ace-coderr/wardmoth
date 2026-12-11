@@ -1,0 +1,275 @@
+"""Wardmoth public API (FastAPI + SQLite, read from the validator's own store and ledger).
+
+Miner answers are published only after the challenge deadline, so the API
+cannot be used to copy answers inside the live window (the copier defence in
+docs/MECHANISM.md covers what happens after).
+
+  GET  /v1/check     network verdict for one release; ?submit=1 queues an on-demand check
+  GET  /v1/feed      recent challenged releases with the network verdict
+  GET  /v1/miners    miner standings (moving average, rounds, latest metrics, chain data)
+  GET  /v1/rounds    closed scoring rounds; /v1/rounds/{id} for one round in full
+  GET  /v1/ledger    signed ledger head and entries; /v1/ledger/prediction for one commitment
+  GET  /v1/replay    sealed replay sets (manifests, commitments, benchmark results)
+  GET  /v1/network   metagraph snapshot, weight submissions, on-chain anchors
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import time
+from pathlib import Path
+from statistics import median
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+from subnet.protocol.ledger import GENESIS, head_message
+
+DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
+REPO = Path(__file__).resolve().parents[1]
+REPLAY_PUBLIC = REPO / "docs" / "replay"
+MIN_ROUNDS = 3
+NAME_RX = re.compile(r"^(@[a-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]{0,213}$")
+
+app = FastAPI(title="Wardmoth API", version="1.0", docs_url="/docs", redoc_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
+
+
+def db(name: str = "validator.sqlite") -> sqlite3.Connection:
+    path = DATA / name
+    if not path.exists():
+        raise HTTPException(503, "validator data not available yet")
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def kv(c: sqlite3.Connection, k: str, default=None):
+    r = c.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return json.loads(r["v"]) if r else default
+
+
+def miner_weights(c) -> dict[str, dict]:
+    out = {}
+    for r in c.execute("SELECT * FROM miner_state"):
+        out[r["hotkey"]] = {"ema": r["ema"], "rounds": r["rounds"], "uid": r["uid"],
+                            "eligible": r["rounds"] >= MIN_ROUNDS and r["ema"] > 0}
+    return out
+
+
+def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
+    """Combine the published (past-deadline) answers of the latest stage that has any."""
+    rows = c.execute(
+        "SELECT a.*, ch.stage, ch.deadline_ns FROM answers a JOIN challenges ch ON ch.challenge_id=a.challenge_id "
+        "WHERE ch.item_key=? AND ch.deadline_ns < ? ORDER BY ch.stage DESC, a.received_ns", (item_key, now_ns)).fetchall()
+    if not rows:
+        return {"probability_malicious": None, "stage": None, "answers": 0, "method": None, "predictions": []}
+    top = rows[0]["stage"]
+    latest = [r for r in rows if r["stage"] == top and not r["abstain"]]
+    ws = [(max(0.0, states.get(r["miner_hotkey"], {}).get("ema", 0)) ** 2
+           if states.get(r["miner_hotkey"], {}).get("eligible") else 0.0, r["p"]) for r in latest]
+    if sum(w for w, _ in ws) > 0:
+        p = sum(w * x for w, x in ws) / sum(w for w, _ in ws)
+        method = "weighted by miner skill"
+    elif latest:
+        p = median(r["p"] for r in latest)
+        method = "median (no miner has earned weight yet)"
+    else:
+        p, method = None, "all miners abstained"
+    preds = [{"miner_hotkey": r["miner_hotkey"], "uid": r["uid"], "stage": r["stage"],
+              "probability_malicious": r["p"], "abstain": bool(r["abstain"]), "latency_ms": r["latency_ms"],
+              "model": r["model"], "evidence": json.loads(r["evidence"] or "[]"), "ledger_seq": r["ledger_seq"],
+              "miner_ema": states.get(r["miner_hotkey"], {}).get("ema")} for r in rows]
+    return {"probability_malicious": p, "stage": top, "answers": len(latest), "method": method, "predictions": preds}
+
+
+def item_view(c, r, now_ns, states, full=False) -> dict:
+    v = verdict(c, r["key"], now_ns, states)
+    out = {"key": r["key"], "ecosystem": r["ecosystem"], "name": r["name"], "version": r["version"],
+           "published_ns": r["published_ns"], "first_seen_ns": r["first_seen_ns"], "first_publish": bool(r["first_publish"]),
+           "label": r["label"], "label_ns": r["label_ns"],
+           "label_sources": json.loads(r["label_sources"]) if r["label_sources"] else [],
+           "verdict": {k: v[k] for k in ("probability_malicious", "stage", "answers", "method")}}
+    if full:
+        out["predictions"] = v["predictions"]
+        rel = json.loads(r["release"])
+        out["release"] = {k: rel.get(k) for k in ("published_at", "tarball_url", "tarball_integrity")}
+        out["metadata"] = rel.get("metadata", {})
+        out["challenges"] = [dict(x) for x in c.execute(
+            "SELECT challenge_id, stage, issued_ns, deadline_ns, ledger_seq, miners, answers FROM challenges "
+            "WHERE item_key=? ORDER BY stage", (r["key"],))]
+    return out
+
+
+@app.get("/v1/check")
+def check(ecosystem: str = Query(pattern="^(npm|PyPI)$"), name: str = Query(min_length=1, max_length=214),
+          version: Optional[str] = Query(default=None, max_length=128), submit: bool = False):
+    if not NAME_RX.match(name):
+        raise HTTPException(400, "invalid package name")
+    c = db()
+    now = time.time_ns()
+    states = miner_weights(c)
+    if version:
+        r = c.execute("SELECT * FROM items WHERE ecosystem=? AND name=? AND version=?", (ecosystem, name, version)).fetchone()
+    else:
+        r = c.execute("SELECT * FROM items WHERE ecosystem=? AND name=? ORDER BY published_ns DESC LIMIT 1",
+                      (ecosystem, name)).fetchone()
+    queued = None
+    if submit:
+        queued = enqueue(ecosystem, name, version)
+    if not r:
+        return {"known": False, "ecosystem": ecosystem, "name": name, "version": version, "queued": queued,
+                "predictions": [],
+                "message": "not challenged yet" + ("; queued for the network" if queued and queued.get("queued") else "")}
+    v = item_view(c, r, now, states, full=True)
+    return {"known": True, "queued": queued, **v}
+
+
+def enqueue(ecosystem: str, name: str, version: Optional[str]) -> dict:
+    """On-demand checks go into a small queue the validator drains (rate-limited there)."""
+    path = DATA / "requests.sqlite"
+    c = sqlite3.connect(str(path))
+    c.execute("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, ecosystem TEXT, name TEXT, version TEXT, "
+              "at_ns INTEGER, status TEXT DEFAULT 'queued', detail TEXT)")
+    recent = c.execute("SELECT COUNT(*) FROM requests WHERE at_ns > ?", (time.time_ns() - 60 * 10**9,)).fetchone()[0]
+    if recent >= 30:
+        c.close()
+        return {"queued": False, "reason": "on-demand queue is full; try again in a minute"}
+    dup = c.execute("SELECT id, status FROM requests WHERE ecosystem=? AND name=? AND IFNULL(version,'')=IFNULL(?,'') "
+                    "AND at_ns > ?", (ecosystem, name, version, time.time_ns() - 3600 * 10**9)).fetchone()
+    if dup:
+        c.close()
+        return {"queued": True, "request_id": dup[0], "status": dup[1]}
+    cur = c.execute("INSERT INTO requests(ecosystem, name, version, at_ns) VALUES (?,?,?,?)",
+                    (ecosystem, name, version, time.time_ns()))
+    c.commit()
+    rid = cur.lastrowid
+    c.close()
+    return {"queued": True, "request_id": rid, "status": "queued"}
+
+
+@app.get("/v1/feed")
+def feed(limit: int = Query(50, ge=1, le=200), before_ns: Optional[int] = None, min_p: float = Query(0.0, ge=0, le=1),
+         ecosystem: Optional[str] = Query(default=None, pattern="^(npm|PyPI)$")):
+    c = db()
+    now = time.time_ns()
+    states = miner_weights(c)
+    q = "SELECT * FROM items WHERE first_seen_ns < ?"
+    args: list = [before_ns or now + 1]
+    if ecosystem:
+        q += " AND ecosystem=?"
+        args.append(ecosystem)
+    q += " ORDER BY first_seen_ns DESC LIMIT ?"
+    args.append(limit * 4 if min_p > 0 else limit)
+    out = []
+    for r in c.execute(q, args):
+        v = item_view(c, r, now, states)
+        p = v["verdict"]["probability_malicious"]
+        if min_p > 0 and (p is None or p < min_p):
+            continue
+        out.append(v)
+        if len(out) >= limit:
+            break
+    stats = c.execute("SELECT COUNT(*) n, SUM(label=1) pos, SUM(label IS NOT NULL) labelled FROM items").fetchone()
+    return {"items": out, "totals": dict(stats), "now_ns": now}
+
+
+@app.get("/v1/miners")
+def miners():
+    c = db()
+    states = miner_weights(c)
+    net = kv(c, "network", {}) or {}
+    last = c.execute("SELECT round_id, result FROM rounds ORDER BY round_id DESC LIMIT 1").fetchone()
+    latest = json.loads(last["result"]) if last else {}
+    answered = {r["miner_hotkey"]: dict(r) for r in c.execute(
+        "SELECT miner_hotkey, COUNT(*) answers, AVG(latency_ms) latency_ms, SUM(abstain) abstains FROM answers GROUP BY miner_hotkey")}
+    fails = {r["miner_hotkey"]: r["n"] for r in c.execute("SELECT miner_hotkey, COUNT(*) n FROM failures GROUP BY miner_hotkey")}
+    out = []
+    for n in net.get("neurons", []):
+        hk = n["hotkey"]
+        s = states.get(hk, {})
+        out.append({**n, "ema": s.get("ema"), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
+                    "latest_round": latest.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
+                    "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
+    return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
+            "owner_uid": net.get("owner_uid"), "block": net.get("block")}
+
+
+@app.get("/v1/rounds")
+def rounds(limit: int = Query(50, ge=1, le=500)):
+    c = db()
+    rows = c.execute("SELECT round_id, closed_ns, n_items, n_releases, n_positives, base_rate, weights, ledger_head "
+                     "FROM rounds ORDER BY round_id DESC LIMIT ?", (limit,)).fetchall()
+    return {"rounds": [{**dict(r), "weights": json.loads(r["weights"])} for r in rows]}
+
+
+@app.get("/v1/rounds/{round_id}")
+def round_detail(round_id: int):
+    c = db()
+    r = c.execute("SELECT * FROM rounds WHERE round_id=?", (round_id,)).fetchone()
+    if not r:
+        raise HTTPException(404, "no such round")
+    items = [dict(x) for x in c.execute("SELECT key, label, label_ns, label_sources FROM items WHERE round_id=?", (round_id,))]
+    return {**dict(r), "result": json.loads(r["result"]), "weights": json.loads(r["weights"]), "releases": items}
+
+
+@app.get("/v1/ledger")
+def ledger(start: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000)):
+    c = db()
+    head = kv(c, "head")
+    lc = db("ledger.sqlite")
+    rows = lc.execute("SELECT seq, kind, ts_ns, prev, hash, body FROM ledger WHERE seq >= ? ORDER BY seq LIMIT ?",
+                      (start, limit)).fetchall()
+    live = lc.execute("SELECT seq, hash FROM ledger ORDER BY seq DESC LIMIT 1").fetchone()
+    anchors = [dict(a) for a in c.execute("SELECT * FROM anchors ORDER BY at_ns DESC LIMIT 20")]
+    return {"genesis": GENESIS, "signed_head": head,
+            "head_message": head_message(head["seq"], head["hash"]).decode() if head else None,
+            "live_head": dict(live) if live else None, "anchors": anchors,
+            "entries": [{**dict(r), "body": json.loads(r["body"])} for r in rows]}
+
+
+@app.get("/v1/ledger/prediction")
+def ledger_prediction(challenge_id: str = Query(pattern="^[0-9a-f]{64}$"), miner_hotkey: str = Query(min_length=46, max_length=50)):
+    c = db()
+    ch = c.execute("SELECT deadline_ns FROM challenges WHERE challenge_id=?", (challenge_id,)).fetchone()
+    if not ch or ch["deadline_ns"] >= time.time_ns():
+        raise HTTPException(404, "unknown challenge, or its answers are not public yet")
+    lc = db("ledger.sqlite")
+    r = lc.execute("SELECT seq, kind, ts_ns, prev, hash, body FROM ledger WHERE kind='prediction' "
+                   "AND json_extract(body,'$.challenge_id')=? AND json_extract(body,'$.miner_hotkey')=?",
+                   (challenge_id, miner_hotkey)).fetchone()
+    if not r:
+        raise HTTPException(404, "no such prediction")
+    return {**dict(r), "body": json.loads(r["body"])}
+
+
+@app.get("/v1/replay")
+def replay():
+    sets = []
+    for p in sorted(REPLAY_PUBLIC.glob("*.manifest.json")):
+        m = json.loads(p.read_text())
+        res = REPLAY_PUBLIC / p.name.replace(".manifest.json", ".results.json")
+        sets.append({"set_id": m["set_id"], "mode": m.get("mode"), "count": m["count"], "commitment": m["commitment"],
+                     "items": m["items"], "results": json.loads(res.read_text()) if res.exists() else None})
+    return {"sets": sets, "note": "Replay sets are a benchmark only and carry no emission weight."}
+
+
+@app.get("/v1/network")
+def network():
+    c = db()
+    net = kv(c, "network")
+    cfg = kv(c, "config")
+    ws = [{**dict(r), "weights": json.loads(r["weights"])} for r in c.execute("SELECT * FROM weight_sets ORDER BY at_ns DESC LIMIT 20")]
+    anchors = [dict(a) for a in c.execute("SELECT * FROM anchors ORDER BY at_ns DESC LIMIT 20")]
+    counts = dict(c.execute("SELECT (SELECT COUNT(*) FROM items) items, (SELECT COUNT(*) FROM challenges) challenges, "
+                            "(SELECT COUNT(*) FROM answers) answers, (SELECT COUNT(*) FROM rounds) rounds").fetchone())
+    return {"network": net, "config": cfg, "weight_sets": ws, "anchors": anchors, "counts": counts}
+
+
+@app.get("/health")
+def health():
+    ok = (DATA / "validator.sqlite").exists()
+    return {"ok": ok, "data": ok}

@@ -72,7 +72,7 @@ eligible_j  ⇔  rounds_j ≥ 3  and  E_j > 0
 w_j = E_j² / Σ_eligible E_k²
 ```
 
-If no miner is eligible, all weight goes to the subnet owner's UID, whose miner emission the chain burns. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
+If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So when nobody has shown skill, nobody is paid, and the owner gains nothing from that case. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
 
 ## 8. What each design choice stops
 

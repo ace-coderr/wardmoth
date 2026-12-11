@@ -32,7 +32,7 @@ ENDPOINT = os.environ.get("LOCALNET_ENDPOINT", "ws://127.0.0.1:9944")
 
 OWNER = "wm-owner"
 VALIDATOR = "wm-validator"
-MINERS = [f"wm-miner-{i}" for i in range(1, 6)]
+MINERS = [f"wm-miner-{i}" for i in range(1, int(os.environ.get("WARDMOTH_MINERS", "5")) + 1)]
 FUNDING = {OWNER: 3000, VALIDATOR: 500, **{m: 50 for m in MINERS}}
 VALIDATOR_STAKE_TAO = 100
 

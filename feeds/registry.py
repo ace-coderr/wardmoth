@@ -104,12 +104,15 @@ def npm_release(doc: dict, version: str) -> Optional[Release]:
         return None
     dist = m["dist"]
     times = doc.get("time", {})
-    published = [t for v, t in times.items() if v in doc.get("versions", {})]
+    # Point-in-time history: only versions published before this one, so a
+    # feature never depends on what happened after the release.
+    mine = times.get(version) or ""
+    before = sorted(t for v, t in times.items() if v in doc.get("versions", {}) and t < mine)
     scripts = m.get("scripts") or {}
     meta = {
         "description": (m.get("description") or "")[:300],
-        "created": times.get("created"),
-        "version_count": len(doc.get("versions", {})),
+        "created": before[0] if before else mine,
+        "version_count": len(before) + 1,
         "previous_version": _previous(doc, version),
         "publisher": (m.get("_npmUser") or {}).get("name"),
         "maintainers": [x.get("name") for x in (m.get("maintainers") or [])][:20],
@@ -121,7 +124,7 @@ def npm_release(doc: dict, version: str) -> Optional[Release]:
         "has_provenance": bool(dist.get("attestations")),
         "file_count": dist.get("fileCount"),
         "unpacked_size": dist.get("unpackedSize"),
-        "first_publish_of_name": len(published) <= 1,
+        "first_publish_of_name": not before,
     }
     return Release(ecosystem="npm", name=doc["name"], version=version,
                    published_at=_iso(times.get(version, "")),
@@ -173,15 +176,7 @@ class PypiFeed:
             if doc and doc.get("urls"):
                 rel = pypi_release(doc)
                 if rel:
-                    proj = pypi_project_meta(self.client, name)
-                    versions = proj.get("versions") or []
-                    prev = [v for v in versions if v != version]
-                    rel.metadata.update({
-                        "release_count": proj.get("release_count"),
-                        "created": proj.get("created"),
-                        "previous_version": prev[-1] if prev else None,
-                        "first_publish_of_name": (proj.get("release_count") or 1) <= 1,
-                    })
+                    rel.metadata.update(pypi_history(pypi_project_meta(self.client, name), version, rel.published_at))
                 return rel
             time.sleep(2 * (i + 1))
         return None
@@ -220,7 +215,22 @@ def pypi_project_meta(client: httpx.Client, name: str) -> dict:
     doc = _get_json(client, f"{PYPI_JSON}/{quote(name)}/json")
     if not doc:
         return {}
-    rel = doc.get("releases") or {}
-    uploads = sorted(f["upload_time_iso_8601"] for files in rel.values() for f in files if f.get("upload_time_iso_8601"))
-    return {"release_count": len(rel), "created": uploads[0] if uploads else None,
-            "versions": sorted(rel.keys())[-20:]}
+    first = {}
+    for v, files in (doc.get("releases") or {}).items():
+        ts = sorted(f["upload_time_iso_8601"] for f in files if f.get("upload_time_iso_8601"))
+        if ts:
+            first[v] = ts[0]
+    return {"first_upload": first}
+
+
+def pypi_history(proj: dict, version: str, published_at: str) -> dict:
+    """Point-in-time project history for one release (nothing after it counts)."""
+    first = proj.get("first_upload") or {}
+    mine = first.get(version) or published_at or ""
+    before = sorted((t, v) for v, t in first.items() if v != version and t < mine)
+    return {
+        "release_count": len(before) + 1,
+        "created": before[0][0] if before else mine,
+        "previous_version": before[-1][1] if before else None,
+        "first_publish_of_name": not before,
+    }
