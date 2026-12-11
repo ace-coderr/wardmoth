@@ -40,11 +40,11 @@ python -m subnet.miner.server --wallet-name wardmoth-miner-1 --endpoint test --n
 
 ```bash
 python -m subnet.validator.main --wallet-name wardmoth-validator --endpoint test --netuid <NETUID> \
-  --data-dir ~/data/validator --maturity-hours 168 --stages 0,1800,14400,86400 \
+  --data-dir ~/data/validator --maturity-hours 12 --stages 0,1800,7200,21600 \
   --max-per-min 6 --update-sample 0.05
 ```
 
-A 7-day maturity window means the first live round closes about a week after launch. Between Dec 20 and Jan 16 that yields roughly three rounds, which is why the localnet experiment (12 hour window) is the main evidence in [ATTACKS.md](ATTACKS.md) and the testnet shows the same code running on a real chain. If the judges' window needs earlier rounds, `--maturity-hours 48` is the documented trade-off: more label lag noise, faster feedback.
+The maturity window is **12 hours**, the same as the localnet experiment. A release is labelled, and joins a scoring round, 12 hours after publication. A miner needs 3 scored rounds before it earns weight, so the first emissions appear roughly a day after launch rather than weeks. The cost of the short window is label lag: in a sample of collected advisories about half arrived within 24 hours, so some malicious releases are scored as benign in their round. That is noise, not a bias toward any strategy ([MECHANISM.md](MECHANISM.md), section 10). Only npm is scored.
 
 ## Operations
 

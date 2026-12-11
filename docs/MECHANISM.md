@@ -1,6 +1,6 @@
 # Wardmoth incentive mechanism
 
-Miners are paid for one thing: **telling the network, before anyone else knows, how likely a fresh npm or PyPI release is to be malicious**, with probabilities that turn out to be calibrated. Everything below is implemented in [`subnet/scoring/`](../subnet/scoring) and [`groundtruth/`](../groundtruth). The tests in [`tests/test_scoring.py`](../tests/test_scoring.py) check each property stated here. Measured attack results are in [ATTACKS.md](../ATTACKS.md).
+Miners are paid for one thing: **telling the network, before anyone else knows, how likely a fresh npm release is to be malicious**, with probabilities that turn out to be calibrated. Only npm is scored (PyPI is monitored, not scored: no malicious PyPI releases stay downloadable long enough to build or validate a detector on). Everything below is implemented in [`subnet/scoring/`](../subnet/scoring) and [`groundtruth/`](../groundtruth). The tests in [`tests/test_scoring.py`](../tests/test_scoring.py) check each property stated here. Measured attack results are in [ATTACKS.md](../ATTACKS.md).
 
 ## 1. The task
 
@@ -103,12 +103,13 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | round size | ≥ 50 items and ≥ 3 malicious | `Params.min_items`, `Params.min_positives` |
 | weight sharpening | square | `Params.sharpen` |
 | family cap | 5 releases per name family per round | `Params.family_cap`, `subnet/scoring/families.py` |
-| maturity window | 7 days live (shorter for the localnet experiment, stated in ATTACKS.md) | validator config |
+| maturity window | 12 hours (testnet and localnet experiment alike) | validator config `--maturity-hours` |
+| scored ecosystems | npm | `Params.scored_ecosystems` |
 | challenge window | 60 s | validator config |
 
 ## 10. Known limits (stated honestly)
 
-- **Label lag.** A release that turns out malicious only after the maturity window is scored as benign in that round. That is noise, not bias toward any strategy, and it shrinks as the window grows.
+- **Label lag.** In a sample of collected advisories, roughly half were published within 24 hours of the release, so with a 12-hour window some malicious releases are scored as benign in that round. A release that turns out malicious only after the maturity window is scored as benign in that round. That is noise, not bias toward any strategy, and it shrinks as the window grows.
 - **Label sources are third parties.** OSV/OpenSSF coverage of PyPI is good; npm has a very high MAL volume, much of it spam. A miner that is better than the label sources is partly scored as wrong on the cases only it caught.
 - **Self-dealing publishers.** A miner who publishes its own malware and flags it can earn on that item, but only if a third party then labels it, which gets the publisher's account banned, and only up to the family cap (five releases of one name family per round). Publishing under many unrelated names costs a new registry account each time and every one of them is exposed to all other miners as well. Sampling is validator-side and randomised.
 - **Originality favours speed among identical models.** Two independent miners that return near-identical answers split credit by commit order. We accept this: it is what makes duplicate models worthless.

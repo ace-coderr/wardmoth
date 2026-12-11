@@ -2,11 +2,24 @@
 
 **One question, answered by a market: is this release malicious, and how sure are you?**
 
+## Scope
+
+Wardmoth **scores npm**. PyPI is monitored (feed, challenges, dashboard) but not scored: almost every malicious PyPI release is removed within hours, so there is nothing downloadable to train or validate on. We say so rather than imply otherwise.
+
 ## The problem
 
-Supply-chain malware lands as an ordinary release and is installed in the gap before anyone reports it. Measured on 2026-12-11: PyPI publishes about 50,000 events a day and npm about 400,000 registry changes a day, of which roughly 2% are the first release of a new name. Defenders have a few feeds and a few vendors. Attackers adapt to whatever those do.
+Supply-chain malware lands as an ordinary release and is installed in the gap before anyone reports it. Measured on 2026-12-11, npm publishes about 400,000 registry changes a day, of which roughly 2% are the first release of a new name. Defenders have a few feeds and a few vendors. Attackers adapt to whatever those do.
 
-Closer to home: the Bittensor ecosystem has been a target. OpenSSF advisories exist for `bitensor-cli` (a typosquat of `bittensor-cli`, MAL-2025-47748), `gztensor-cli` (key collection and a backdoor, MAL-2026-53), `btcli-security` (plaintext key capture, MAL-2026-162) and a family of "burn monitor" packages that exfiltrated the clipboard. All of them are in the 153-release replay set ([GROUNDTRUTH.md](GROUNDTRUTH.md)). A reported compromise of `bittensor-wallet` 4.0.2 could not be verified (no advisory, no artifact), so it is deliberately left out.
+### Incident context (not used as labels)
+
+Two published incidents show the shape of the threat in the Bittensor ecosystem. Both are **PyPI** incidents, they are **not** ground-truth labels in Wardmoth, and nothing is scored on them: neither has an OSV or OpenSSF advisory, and neither artifact can be retrieved.
+
+- **August 2025, typosquats.** GitLab's Vulnerability Research team reported five PyPI packages imitating `bittensor` and `bittensor-cli` (`bitensor` 9.9.4 and 9.9.5, `bittenso` 9.9.5, `bittenso-cli` 9.9.4, `qbittensor` 9.9.4), all uploaded within 25 minutes on 2025-08-06. A tampered staking function moved a user's whole wallet balance to a hard-coded address without a prompt. PyPI removed them the same day, about 12 hours after upload, on the post's own timeline. ([GitLab, 2025-08-06](https://about.gitlab.com/blog/gitlab-uncovers-bittensor-theft-campaign-via-pypi))
+- **March 2026, `bittensor-wallet` 4.0.2.** StepSecurity reported a backdoor in the Rust extension of the PyPI release (not in the GitHub source) that encrypted decrypted wallet keys and sent them out over three channels, including DNS tunnelling. It was live for about 48 hours before the release was yanked. ([StepSecurity, 2026-03-17](https://www.stepsecurity.io/blog/bittensor-wallet-4-0-2-compromised-on-pypi---backdoor-exfiltrates-private-keys))
+
+Both accounts are the vendors' own reports, read in full on 2026-12-11 and not independently reproduced. Both show the same gap Wardmoth targets: hours to days between publication and removal.
+
+Separately, OpenSSF advisories do exist for other Bittensor-themed PyPI packages (`bitensor-cli`, `gztensor-cli`, `btcli-security` and a "burn monitor" family). They make up the Replay Lab's name-level set ([GROUNDTRUTH.md](GROUNDTRUTH.md)); that set is a benchmark and pays nothing.
 
 ## Why a subnet
 
@@ -18,13 +31,13 @@ Closer to home: the Bittensor ecosystem has been a target. OpenSSF advisories ex
 
 Proper score, a miss costs four false alarms. Skill measured against the best constant guess, so spam and laziness score at or below zero. Originality across stages and hotkeys, so copies earn nothing and do not hurt their source. Moving average with a probation of three rounds, so a new key cannot snipe.
 
-Measured, not argued: five cheating miners run against the honest one on live registries ([ATTACKS.md](ATTACKS.md)). Judges can break it in the Attack Lab, or run `scripts/attack_experiment.sh` themselves.
+Measured, not argued: five cheating miners run against the honest one on live npm releases, and the emission share each earns is recorded in [ATTACKS.md](ATTACKS.md) once the experiment's rounds have closed. Judges can break it in the Attack Lab, or run `scripts/attack_experiment.sh` themselves.
 
 ## What exists today
 
 - Validator, miner, scoring, hash-chained ledger anchored on chain, signed prediction commitments (`btauth/1`).
-- Live npm and PyPI feeds, OSV label pipeline, a sealed replay benchmark with a commit-reveal answer key.
-- A static-analysis honest miner with a model trained on real labelled releases and published held-out metrics ([DETECTOR.md](DETECTOR.md)).
+- Live npm (scored) and PyPI (monitored) feeds, an OSV label pipeline, and a sealed name-level replay benchmark with a commit-reveal answer key.
+- A static-analysis honest miner with an npm-trained model; its held-out metrics, with their sampling caveat, are in [DETECTOR.md](DETECTOR.md). It is a baseline for miners to beat.
 - Public API, MCP server (stdio and HTTP) with independent commitment verification, and a dashboard that recomputes the ledger hash chain in your browser.
 - Testnet subnet, validator and miners kept live through judging ([DEPLOY.md](DEPLOY.md)).
 
@@ -33,7 +46,7 @@ Measured, not argued: five cheating miners run against the honest one on live re
 **Buyers.** Engineering teams that install dependencies automatically, CI platforms, internal registries and mirrors, and AI coding agents that run `npm install` and `pip install` on their own. The last group is new and growing: an agent has no instinct for typosquats, and an MCP tool that answers in a second fits where it already works.
 
 **Path.**
-1. Free: the public API, the dashboard and the MCP server. Developers and agents adopt it because it costs nothing and explains itself.
+1. Free: the public API, the dashboard and the MCP server. Developers and agents adopt it because it costs nothing and explains itself. Coverage is npm; PyPI answers are shown but unscored.
 2. Integrations: a GitHub Action and pre-install hook that fail a build above a chosen probability.
 3. Paid, beyond emissions: higher rate limits and SLAs, private watchlists (alert me when any release matching my dependency graph scores above 0.5), an enterprise feed into SIEMs, and private mirrors that gate on the score. Revenue pays validators and miners in TAO through the subnet's normal mechanism, so the paid product and the incentive point the same way.
 

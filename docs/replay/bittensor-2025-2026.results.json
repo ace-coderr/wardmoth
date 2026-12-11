@@ -36,8 +36,8 @@
   },
   {
    "name": "name-only",
-   "note": "logistic model on name features, 459 training rows, replay names excluded",
-   "skill": 0.0511,
+   "note": "logistic model on name features, trained on 629 npm rows, replay names excluded",
+   "skill": 0.0424,
    "roc_auc": 0.6532,
    "precision": null,
    "recall": 0.0,
@@ -55,7 +55,7 @@
    "live_weight": "0 (replay pays nothing)"
   }
  ],
- "note": "Items are identifiers only (the malicious artifacts are gone from the registries), so only name-level signals are available. The code-level detector is measured on held-out OSV releases, not here. The lookup row shows why replay pays nothing: perfect after the fact, useless on a new release.",
+ "note": "This set is made of PyPI names (Bittensor-themed OpenSSF advisories and benign neighbours) with no artifacts, so only name-level signals are available, and the name-only model is trained on npm names, so this is a weak transfer test, not a measure of PyPI detection. The code-level detector is described in docs/DETECTOR.md. The lookup row shows why replay pays nothing: perfect after the fact, useless on a new release.",
  "labels": {
   "PyPI:bitensor-cli@9.9.0": {
    "label": 1,
