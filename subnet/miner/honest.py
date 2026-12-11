@@ -47,7 +47,7 @@ class HonestStrategy:
         p = self.model.predict(a.features, self.prior)
         ev: list[Evidence] = []
         for k, c in self.model.explain(a.features, top=5):
-            ev.append(Evidence(signal=k, detail=LABELS.get(k, k.replace("_", " "))[:240], weight=round(c, 3)))
+            ev.append(Evidence(signal=k, detail=LABELS.get(k, k.replace("_", " "))[:240], weight=round(max(-50.0, min(50.0, c)), 3)))
         if a.squat_target:
             ev.append(Evidence(signal="lookalike_of", detail=a.squat_target[:240]))
         for sig, det in a.hits[: 12 - len(ev)]:

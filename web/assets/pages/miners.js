@@ -1,0 +1,60 @@
+(function () {
+  const { el, api } = WM;
+  const box = document.getElementById("board"), det = document.getElementById("detail"), detSec = document.getElementById("detail-sec");
+  const label = (m) => { const x = m.latest_round; return null; };
+  let data = null;
+
+  function calibration(cal) {
+    const W = 360, H = 220, pad = 30;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Reliability diagram");
+    const X = (v) => pad + v * (W - pad - 8), Y = (v) => H - pad - v * (H - pad - 10);
+    let s = `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="#3a4260" stroke-dasharray="4 4"/><line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(0)}" stroke="#242a3d"/><line x1="${X(0)}" y1="${Y(0)}" x2="${X(0)}" y2="${Y(1)}" stroke="#242a3d"/>`;
+    const pts = cal.filter((b) => b.n > 0);
+    if (pts.length) s += `<polyline fill="none" stroke="#ffb43a" stroke-width="2" points="${pts.map((b) => X(b.mean_p) + "," + Y(b.freq)).join(" ")}"/>` + pts.map((b) => `<circle cx="${X(b.mean_p)}" cy="${Y(b.freq)}" r="${3 + Math.min(7, Math.log10(b.n + 1) * 2.5)}" fill="#ffd479" opacity=".85"><title>${b.n} answers, said ${(b.mean_p * 100).toFixed(1)}%, was malicious ${(b.freq * 100).toFixed(1)}%</title></circle>`).join("");
+    s += `<text x="${W / 2}" y="${H - 6}" fill="#7f869b" font-size="10" text-anchor="middle" font-family="monospace">said (probability)</text><text x="10" y="${H / 2}" fill="#7f869b" font-size="10" transform="rotate(-90 10 ${H / 2})" text-anchor="middle" font-family="monospace">actually malicious</text>`;
+    svg.innerHTML = s; return svg;
+  }
+
+  function show(m) {
+    detSec.hidden = false; det.replaceChildren();
+    document.getElementById("detail-title").textContent = "uid " + m.uid + " · " + WM.short(m.hotkey, 8, 6);
+    const r = m.latest_round;
+    if (!r) { det.append(WM.empty("No scored round yet", "This miner has answered " + m.answers + " challenges. Its first round is scored when enough releases have matured.")); return; }
+    const kv = el("dl", { class: "kv" });
+    [["Skill (last round)", WM.signed(r.skill)], ["Moving average", WM.signed(m.ema)], ["Rounds scored", m.rounds], ["Precision", r.precision == null ? "n/a" : WM.pct(r.precision)], ["Recall", r.recall == null ? "n/a" : WM.pct(r.recall)], ["False-alarm rate", r.false_positive_rate == null ? "n/a" : WM.pct(r.false_positive_rate, 2)], ["Originality", r.originality == null ? "n/a" : r.originality.toFixed(2)], ["Late answers ignored", r.late], ["Abstained / missing", r.abstained + " / " + r.missing], ["Charged abstentions", r.penalised_abstains], ["TP / FP / TN / FN", [r.tp, r.fp, r.tn, r.fn].join(" / ")]].forEach(([k, v]) => kv.append(el("dt", {}, k), el("dd", {}, String(v))));
+    det.append(el("div", { class: "grid cols-2" }, el("div", { class: "card" }, el("h3", {}, "Latest round"), kv), el("div", { class: "card" }, el("h3", {}, "Calibration"), el("p", { class: "muted", style: "font-size:.82rem" }, "Points on the dashed line mean the miner's stated probabilities match how often it was right."), calibration(r.calibration || []))));
+    detSec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function load() {
+    try {
+      data = await api("/v1/miners");
+      const ms = data.miners.filter((m) => m.hotkey && m.uid !== data.owner_uid && (m.axon || m.answers));
+      document.getElementById("board-meta").textContent = "block " + WM.num(data.block) + " · needs " + data.min_rounds + " rounds to earn";
+      const stats = document.getElementById("boardstats"); stats.replaceChildren(
+        el("div", { class: "card stat" }, el("div", { class: "num" }, String(ms.length)), el("div", { class: "lbl" }, "miners serving")),
+        el("div", { class: "card stat" }, el("div", { class: "num" }, String(ms.filter((m) => m.eligible).length)), el("div", { class: "lbl" }, "earning weight")),
+        el("div", { class: "card stat" }, el("div", { class: "num" }, data.latest_round_id ?? "–"), el("div", { class: "lbl" }, "latest round")));
+      box.replaceChildren();
+      if (!ms.length) { box.append(WM.empty("No miners yet", "Miners appear here once they register and serve an endpoint.")); return; }
+      ms.sort((a, b) => (b.ema ?? -9) - (a.ema ?? -9) || b.answers - a.answers);
+      const maxAbs = Math.max(0.05, ...ms.map((m) => Math.abs(m.ema || 0)));
+      const tb = el("tbody");
+      ms.forEach((m, i) => {
+        const r = m.latest_round, e = m.ema;
+        const tr = el("tr", { style: "cursor:pointer", tabindex: "0", onclick: () => show(m), onkeydown: (ev) => { if (ev.key === "Enter") show(m); } },
+          el("td", { class: "mono" }, "#" + (i + 1)), el("td", { class: "mono" }, "uid " + m.uid), el("td", { class: "mono muted" }, WM.short(m.hotkey, 6, 4)),
+          el("td", {}, el("div", { class: "rank-bar" + (e < 0 ? " neg" : ""), title: "moving average skill" }, el("i", { style: "width:" + (e == null ? 0 : Math.min(100, Math.abs(e) / maxAbs * 100)) + "%" })), el("span", { class: "mono", style: "font-size:.78rem" }, e == null ? "not scored" : WM.signed(e))),
+          el("td", { class: "n" }, m.rounds), el("td", {}, m.eligible ? el("span", { class: "badge ok" }, "earning") : el("span", { class: "badge" }, m.rounds < data.min_rounds ? "probation" : "no skill")),
+          el("td", { class: "n" }, r && r.precision != null ? WM.pct(r.precision, 0) : "–"), el("td", { class: "n" }, r && r.recall != null ? WM.pct(r.recall, 0) : "–"), el("td", { class: "n" }, r && r.false_positive_rate != null ? WM.pct(r.false_positive_rate, 1) : "–"),
+          el("td", { class: "n" }, WM.num(m.incentive * 100, 1) + "%"), el("td", { class: "n" }, WM.num(m.answers)), el("td", { class: "n" }, m.mean_latency_ms ? Math.round(m.mean_latency_ms) + " ms" : "–"), el("td", { class: "n" }, m.failures));
+        tb.append(tr);
+      });
+      box.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Rank", "Miner", "Hotkey", "Skill (moving avg)", "Rounds", "Status", "Precision", "Recall", "False alarms", "Incentive", "Answers", "Latency", "Missed"].map((h, i) => el("th", { class: i >= 4 && i !== 5 ? "n" : "" }, h)))), tb)));
+      box.append(el("p", { class: "muted", style: "margin-top:12px;font-size:.82rem" }, "Select a row for calibration and the last round in detail. Incentive is the share of miner emission the chain assigned in the last epoch."));
+    } catch (e) { box.replaceChildren(WM.fail(e, load)); }
+  }
+  box.append(WM.loading(5));
+  WM.poll(load, 20000);
+})();

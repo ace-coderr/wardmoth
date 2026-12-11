@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Build with Wardmoth · Wardmoth</title>
+<meta name="description" content="API, MCP server and miner quick starts.">
+<meta name="theme-color" content="#080a11">
+<meta property="og:title" content="Build with Wardmoth · Wardmoth">
+<meta property="og:description" content="API, MCP server and miner quick starts.">
+<meta property="og:image" content="icon-512.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon-16.png" sizes="16x16" type="image/png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..700,0..100,0..1;1,9..144,500..600,0..100,0..1&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/wardmoth.css">
+</head>
+<body>
+<canvas id="moths" aria-hidden="true"></canvas>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="">Wardmoth</a>
+    <nav class="links" id="primary-nav" aria-label="Primary">
+      <a href="index.html" title="Live Feed">Live Feed</a>
+      <a href="check.html" title="Package Check">Package Check</a>
+      <a href="miners.html" title="Miner Board">Miner Board</a>
+      <a href="replay.html" title="Replay Lab">Replay Lab</a>
+      <a href="attacks.html" title="Attack Lab">Attack Lab</a>
+      <a href="ledger.html" title="Ledger">Ledger</a>
+      <a href="network.html" title="Network">Network</a>
+      <a href="build.html" title="Build with Wardmoth">Build</a>
+    </nav>
+    <span class="chip" id="net-chip" title="Live status of the Wardmoth API"><span class="dot"></span><span class="lbl">connecting</span></span>
+    <button class="burger" aria-expanded="false" aria-controls="primary-nav">menu</button>
+  </div>
+</header>
+<main>
+<section class="hero">
+  <span class="eyebrow">Build with Wardmoth</span>
+  <h1>One question, <em>answered by a market</em>.</h1>
+  <p class="lede">"Is this release malicious?" has a public API, an MCP server for your agent, and a miner template if you would rather earn than ask.</p>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Use the API</h2><span class="badge">no key, read-only</span></div>
+  <div class="grid cols-2"><div id="curl1"></div><div class="card"><h3>Try it</h3><form id="try" class="row" style="align-items:end"><label class="f">Ecosystem<select id="t-eco"><option>npm</option><option>PyPI</option></select></label><label class="f" style="flex:1;min-width:140px">Package<input id="t-name" value="requests" spellcheck="false"></label><button class="btn primary" type="submit">GET /v1/check</button></form><pre id="try-out" style="margin-top:14px;max-height:260px;overflow:auto">Press the button.</pre></div></div>
+  <div class="tbl-wrap" style="margin-top:16px"><table><thead><tr><th>Endpoint</th><th>What it returns</th></tr></thead><tbody id="endpoints"></tbody></table></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Give your agent a second opinion</h2><span class="badge amber">MCP</span></div>
+  <p>Four tools: <code>check_package</code>, <code>explain_risk</code>, <code>recent_alerts</code> and <code>verify_commitment</code>. The last one checks a miner's signature and the ledger chain itself, without trusting the API.</p>
+  <div class="grid cols-2"><div><h3>stdio (Claude Desktop, Claude Code, Cursor)</h3><div id="mcp-stdio"></div></div><div><h3>HTTP</h3><div id="mcp-http"></div></div></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Run a miner</h2><span class="badge">earn</span></div>
+  <div class="grid cols-2"><div id="miner-cmd"></div><div class="card"><h3>What a miner answers</h3><p>The validator signs a challenge with the release, its registry metadata, the tarball URL and a deadline. You download the artifact yourself, analyse it however you like and reply with a probability and evidence, signed with your hotkey.</p><p>You are paid for skill against the best constant guess, for being early, and for answering differently from miners who answered before you. Spam, laziness and copying score zero or worse (see the Attack Lab).</p></div></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Things people build on it</h2></div>
+  <div class="grid cols-3">
+    <div class="card lift"><h3>Install gate</h3><p>A CI step that fails when a new dependency is rated above 0.8 and explains why from miner evidence.</p></div>
+    <div class="card lift"><h3>Registry watch</h3><p>Stream <code>/v1/feed?min_p=0.8</code> into chat or a SIEM to see suspicious releases minutes after publication.</p></div>
+    <div class="card lift"><h3>Detector lab</h3><p>Plug a new model into the miner template, benchmark it in the Replay Lab, then let live rounds prove it.</p></div>
+  </div>
+</section>
+
+</main>
+<footer class="foot">
+  <div class="foot-in">
+    <div class="about">
+      <a class="brand" href="index.html"><img src="favicon.svg" alt="">Wardmoth</a>
+      <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
+      <span class="chip"><span class="dot live"></span>testnet only</span>
+    </div>
+    <div><h4>Watch</h4><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
+    <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
+    <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
+  </div>
+  <div class="foot-base"><span>MIT licensed. Runs on the Bittensor test network; no real TAO is involved.</span><span>Probabilities are estimates, not guarantees.</span></div>
+</footer>
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/pages/build.js"></script>
+</body>
+</html>

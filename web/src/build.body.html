@@ -1,0 +1,27 @@
+<section class="hero">
+  <span class="eyebrow">Build with Wardmoth</span>
+  <h1>One question, <em>answered by a market</em>.</h1>
+  <p class="lede">"Is this release malicious?" has a public API, an MCP server for your agent, and a miner template if you would rather earn than ask.</p>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Use the API</h2><span class="badge">no key, read-only</span></div>
+  <div class="grid cols-2"><div id="curl1"></div><div class="card"><h3>Try it</h3><form id="try" class="row" style="align-items:end"><label class="f">Ecosystem<select id="t-eco"><option>npm</option><option>PyPI</option></select></label><label class="f" style="flex:1;min-width:140px">Package<input id="t-name" value="requests" spellcheck="false"></label><button class="btn primary" type="submit">GET /v1/check</button></form><pre id="try-out" style="margin-top:14px;max-height:260px;overflow:auto">Press the button.</pre></div></div>
+  <div class="tbl-wrap" style="margin-top:16px"><table><thead><tr><th>Endpoint</th><th>What it returns</th></tr></thead><tbody id="endpoints"></tbody></table></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Give your agent a second opinion</h2><span class="badge amber">MCP</span></div>
+  <p>Four tools: <code>check_package</code>, <code>explain_risk</code>, <code>recent_alerts</code> and <code>verify_commitment</code>. The last one checks a miner's signature and the ledger chain itself, without trusting the API.</p>
+  <div class="grid cols-2"><div><h3>stdio (Claude Desktop, Claude Code, Cursor)</h3><div id="mcp-stdio"></div></div><div><h3>HTTP</h3><div id="mcp-http"></div></div></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Run a miner</h2><span class="badge">earn</span></div>
+  <div class="grid cols-2"><div id="miner-cmd"></div><div class="card"><h3>What a miner answers</h3><p>The validator signs a challenge with the release, its registry metadata, the tarball URL and a deadline. You download the artifact yourself, analyse it however you like and reply with a probability and evidence, signed with your hotkey.</p><p>You are paid for skill against the best constant guess, for being early, and for answering differently from miners who answered before you. Spam, laziness and copying score zero or worse (see the Attack Lab).</p></div></div>
+</section>
+
+<section class="sec"><div class="sec-head"><h2>Things people build on it</h2></div>
+  <div class="grid cols-3">
+    <div class="card lift"><h3>Install gate</h3><p>A CI step that fails when a new dependency is rated above 0.8 and explains why from miner evidence.</p></div>
+    <div class="card lift"><h3>Registry watch</h3><p>Stream <code>/v1/feed?min_p=0.8</code> into chat or a SIEM to see suspicious releases minutes after publication.</p></div>
+    <div class="card lift"><h3>Detector lab</h3><p>Plug a new model into the miner template, benchmark it in the Replay Lab, then let live rounds prove it.</p></div>
+  </div>
+</section>

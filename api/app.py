@@ -187,12 +187,14 @@ def miners():
     answered = {r["miner_hotkey"]: dict(r) for r in c.execute(
         "SELECT miner_hotkey, COUNT(*) answers, AVG(latency_ms) latency_ms, SUM(abstain) abstains FROM answers GROUP BY miner_hotkey")}
     fails = {r["miner_hotkey"]: r["n"] for r in c.execute("SELECT miner_hotkey, COUNT(*) n FROM failures GROUP BY miner_hotkey")}
+    models = {r["miner_hotkey"]: r["model"] for r in c.execute(
+        "SELECT miner_hotkey, model FROM answers WHERE rowid IN (SELECT MAX(rowid) FROM answers GROUP BY miner_hotkey)")}
     out = []
     for n in net.get("neurons", []):
         hk = n["hotkey"]
         s = states.get(hk, {})
         out.append({**n, "ema": s.get("ema"), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
-                    "latest_round": latest.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
+                    "latest_round": latest.get(hk), "model": models.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
                     "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
     return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}

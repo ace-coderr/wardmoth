@@ -1,0 +1,13 @@
+<section class="hero">
+  <span class="eyebrow">Ledger</span>
+  <h1>Nothing is edited. <em>Nothing</em> is back-dated.</h1>
+  <p class="lede">Every challenge, every miner answer and every label is appended to a hash chain. The validator signs the head and anchors it on chain. This page recomputes the hashes in your browser, so you do not have to trust the API.</p>
+</section>
+<div id="head"></div>
+<section class="sec">
+  <div class="sec-head"><h2>Entries</h2>
+    <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Start at<input id="start" type="number" min="0" value="" style="width:110px" placeholder="latest"></label>
+    <button class="btn" id="load">Load</button><button class="btn primary" id="verify">Verify chain in browser</button></div></div>
+  <div id="verdict" aria-live="polite" style="margin-bottom:14px"></div>
+  <div id="entries"></div>
+</section>

@@ -1,0 +1,12 @@
+<section class="hero">
+  <span class="eyebrow">Package check</span>
+  <h1>Ask the <em>network</em>,<br>not a single scanner.</h1>
+  <p class="lede">Type any npm or PyPI release. If the miners have not seen it, it goes into the queue and they answer within a minute. Every answer is signed by the miner's hotkey and sits in the public ledger.</p>
+</section>
+<form class="card row" id="form" style="align-items:end;gap:14px">
+  <label class="f">Ecosystem<select id="eco" name="ecosystem"><option>npm</option><option>PyPI</option></select></label>
+  <label class="f" style="flex:1;min-width:220px">Package name<input id="name" name="name" placeholder="e.g. left-pad or requests" autocomplete="off" spellcheck="false" required maxlength="214"></label>
+  <label class="f">Version (optional)<input id="version" name="version" placeholder="latest" autocomplete="off" spellcheck="false" maxlength="128" style="width:140px"></label>
+  <button class="btn primary" id="go" type="submit">Ask the miners</button>
+</form>
+<div id="out" style="margin-top:22px" aria-live="polite"></div>

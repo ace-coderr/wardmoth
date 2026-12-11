@@ -180,7 +180,12 @@ def npm_negatives(want: int, client, pool, done: set[str]) -> None:
 
     while got[0] < want:
         since = head - rnd.randint(4_000_000, 24_000_000)   # roughly 10-60 days back
-        d = client.get(NPM_CHANGES, params={"since": since, "limit": 300}, headers=UA).json()
+        try:
+            d = client.get(NPM_CHANGES, params={"since": since, "limit": 300}, headers=UA).json()
+        except Exception as exc:
+            log("npm changes fetch failed:", type(exc).__name__)
+            time.sleep(5)
+            continue
         names = [r["id"] for r in d.get("results", []) if not r.get("deleted") and not r["id"].startswith("_design/")]
         rnd.shuffle(names)
         picked, owners = [], set()
@@ -218,7 +223,12 @@ def pypi_negatives(want: int, client, pool, done: set[str]) -> None:
             log("neg skip", name, type(exc).__name__, str(exc)[:80])
 
     while got[0] < want:
-        ev = rpc.changelog_since_serial(last - rnd.randint(600_000, 3_000_000))
+        try:
+            ev = rpc.changelog_since_serial(last - rnd.randint(600_000, 3_000_000))
+        except Exception as exc:
+            log("pypi changelog fetch failed:", type(exc).__name__)
+            time.sleep(5)
+            continue
         cands = list({(e[0], e[1]) for e in ev if e[3] == "new release" and e[1]})
         rnd.shuffle(cands)
         list(pool.map(one, cands[:40]))

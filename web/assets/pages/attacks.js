@@ -1,0 +1,36 @@
+(function () {
+  const { el, api } = WM;
+  const ATTACKS = {
+    "attack-spammer": ["Always flag", "Says every release is malicious. Looks vigilant; a proper score against the best constant guess makes it worse than nothing.", "spammer"],
+    "attack-lazy": ["Always safe", "Says nothing is malicious and downloads nothing. A confident miss costs four times a confident false alarm.", "lazy"],
+    "attack-leech": ["Copier (API leech)", "Answers a guess at first sight, then copies the honest miner's public answer at each re-check. The API withholds answers until the deadline, and originality credit spans every stage of a release.", "leech"],
+    "attack-twin": ["Sybil twin", "A second hotkey running the honest model a beat later with a little noise. Near-duplicates earn no positive credit, so two keys do not earn twice.", "twin"],
+    "attack-late": ["Late lookup", "Looks each release up in OSV, back-dates its claimed analysis time, and sometimes answers past the deadline. Answers committed after the label time score nothing, and the validator stamps arrival time itself.", "late"],
+  };
+  const honestName = (m) => (m || "").startsWith("wardmoth-static");
+  const cards = document.getElementById("attack-cards");
+  Object.entries(ATTACKS).forEach(([k, [t, d]]) => cards.append(el("div", { class: "card lift reveal" }, el("span", { class: "badge amber" }, k.replace("attack-", "")), el("h3", { style: "margin-top:10px" }, t), el("p", {}, d))));
+  WM.observeReveal(cards);
+
+  async function load() {
+    const tbl = document.getElementById("attack-table"), sum = document.getElementById("attack-summary");
+    try {
+      const [miners, net, rounds, snap] = await Promise.all([api("/v1/miners"), api("/v1/network"), api("/v1/rounds", { limit: 1 }), fetch("data/attack-run.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+      const live = miners.miners.filter((m) => m.axon && m.uid !== miners.owner_uid);
+      const strat = (model) => (honestName(model) ? "honest (static analysis + model)" : (model || "").replace("attack-", "") || "–");
+      const rows = (snap && snap.miners) ? snap.miners : live.map((m) => ({ uid: m.uid, strategy: strat(m.model), ema: m.ema, rounds: m.rounds, incentive: m.incentive, eligible: m.eligible, answers: m.answers, failures: m.failures, skill: m.latest_round ? m.latest_round.skill : null }));
+      document.getElementById("attack-meta").textContent = snap ? "recorded run · " + snap.note : "live · " + (rounds.rounds.length ? "round " + rounds.rounds[0].round_id : "no round closed yet");
+      tbl.replaceChildren(); sum.replaceChildren();
+      if (!rows.length) { tbl.append(WM.empty("No experiment data yet", "Start it with <code>bash scripts/attack_experiment.sh start</code>. Rounds close once releases have matured (12 hours on the local chain).")); return; }
+      const total = rows.reduce((a, r) => a + (r.incentive || 0), 0) || 1;
+      rows.sort((a, b) => (b.incentive || 0) - (a.incentive || 0));
+      const tb = el("tbody");
+      rows.forEach((r) => tb.append(el("tr", {}, el("td", { class: "mono" }, "uid " + r.uid), el("td", {}, r.strategy || "–"), el("td", { class: "n" }, r.rounds ?? "–"), el("td", { class: "n" }, r.skill == null ? "–" : WM.signed(r.skill)), el("td", { class: "n" }, r.ema == null ? "–" : WM.signed(r.ema)),
+        el("td", {}, el("div", { class: "rank-bar" }, el("i", { style: "width:" + ((r.incentive || 0) / total * 100) + "%" })), el("span", { class: "mono", style: "font-size:.78rem" }, WM.pct((r.incentive || 0) / total, 1))), el("td", { class: "n" }, r.answers ?? "–"), el("td", { class: "n" }, r.failures ?? "–"))));
+      tbl.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Strategy", "Rounds", "Last round skill", "Moving avg", "Share of emission", "Answers", "Missed deadlines"].map((h, i) => el("th", { class: i === 1 || i === 5 ? "" : i ? "n" : "" }, h)))), tb)));
+      if (snap && snap.verdict) sum.append(el("div", { class: "callout" }, snap.verdict));
+    } catch (e) { tbl.replaceChildren(WM.fail(e, load)); }
+  }
+  document.getElementById("attack-table").append(WM.loading(3, 70));
+  WM.poll(load, 30000);
+})();
