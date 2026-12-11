@@ -154,7 +154,7 @@ class Validator:
                     if head - self.npm.since > 20000:   # fell far behind: skip to near-live
                         log.warning("npm feed %d changes behind; skipping ahead", head - self.npm.since)
                         self.npm.since = head - 500
-                for rel in self.npm.poll(limit=120):
+                for rel in self.npm.poll(limit=300):
                     n += self.admit(rel)
                 self.store.put("npm_seq", self.npm.since)
             except Exception as exc:
