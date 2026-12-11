@@ -1,12 +1,12 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "wardmoth"
 version = "0.1.0"
 description = "Bittensor subnet for early, calibrated detection of malicious npm and PyPI releases"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.10,<3.15"
 dependencies = [
   "bittensor==11.3.11",
