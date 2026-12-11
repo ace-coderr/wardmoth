@@ -58,7 +58,7 @@ start_miners() {
 start_validator() {
   launch validator "$PY" -m subnet.validator.main --wallet-name wm-validator --wallet-path "$LOCALNET_WALLET_PATH" \
     --netuid "$(netuid)" --data-dir "$EXP/validator" --maturity-hours "$MATURITY_H" --stages 0,1800,7200,21600 \
-    --max-per-min 20 --round-min-items 200 --round-min-positives 3 --weights-every 300 --anchor-every 1800
+    --max-per-min 20 --update-sample 0.15 --round-min-items 200 --round-min-positives 3 --weights-every 300 --anchor-every 1800
 }
 
 case "${1:-status}" in
