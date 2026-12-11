@@ -9,12 +9,12 @@
 | T4 Real feeds | done | npm replicate `_changes` + packuments, PyPI XML-RPC serial log; hardened downloader with hostile-archive tests; docs/FEEDS.md |
 | T5 Ground truth | done | OSV MAL sync + npm security-holding labels with timestamps; sealed Bittensor replay set (153 items); docs/GROUNDTRUTH.md |
 | T6 Scoring | done | Beta-weighted proper rule (β=4), skill vs base rate, originality credit, abstain cap, EMA, min rounds, burn fallback; docs/MECHANISM.md; 15 tests |
-| T7 Honest miner | pending | |
-| T8 Adversary miners | pending | |
+| T7 Honest miner | in progress | static analysis, evidence, pure-Python logistic model; final training waits for the dataset builders; docs/DETECTOR.md to follow |
+| T8 Adversary miners | running | spammer, lazy, leech, twin, late and the honest miner are live on a local chain; rounds need a 12 h maturity window; ATTACKS.md to follow |
 | T9 Testnet deployment | waiting | owner coldkey created; waiting for organiser test TAO (request: τ15.06) |
-| T10 API | pending | |
-| T11 MCP server | pending | |
-| T12 Dashboard | pending | |
+| T10 API | done | FastAPI over the validator's SQLite (read-only): check, feed, miners, rounds, ledger, replay, network |
+| T11 MCP server | done | check_package, explain_risk, recent_alerts, verify_commitment over stdio and HTTP; commitment verification is independent of the API |
+| T12 Dashboard | built | eight static pages on the live API, in-browser ledger hash verification, icons and manifest; Attack Lab and Replay Lab results fill in once those runs finish |
 | T13 Audit | pending | |
 | T14 Docs | pending | |
 | T15 Submission check | pending | |
