@@ -1,0 +1,69 @@
+"""The honest miner: static analysis + the trained model, with evidence."""
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+from pathlib import Path
+from typing import Optional
+
+import httpx
+
+from subnet.protocol.models import Challenge, Evidence
+
+from .analyze import analyse
+from .model import DEFAULT_PATH, Model
+from .server import Decision
+
+LABELS = {
+    "n_typo": "name is one edit away from a popular package",
+    "n_impersonate": "name extends a popular package name",
+    "n_popular": "established popular package",
+    "m_first_publish": "first ever release of this name",
+    "m_install_hooks": "runs an install-time script",
+    "m_hook_runs_code": "install hook invokes an interpreter or downloader",
+    "m_high_first_version": "first release jumps straight to a high version",
+    "m_major_jump": "major version jumped by 2 or more",
+    "m_no_repo": "no source repository linked",
+    "m_provenance": "has registry provenance attestation",
+    "m_log_versions": "release history length",
+    "m_log_age_days": "project age",
+    "c_unanalysed": "artifact could not be analysed",
+}
+
+
+class HonestStrategy:
+    name = "wardmoth-static-lr"
+
+    def __init__(self, model_path: Optional[str] = None, prior: Optional[str] = None):
+        self.model = Model.load(Path(model_path) if model_path else DEFAULT_PATH)
+        self.prior = float(prior) if prior else None
+        self.client = httpx.Client(follow_redirects=False)
+        self._cache: OrderedDict[str, Decision] = OrderedDict()
+        self._lock = threading.Lock()
+        self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}"
+
+    def assess(self, release) -> Decision:
+        a = analyse(release, self.client)
+        p = self.model.predict(a.features, self.prior)
+        ev: list[Evidence] = []
+        for k, c in self.model.explain(a.features, top=5):
+            ev.append(Evidence(signal=k, detail=LABELS.get(k, k.replace("_", " "))[:240], weight=round(c, 3)))
+        if a.squat_target:
+            ev.append(Evidence(signal="lookalike_of", detail=a.squat_target[:240]))
+        for sig, det in a.hits[: 12 - len(ev)]:
+            ev.append(Evidence(signal=sig, detail=det[:240]))
+        if a.error:
+            ev.append(Evidence(signal="analysis_error", detail=a.error[:240]))
+        return Decision(probability=p, evidence=ev[:12], model=self.name)
+
+    def decide(self, challenge: Challenge, budget_s: float) -> Decision:
+        key = challenge.release.key()
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
+        d = self.assess(challenge.release)
+        with self._lock:
+            self._cache[key] = d
+            while len(self._cache) > 5000:
+                self._cache.popitem(last=False)
+        return d

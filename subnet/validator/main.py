@@ -1,0 +1,434 @@
+"""Wardmoth validator.
+
+Loops (all in one process):
+  feed      poll npm and PyPI for new releases; sample which to challenge; schedule stages
+  challenge send due challenges to every serving miner (btauth/1), verify and ledger the answers
+  label     sync OSV MAL advisories; label matured items; ledger the labels
+  rounds    close a round when enough labelled items exist; score; update the moving average
+  weights   set weights on chain (v11 SetWeights: commit-reveal handled by the SDK)
+  anchor    publish the signed ledger head and commit it on chain
+
+Everything a weight depends on is in the hash-chained ledger, so anyone can
+recompute it (see scripts/verify_ledger.py and the /v1/ledger API).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import random
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import bittensor as bt
+import httpx
+
+from feeds.registry import NpmFeed, PypiFeed
+from groundtruth.labeler import Labeler
+from groundtruth.osv import AdvisoryStore, sync as osv_sync
+from subnet.chain import Peer, execute, load_wallet, peers, tao
+from subnet.protocol.ledger import Ledger, head_message, prediction_body
+from subnet.protocol.models import Challenge, Prediction, Release
+from subnet.protocol.signing import SignatureError, verify_prediction
+from subnet.protocol.transport import HotkeyAuth
+from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
+
+from .store import Store
+
+log = logging.getLogger("wardmoth.validator")
+NS = 1_000_000_000
+
+
+@dataclass
+class Config:
+    endpoint: str
+    netuid: int
+    wallet_name: str
+    wallet_path: str
+    hotkey: str
+    data_dir: Path
+    maturity_s: float = 7 * 86400
+    window_s: float = 60
+    stages_s: tuple[float, ...] = (0, 1800, 4 * 3600, 24 * 3600)
+    max_per_min: int = 6
+    update_sample: float = 0.05
+    ecosystems: tuple[str, ...] = ("npm", "PyPI")
+    weights_every_s: float = 600
+    anchor_every_s: float = 3600
+    round_min_items: int = 50
+    round_min_positives: int = 3
+    seed_osv_hours: float = 48
+
+
+def _ns(iso: str) -> int:
+    from groundtruth.osv import parse_ts, to_ns
+    try:
+        return to_ns(parse_ts(iso))
+    except Exception:
+        return time.time_ns()
+
+
+class Validator:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.params = Params(min_items=cfg.round_min_items, min_positives=cfg.round_min_positives)
+        self.wallet = load_wallet(cfg.wallet_name, cfg.wallet_path, cfg.hotkey)
+        self.hotkey = self.wallet.hotkey.ss58_address
+        self.sub = bt.Subtensor(cfg.endpoint)
+        cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        self.store = Store(cfg.data_dir / "validator.sqlite")
+        self.ledger = Ledger(cfg.data_dir / "ledger.sqlite")
+        self.advisories = AdvisoryStore(cfg.data_dir / "advisories.sqlite")
+        self.labeler = Labeler(self.advisories, cfg.maturity_s)
+        self.peers: list[Peer] = []
+        self.owner_uid = 0
+        self.npm = NpmFeed(since=self.store.get("npm_seq"))
+        self.pypi = PypiFeed(since=self.store.get("pypi_serial"))
+        self.bucket = float(cfg.max_per_min)
+        self.bucket_at = time.monotonic()
+        self.rng = random.Random()
+        self.http = httpx.AsyncClient(follow_redirects=False)
+        self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s,
+                                  "window_s": cfg.window_s, "stages_s": list(cfg.stages_s),
+                                  "max_per_min": cfg.max_per_min, "update_sample": cfg.update_sample,
+                                  "params": self.params.__dict__})
+
+    # ---------- metagraph ----------
+    def refresh_peers(self) -> None:
+        mg = self.sub.subnets.metagraph(self.cfg.netuid)
+        self.peers = peers(self.sub, self.cfg.netuid)
+        owner = next((n.uid for n in mg.neurons if n.hotkey == mg.owner_hotkey), 0)
+        self.owner_uid = owner
+        self.store.put("network", {
+            "block": mg.block, "netuid": mg.netuid, "tempo": mg.tempo, "owner_uid": owner,
+            "owner_hotkey": mg.owner_hotkey, "updated_ns": time.time_ns(),
+            "neurons": [{"uid": n.uid, "hotkey": n.hotkey, "coldkey": n.coldkey, "axon": n.axon,
+                         "validator_permit": bool(n.validator_permit), "stake": tao(n.total_stake),
+                         "incentive": n.incentive, "dividends": n.dividends,
+                         "emission": tao(n.emission), "last_update": n.last_update}
+                        for n in mg.neurons]})
+
+    def miners(self) -> list[Peer]:
+        return [p for p in self.peers if p.axon and p.hotkey != self.hotkey]
+
+    # ---------- feed ----------
+    def _take_token(self) -> bool:
+        now = time.monotonic()
+        self.bucket = min(self.cfg.max_per_min, self.bucket + (now - self.bucket_at) * self.cfg.max_per_min / 60)
+        self.bucket_at = now
+        if self.bucket >= 1:
+            self.bucket -= 1
+            return True
+        return False
+
+    def admit(self, rel: Release, forced: bool = False) -> bool:
+        if self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
+            return False
+        first = bool(rel.metadata.get("first_publish_of_name"))
+        if not forced and not first and self.rng.random() >= self.cfg.update_sample:
+            return False
+        if not rel.tarball_url or (not forced and not self._take_token()):
+            return False
+        now = time.time_ns()
+        pub = _ns(rel.published_at)
+        self.store.x("INSERT INTO items(key, ecosystem, name, version, published_ns, first_seen_ns, release, first_publish) "
+                     "VALUES (?,?,?,?,?,?,?,?)",
+                     (rel.key(), rel.ecosystem, rel.name, rel.version, pub, now, rel.model_dump_json(), int(first)))
+        for stage, off in enumerate(self.cfg.stages_s):
+            due = now + int(off * NS)
+            if due < pub + int(self.cfg.maturity_s * NS):
+                self.store.x("INSERT OR IGNORE INTO schedule(item_key, stage, due_ns) VALUES (?,?,?)", (rel.key(), stage, due))
+        return True
+
+    def poll_feeds(self) -> int:
+        n = 0
+        if "npm" in self.cfg.ecosystems:
+            try:
+                if self.npm.since is not None and self.store.get("npm_head_checked", 0) < time.time() - 300:
+                    head = self.npm.head_seq()
+                    self.store.put("npm_head_checked", time.time())
+                    if head - self.npm.since > 20000:   # fell far behind: skip to near-live
+                        log.warning("npm feed %d changes behind; skipping ahead", head - self.npm.since)
+                        self.npm.since = head - 500
+                for rel in self.npm.poll(limit=120):
+                    n += self.admit(rel)
+                self.store.put("npm_seq", self.npm.since)
+            except Exception as exc:
+                log.warning("npm poll failed: %s", exc)
+        if "PyPI" in self.cfg.ecosystems:
+            try:
+                for rel in self.pypi.poll(limit=300):
+                    n += self.admit(rel)
+                self.store.put("pypi_serial", self.pypi.since)
+            except Exception as exc:
+                log.warning("pypi poll failed: %s", exc)
+        return n
+
+    def drain_requests(self) -> int:
+        """On-demand checks queued through the public API (/v1/check?submit=1)."""
+        import sqlite3
+        path = self.cfg.data_dir / "requests.sqlite"
+        if not path.exists():
+            return 0
+        c = sqlite3.connect(str(path))
+        n = 0
+        try:
+            for rid, eco, name, version in c.execute(
+                    "SELECT id, ecosystem, name, version FROM requests WHERE status='queued' ORDER BY id LIMIT 10").fetchall():
+                try:
+                    if eco == "npm":
+                        rel = self.npm.latest_release(name) if not version else None
+                        if version:
+                            from feeds.registry import NPM_REGISTRY, npm_path, npm_release
+                            r = self.npm.client.get(f"{NPM_REGISTRY}/{npm_path(name)}", timeout=20)
+                            rel = npm_release(r.json(), version) if r.status_code == 200 else None
+                    else:
+                        if not version:
+                            r = self.pypi.client.get(f"https://pypi.org/pypi/{name}/json", timeout=20)
+                            version = r.json()["info"]["version"] if r.status_code == 200 else None
+                        rel = self.pypi.release(name, version, attempts=1) if version else None
+                    if rel is None:
+                        status, detail = "not_found", "release not found on the registry"
+                    elif self.admit(rel, forced=True):
+                        status, detail = "challenged", rel.key()
+                    else:
+                        status, detail = "known", rel.key()
+                except Exception as exc:
+                    status, detail = "error", str(exc)[:200]
+                c.execute("UPDATE requests SET status=?, detail=? WHERE id=?", (status, detail, rid))
+                c.commit()
+                n += 1
+        finally:
+            c.close()
+        return n
+
+    # ---------- challenges ----------
+    async def ask(self, ch: Challenge, body: bytes, m: Peer) -> None:
+        url = f"http://{m.axon}/v1/challenge"
+        sent = time.time_ns()
+        timeout = max(0.5, (ch.deadline_ns - sent) / NS)
+        try:
+            r = await self.http.post(url, content=body, headers={"content-type": "application/json"},
+                                     auth=HotkeyAuth(self.wallet, m.hotkey), timeout=timeout)
+            received = time.time_ns()
+            if received > ch.deadline_ns:
+                raise ValueError("answer after deadline")
+            if r.status_code != 200:
+                raise ValueError(f"HTTP {r.status_code}: {r.text[:120]}")
+            pred = Prediction.model_validate_json(r.content)
+            if pred.challenge_id != ch.challenge_id or pred.miner_hotkey != m.hotkey:
+                raise ValueError("answer not bound to this challenge/miner")
+            verify_prediction(pred, validator_hotkey=self.hotkey)
+        except (httpx.HTTPError, ValueError, SignatureError, asyncio.TimeoutError) as exc:
+            self.store.x("INSERT INTO failures VALUES (?,?,?,?)", (ch.challenge_id, m.hotkey, f"{type(exc).__name__}: {exc}"[:300], time.time_ns()))
+            return
+        latency = (received - sent) // 1_000_000
+        e = self.ledger.append("prediction", prediction_body(pred=pred, validator_hotkey=self.hotkey,
+                                                             received_ns=received, latency_ms=latency), ts_ns=received)
+        self.store.x("INSERT OR IGNORE INTO answers VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     (ch.challenge_id, m.hotkey, m.uid, pred.probability_malicious, int(pred.abstain), received, latency,
+                      pred.model, json.dumps([ev.model_dump() for ev in pred.evidence]), e.seq))
+
+    async def issue(self, item_key: str, stage: int) -> None:
+        row = self.store.one("SELECT release, label FROM items WHERE key=?", (item_key,))
+        self.store.x("UPDATE schedule SET done=1 WHERE item_key=? AND stage=?", (item_key, stage))
+        if not row or row["label"] is not None:
+            return
+        rel = Release.model_validate_json(row["release"])
+        ch = Challenge.make(netuid=self.cfg.netuid, validator_hotkey=self.hotkey, release=rel, stage=stage,
+                            window_s=self.cfg.window_s)
+        targets = self.miners()
+        e = self.ledger.append("challenge", {"challenge": json.loads(ch.model_dump_json()),
+                                             "asked": sorted(t.hotkey for t in targets)}, ts_ns=ch.issued_at_ns)
+        self.store.x("INSERT INTO challenges VALUES (?,?,?,?,?,?,?,?)",
+                     (ch.challenge_id, item_key, stage, ch.issued_at_ns, ch.deadline_ns, e.seq, len(targets), 0))
+        body = ch.model_dump_json().encode()
+        await asyncio.gather(*(self.ask(ch, body, m) for m in targets))
+        n = self.store.one("SELECT COUNT(*) c FROM answers WHERE challenge_id=?", (ch.challenge_id,))["c"]
+        self.store.x("UPDATE challenges SET answers=? WHERE challenge_id=?", (n, ch.challenge_id))
+        log.info("challenge %s stage %d: %d/%d answered", item_key, stage, n, len(targets))
+
+    # ---------- labels ----------
+    def label_pass(self) -> int:
+        try:
+            osv_sync(self.advisories, lookback_hours=self.cfg.seed_osv_hours)
+        except Exception as exc:
+            log.warning("osv sync failed: %s", exc)
+        now = time.time_ns()
+        n = 0
+        for it in self.store.rows("SELECT key, ecosystem, name, version, published_ns FROM items WHERE label IS NULL"):
+            lab = self.labeler.label(ecosystem=it["ecosystem"], name=it["name"], version=it["version"],
+                                     published_ns=it["published_ns"], now_ns=now)
+            if lab.label is None:
+                continue
+            e = self.ledger.append("label", {"key": it["key"], "label": lab.label, "label_ns": lab.label_ns,
+                                             "sources": lab.sources})
+            self.store.x("UPDATE items SET label=?, label_ns=?, label_sources=?, labelled_at_ns=? WHERE key=?",
+                         (lab.label, lab.label_ns, json.dumps(lab.sources), e.ts_ns, it["key"]))
+            self.store.x("UPDATE schedule SET done=1 WHERE item_key=?", (it["key"],))
+            n += 1
+        return n
+
+    # ---------- rounds ----------
+    def states(self) -> dict[str, MinerState]:
+        return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in self.store.rows("SELECT * FROM miner_state")}
+
+    def maybe_close_round(self) -> Optional[int]:
+        # A release joins a round only once its whole maturity window has passed, malicious or
+        # not, so every round is an unbiased time slice (positives are not scored early).
+        horizon = time.time_ns() - int(self.cfg.maturity_s * NS)
+        rel_rows = self.store.rows("SELECT key, label, label_ns FROM items WHERE label IS NOT NULL AND round_id IS NULL "
+                                   "AND published_ns <= ?", (horizon,))
+        if not rel_rows:
+            return None
+        labels = {r["key"]: r for r in rel_rows}
+        chs = self.store.rows(
+            "SELECT c.challenge_id, c.item_key, c.stage, c.issued_ns, c.ledger_seq FROM challenges c "
+            "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.published_ns <= ?",
+            (horizon,))
+        items, asked_all = [], set()
+        for c in chs:
+            lab = labels[c["item_key"]]
+            if c["issued_ns"] >= lab["label_ns"]:
+                continue   # issued after the answer was public: not a test of anything
+            entry = self.ledger.get(c["ledger_seq"])
+            asked = frozenset(entry.body.get("asked", [])) if entry else frozenset()
+            asked_all |= asked
+            items.append(Item(c["challenge_id"], c["stage"], lab["label"], lab["label_ns"], release=c["item_key"], asked=asked))
+        positives = sum(1 for k in {i.release for i in items} if labels[k]["label"] == 1)
+        if len(items) < self.params.min_items or positives < self.params.min_positives:
+            return None
+        ids = tuple(i.challenge_id for i in items)
+        answers = []
+        for chunk in range(0, len(ids), 500):
+            part = ids[chunk:chunk + 500]
+            q = f"SELECT * FROM answers WHERE challenge_id IN ({','.join('?' * len(part))})"
+            for a in self.store.rows(q, part):
+                answers.append(Answer(a["challenge_id"], a["miner_hotkey"], None if a["abstain"] else a["p"], a["received_ns"]))
+        res = score_round(items, answers, sorted(asked_all), self.params)
+        st = update_states(self.states(), res, self.params)
+        uid_of = {p.hotkey: p.uid for p in self.peers}
+        weights = weights_from_states(st, uid_of, self.owner_uid, self.params)
+        seq, head = self.ledger.head()
+        cur = self.store.x("INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head) "
+                           "VALUES (?,?,?,?,?,?,?,?)",
+                           (time.time_ns(), len(items), len({i.release for i in items}), positives, res.base_rate,
+                            json.dumps({m: {**r.metrics(), "ema": st[m].ema, "rounds": st[m].rounds, "uid": uid_of.get(m)}
+                                        for m, r in res.miners.items()}),
+                            json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}"))
+        rid = cur.lastrowid
+        for hk, s in st.items():
+            self.store.x("INSERT OR REPLACE INTO miner_state VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
+        for k in labels:
+            self.store.x("UPDATE items SET round_id=? WHERE key=?", (rid, k))
+        log.info("round %d closed: %d items, %d malicious releases, base rate %.3f", rid, len(items), positives, res.base_rate)
+        for m, r in sorted(res.miners.items(), key=lambda t: -t[1].skill):
+            log.info("  %s skill %+.3f ema %+.3f rounds %d", m[:10], r.skill, st[m].ema, st[m].rounds)
+        return rid
+
+    # ---------- chain writes ----------
+    def set_weights(self) -> None:
+        uid_of = {p.hotkey: p.uid for p in self.peers}
+        w = weights_from_states(self.states(), uid_of, self.owner_uid, self.params)
+        uids = sorted(w)
+        vals = [w[u] for u in uids]
+        try:
+            execute(self.sub, bt.SetWeights(self.cfg.netuid, uids=uids, weights=vals), self.wallet, "set weights")
+            ok, detail = 1, ""
+            log.info("weights set: %s", {u: round(v, 4) for u, v in w.items()})
+        except Exception as exc:
+            ok, detail = 0, str(exc)[:300]
+            log.warning("set weights failed: %s", detail)
+        self.store.x("INSERT INTO weight_sets VALUES (?,?,?,?,?)", (time.time_ns(), None, json.dumps({str(k): v for k, v in w.items()}), ok, detail))
+
+    def anchor(self) -> None:
+        from bittensor.intents.commitments import commitment_info
+        seq, h = self.ledger.head()
+        sig = "0x" + bytes(self.wallet.hotkey.sign(head_message(seq, h))).hex()
+        self.store.put("head", {"seq": seq, "hash": h, "signature": sig, "validator": self.hotkey, "at_ns": time.time_ns()})
+        if seq < 0:
+            return
+        info, _ = commitment_info(f"wardmoth/1 {seq} {h}")
+        try:
+            call = bt.calls.Commitments.set_commitment(self.cfg.netuid, info)
+            r = self.sub.submit_call(call, self.wallet, signer="hotkey", shielded=False)
+            ok = int(bool(getattr(r, "success", True)))
+            detail = "" if ok else str(getattr(r, "error", ""))[:300]
+        except Exception as exc:
+            ok, detail = 0, str(exc)[:300]
+        self.store.x("INSERT INTO anchors VALUES (?,?,?,?,?)", (time.time_ns(), seq, h, ok, detail))
+        log.info("ledger head %d %s… anchored=%s %s", seq, h[:12], bool(ok), detail)
+
+    # ---------- loops ----------
+    async def every(self, seconds: float, fn, name: str, first_delay: float = 0) -> None:
+        await asyncio.sleep(first_delay)
+        while True:
+            try:
+                await asyncio.to_thread(fn)
+            except Exception:
+                log.exception("%s loop failed", name)
+            await asyncio.sleep(seconds)
+
+    async def challenge_loop(self) -> None:
+        running: set[asyncio.Task] = set()
+        while True:
+            now = time.time_ns()
+            due = self.store.rows("SELECT item_key, stage FROM schedule WHERE done=0 AND due_ns<=? ORDER BY due_ns LIMIT 20", (now,))
+            for d in due:
+                self.store.x("UPDATE schedule SET done=2 WHERE item_key=? AND stage=?", (d["item_key"], d["stage"]))
+                t = asyncio.create_task(self.issue(d["item_key"], d["stage"]))
+                running.add(t)
+                t.add_done_callback(running.discard)
+            await asyncio.sleep(1)
+
+    async def run(self) -> None:
+        await asyncio.to_thread(self.refresh_peers)
+        log.info("validator %s on netuid %d; %d miners serving", self.hotkey, self.cfg.netuid, len(self.miners()))
+        await asyncio.gather(
+            self.every(60, self.refresh_peers, "metagraph", 60),
+            self.every(10, self.poll_feeds, "feed"),
+            self.every(3, self.drain_requests, "requests"),
+            self.challenge_loop(),
+            self.every(120, self.label_pass, "label", 5),
+            self.every(60, self.maybe_close_round, "rounds", 30),
+            self.every(self.cfg.weights_every_s, self.set_weights, "weights", 90),
+            self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
+        )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Wardmoth validator")
+    ap.add_argument("--wallet-name", required=True)
+    ap.add_argument("--wallet-path", default=os.path.expanduser("~/.bittensor/wallets"))
+    ap.add_argument("--hotkey", default="default")
+    ap.add_argument("--endpoint", default="ws://127.0.0.1:9944")
+    ap.add_argument("--netuid", type=int, required=True)
+    ap.add_argument("--data-dir", default=os.path.expanduser("~/.wardmoth/validator"))
+    ap.add_argument("--maturity-hours", type=float, default=168)
+    ap.add_argument("--window-s", type=float, default=60)
+    ap.add_argument("--stages", default="0,1800,14400,86400", help="stage offsets in seconds")
+    ap.add_argument("--max-per-min", type=int, default=6)
+    ap.add_argument("--update-sample", type=float, default=0.05)
+    ap.add_argument("--ecosystems", default="npm,PyPI")
+    ap.add_argument("--weights-every", type=float, default=600)
+    ap.add_argument("--anchor-every", type=float, default=3600)
+    ap.add_argument("--round-min-items", type=int, default=50)
+    ap.add_argument("--round-min-positives", type=int, default=3)
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
+                 maturity_s=a.maturity_hours * 3600, window_s=a.window_s,
+                 stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
+                 update_sample=a.update_sample, ecosystems=tuple(a.ecosystems.split(",")),
+                 weights_every_s=a.weights_every, anchor_every_s=a.anchor_every,
+                 round_min_items=a.round_min_items, round_min_positives=a.round_min_positives)
+    asyncio.run(Validator(cfg).run())
+
+
+if __name__ == "__main__":
+    main()
