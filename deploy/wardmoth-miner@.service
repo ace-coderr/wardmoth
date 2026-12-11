@@ -1,0 +1,21 @@
+[Unit]
+Description=Wardmoth miner %i
+After=network-online.target
+
+[Service]
+User=wardmoth
+WorkingDirectory=/home/wardmoth/wardmoth
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/wardmoth/miner-%i.env
+ExecStart=/home/wardmoth/venv/bin/python -m subnet.miner.server --wallet-name ${WALLET} --endpoint test --netuid ${NETUID} \
+  --port ${PORT} --external-ip ${EXTERNAL_IP} --strategy ${STRATEGY} --allow-validator ${VALIDATOR_HOTKEY}
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/wardmoth/.bittensor /home/wardmoth/.wardmoth
+PrivateTmp=true
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
