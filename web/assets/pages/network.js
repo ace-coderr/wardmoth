@@ -1,0 +1,33 @@
+(function () {
+  const { el, api } = WM;
+  async function load() {
+    const ids = ["neurons", "weights", "anchors", "params"].map((i) => document.getElementById(i));
+    try {
+      const n = await api("/v1/network");
+      const net = n.network;
+      const st = document.getElementById("net-stats");
+      st.replaceChildren(...[["netuid", net ? net.netuid : (n.config || {}).netuid], ["block", net ? WM.num(net.block) : "–"], ["neurons", net ? net.neurons.length : 0], ["ledger entries", WM.num((n.counts.answers || 0) + (n.counts.challenges || 0))]].map(([l, v]) => el("div", { class: "card stat" }, el("div", { class: "num" }, String(v)), el("div", { class: "lbl" }, l))));
+      document.getElementById("net-meta").textContent = net ? "tempo " + net.tempo + " · owner uid " + net.owner_uid : "";
+      ids[0].replaceChildren();
+      if (!net) ids[0].append(WM.empty("Metagraph not read yet", "The validator refreshes it every minute once running."));
+      else {
+        const tb = el("tbody");
+        net.neurons.forEach((x) => tb.append(el("tr", {}, el("td", { class: "mono" }, x.uid), el("td", { class: "mono muted" }, WM.short(x.hotkey, 8, 6)), el("td", {}, x.uid === net.owner_uid ? el("span", { class: "badge amber" }, "owner") : x.validator_permit ? el("span", { class: "badge ok" }, "validator") : x.axon ? el("span", { class: "badge" }, "miner") : el("span", { class: "badge" }, "idle")), el("td", { class: "mono muted" }, x.axon || "–"), el("td", { class: "n" }, WM.num(x.stake, 2)), el("td", { class: "n" }, WM.pct(x.incentive, 1)), el("td", { class: "n" }, WM.pct(x.dividends, 1)))));
+        ids[0].append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["UID", "Hotkey", "Role", "Axon", "Stake", "Incentive", "Dividends"].map((h, i) => el("th", { class: i > 3 ? "n" : "" }, h)))), tb)));
+      }
+      ids[1].replaceChildren();
+      if (!n.weight_sets.length) ids[1].append(WM.empty("No weights yet", "The validator sets weights every few minutes once it is registered."));
+      else n.weight_sets.slice(0, 8).forEach((w) => ids[1].append(el("div", { class: "card", style: "margin-bottom:10px" }, el("div", { class: "row spread" }, el("span", { class: w.ok ? "verify-ok mono" : "verify-bad mono" }, w.ok ? "accepted" : "failed"), el("span", { class: "muted mono" }, WM.agoNs(w.at_ns))), el("div", { class: "mono", style: "margin-top:8px;font-size:.8rem;word-break:break-all" }, Object.entries(w.weights).map(([u, v]) => "uid " + u + ": " + (v * 100).toFixed(1) + "%").join(" · ")), w.detail ? el("div", { class: "muted", style: "font-size:.78rem;margin-top:6px" }, w.detail) : null)));
+      ids[2].replaceChildren();
+      if (!n.anchors.length) ids[2].append(WM.empty("No anchors yet", "The head is committed on chain about once an hour."));
+      else n.anchors.slice(0, 8).forEach((a) => ids[2].append(el("div", { class: "card", style: "margin-bottom:10px" }, el("div", { class: "row spread" }, el("span", { class: a.ok ? "verify-ok mono" : "verify-bad mono" }, a.ok ? "committed on chain" : "failed"), el("span", { class: "muted mono" }, WM.agoNs(a.at_ns))), el("div", { class: "mono", style: "margin-top:8px;font-size:.78rem;word-break:break-all" }, "#" + a.seq + " " + a.hash), a.detail ? el("div", { class: "muted", style: "font-size:.78rem" }, a.detail) : null)));
+      const cfg = n.config;
+      ids[3].replaceChildren();
+      if (cfg) { const dl = el("dl", { class: "kv" }); const p = cfg.params || {};
+        [["Validator", cfg.validator], ["Maturity window", (cfg.maturity_s / 3600) + " h"], ["Challenge window", cfg.window_s + " s"], ["Re-check stages", cfg.stages_s.map((s) => s / 60 + " min").join(", ")], ["Sampling", "all first releases + " + cfg.update_sample * 100 + "% of updates, max " + cfg.max_per_min + "/min"], ["Miss : false-alarm penalty", p.beta + " : 1"], ["Stage weights", (p.stage_weights || []).join(", ")], ["Abstain allowance", (p.abstain_cap * 100) + "% of a round"], ["Moving average", "α = " + p.ema_alpha], ["Rounds before earning", p.min_rounds], ["Round closes at", p.min_items + " challenges, " + p.min_positives + " malicious releases"]].forEach(([k, v]) => dl.append(el("dt", {}, k), el("dd", { class: "mono" }, String(v))));
+        ids[3].append(el("div", { class: "card" }, dl)); }
+    } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
+  }
+  ["neurons", "weights", "anchors", "params"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
+  WM.poll(load, 20000);
+})();

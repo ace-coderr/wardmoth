@@ -55,6 +55,10 @@ start_miners() {
   done
 }
 
+start_api() {
+  launch api env WARDMOTH_VALIDATOR_DATA="$EXP/validator" "$PY" -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --log-level warning
+}
+
 start_validator() {
   launch validator "$PY" -m subnet.validator.main --wallet-name wm-validator --wallet-path "$LOCALNET_WALLET_PATH" \
     --netuid "$(netuid)" --data-dir "$EXP/validator" --maturity-hours "$MATURITY_H" --stages 0,1800,7200,21600 \
@@ -66,12 +70,13 @@ case "${1:-status}" in
     ensure_venv
     bash "$REPO_ROOT/scripts/localnet.sh" start
     LOCALNET_WALLET_PATH="$LOCALNET_WALLET_PATH" "$PY" "$REPO_ROOT/scripts/bootstrap_localnet.py"
-    launch api env WARDMOTH_VALIDATOR_DATA="$EXP/validator" "$PY" -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --log-level warning
+    start_api
     start_validator
     start_miners
     ;;
   miners) start_miners ;;
   validator) stop_one validator; start_validator ;;
+  api) stop_one api; start_api ;;
   stop)
     for f in "$PIDS"/*; do [ -e "$f" ] && stop_one "$(basename "$f")"; done
     ;;
