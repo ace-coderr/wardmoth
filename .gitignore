@@ -1,0 +1,46 @@
+# tooling
+.claude/
+CLAUDE.md
+
+# secrets and wallets
+.env
+.env.*
+*.env
+!.env.example
+.bittensor/
+wallets/
+**/wallets/
+*.mnemonic
+coldkey*
+hotkey*
+!**/hotkeys.py
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# node
+node_modules/
+dist/
+.vite/
+
+# runtime data
+data/
+*.sqlite
+*.sqlite3
+*.db
+logs/
+tmp/
+quarantine/
+
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
