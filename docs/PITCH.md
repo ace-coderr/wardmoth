@@ -6,7 +6,7 @@
 
 Supply-chain malware lands as an ordinary release and is installed in the gap before anyone reports it. Measured on 2026-12-11: PyPI publishes about 50,000 events a day and npm about 400,000 registry changes a day, of which roughly 2% are the first release of a new name. Defenders have a few feeds and a few vendors. Attackers adapt to whatever those do.
 
-Closer to home: the Bittensor ecosystem was itself hit. A malicious `bittensor-wallet` release was pulled from PyPI in 2025, and look-alike packages such as `bitensor-cli` and `gztensor-cli` carried advisories ([GROUNDTRUTH.md](GROUNDTRUTH.md) lists the 153-release replay set built from these).
+Closer to home: the Bittensor ecosystem has been a target. OpenSSF advisories exist for `bitensor-cli` (a typosquat of `bittensor-cli`, MAL-2025-47748), `gztensor-cli` (key collection and a backdoor, MAL-2026-53), `btcli-security` (plaintext key capture, MAL-2026-162) and a family of "burn monitor" packages that exfiltrated the clipboard. All of them are in the 153-release replay set ([GROUNDTRUTH.md](GROUNDTRUTH.md)). A reported compromise of `bittensor-wallet` 4.0.2 could not be verified (no advisory, no artifact), so it is deliberately left out.
 
 ## Why a subnet
 
