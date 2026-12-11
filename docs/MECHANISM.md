@@ -87,6 +87,7 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | Cherry-picking easy items | Skill normalised over all round items; abstain cap with penalty |
 | Label poisoning by deleting your own package | Only third-party labels (OSV/OpenSSF reviewers, npm security team) count; PyPI deletions and npm unpublishes are ignored |
 | Gaming the replay benchmark by lookup | Replay pays nothing; only live rounds feed weights |
+| One campaign or monorepo burst dominating a round | Per-family cap: at most 5 releases per name family (scope, or longest name token) enter a round, chosen by hash so the pick cannot depend on the label |
 | Validator weight copying | v11 timelocked commit-reveal (on by default for new subnets) |
 
 ## 9. Parameters
@@ -101,6 +102,7 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | min rounds | 3 | `Params.min_rounds` |
 | round size | ≥ 50 items and ≥ 3 malicious | `Params.min_items`, `Params.min_positives` |
 | weight sharpening | square | `Params.sharpen` |
+| family cap | 5 releases per name family per round | `Params.family_cap`, `subnet/scoring/families.py` |
 | maturity window | 7 days live (shorter for the localnet experiment, stated in ATTACKS.md) | validator config |
 | challenge window | 60 s | validator config |
 
@@ -108,5 +110,5 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 
 - **Label lag.** A release that turns out malicious only after the maturity window is scored as benign in that round. That is noise, not bias toward any strategy, and it shrinks as the window grows.
 - **Label sources are third parties.** OSV/OpenSSF coverage of PyPI is good; npm has a very high MAL volume, much of it spam. A miner that is better than the label sources is partly scored as wrong on the cases only it caught.
-- **Self-dealing publishers.** A miner who publishes its own malware and flags it can earn on that item, but only if a third party then labels it, which gets the publisher's account banned, and only up to one item's credit. Sampling is validator-side and randomised.
+- **Self-dealing publishers.** A miner who publishes its own malware and flags it can earn on that item, but only if a third party then labels it, which gets the publisher's account banned, and only up to the family cap (five releases of one name family per round). Publishing under many unrelated names costs a new registry account each time and every one of them is exposed to all other miners as well. Sampling is validator-side and randomised.
 - **Originality favours speed among identical models.** Two independent miners that return near-identical answers split credit by commit order. We accept this: it is what makes duplicate models worthless.

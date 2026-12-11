@@ -25,6 +25,7 @@ class Params:
     min_positives: int = 3            # malicious items needed to close a round
     sharpen: float = 2.0              # weight = max(0, EMA) ** sharpen
     threshold: float = 0.5            # decision threshold for reported precision / recall
+    family_cap: int = 5               # releases per name family kept in one round (campaign and monorepo bursts)
 
 
 @dataclass(frozen=True)

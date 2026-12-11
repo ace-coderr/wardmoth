@@ -35,6 +35,7 @@ from subnet.protocol.ledger import Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
+from subnet.scoring.families import cap_families
 from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
 
 from .store import Store
@@ -286,6 +287,8 @@ class Validator:
         if not rel_rows:
             return None
         labels = {r["key"]: r for r in rel_rows}
+        keep = cap_families([(r["key"], r["key"].split(":", 1)[0], r["key"].split(":", 1)[1].rsplit("@", 1)[0]) for r in rel_rows],
+                            self.params.family_cap)
         chs = self.store.rows(
             "SELECT c.challenge_id, c.item_key, c.stage, c.issued_ns, c.ledger_seq FROM challenges c "
             "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.published_ns <= ?",
@@ -293,6 +296,8 @@ class Validator:
         items, asked_all = [], set()
         for c in chs:
             lab = labels[c["item_key"]]
+            if c["item_key"] not in keep:
+                continue   # over the per-family cap for this round
             if c["issued_ns"] >= lab["label_ns"]:
                 continue   # issued after the answer was public: not a test of anything
             entry = self.ledger.get(c["ledger_seq"])
