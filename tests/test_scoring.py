@@ -1,0 +1,123 @@
+import math
+import random
+
+import pytest
+
+from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
+from subnet.scoring.rules import expected_loss, loss
+
+
+@pytest.mark.parametrize("beta", [1.0, 2.0, 4.0, 8.0])
+def test_rule_is_strictly_proper(beta):
+    grid = [i / 1000 for i in range(1, 1000)]
+    for q in [0.01, 0.05, 0.2, 0.5, 0.8, 0.97]:
+        best = min(grid, key=lambda p: expected_loss(p, q, beta))
+        assert abs(best - q) <= 0.001
+        assert expected_loss(q, q, beta) < expected_loss(min(0.999, q * 1.3), q, beta)
+        assert expected_loss(q, q, beta) < expected_loss(q * 0.7, q, beta)
+
+
+@pytest.mark.parametrize("beta", [1.0, 4.0, 6.0])
+def test_miss_costs_beta_times_false_alarm(beta):
+    assert loss(0.0, 1, beta) / loss(1.0, 0, beta) == pytest.approx(beta, rel=1e-3)
+
+
+def test_beta_one_is_half_brier():
+    for p in [0.1, 0.4, 0.9]:
+        assert loss(p, 1, 1.0) == pytest.approx((1 - p) ** 2 / 2, rel=1e-6)
+        assert loss(p, 0, 1.0) == pytest.approx(p ** 2 / 2, rel=1e-6)
+
+
+def synth(n=400, rate=0.05, seed=7):
+    rnd = random.Random(seed)
+    items, truth = [], {}
+    for i in range(n):
+        y = 1 if rnd.random() < rate else 0
+        cid = f"{i:064x}"
+        items.append(Item(cid, 0, y, label_ns=10_000))
+        truth[cid] = y
+    return items, truth, rnd
+
+
+def honest_p(y, rnd):
+    # an imperfect but informative detector
+    s = rnd.gauss(2.0 if y else -3.0, 1.3)
+    return 1 / (1 + math.exp(-s))
+
+
+def test_cheaters_lose_to_honest():
+    items, truth, rnd = synth()
+    ans = []
+    for it in items:
+        ph = honest_p(it.label, rnd)
+        ans.append(Answer(it.challenge_id, "honest", ph, commit_ns=100))
+        ans.append(Answer(it.challenge_id, "spammer", 1.0, commit_ns=50))
+        ans.append(Answer(it.challenge_id, "lazy", 0.0, commit_ns=50))
+        ans.append(Answer(it.challenge_id, "copier", min(0.999, max(0.001, ph + rnd.uniform(-0.01, 0.01))), commit_ns=150))
+        # late: knows the label but can only commit after it is public
+        ans.append(Answer(it.challenge_id, "late", float(it.label), commit_ns=20_000))
+        ans.append(Answer(it.challenge_id, "abstainer", None, commit_ns=60))
+    res = score_round(items, ans, ["honest", "spammer", "lazy", "copier", "late", "abstainer"])
+    s = {m: r.skill for m, r in res.miners.items()}
+    assert s["honest"] > 0.3
+    assert s["spammer"] < 0 and s["lazy"] <= 0
+    assert s["copier"] < 0.1 * s["honest"]          # near-duplicate of an earlier answer: no positive credit
+    assert s["late"] < 0 and res.miners["late"].late == len(items)
+    assert s["abstainer"] < 0
+    for m in s:
+        if m != "honest":
+            assert s["honest"] > s[m]
+
+
+def test_any_constant_forecast_has_no_skill():
+    items, truth, rnd = synth(seed=3)
+    for c in [0.0, 0.01, 0.05, 0.2, 0.5, 1.0]:
+        res = score_round(items, [Answer(it.challenge_id, "c", c, 1) for it in items], ["c"])
+        assert res.miners["c"].skill <= 1e-9
+
+
+def test_noisy_copier_still_loses():
+    # adds enough noise to escape the originality test: pays in accuracy instead
+    items, truth, rnd = synth(n=600, seed=11)
+    ans = []
+    for it in items:
+        ph = honest_p(it.label, rnd)
+        lg = math.log(ph / (1 - ph)) + rnd.choice([-1.2, 1.2])
+        ans.append(Answer(it.challenge_id, "honest", ph, 100))
+        ans.append(Answer(it.challenge_id, "noisy", 1 / (1 + math.exp(-lg)), 150))
+    res = score_round(items, ans, ["honest", "noisy"])
+    assert res.miners["honest"].skill > res.miners["noisy"].skill
+
+
+def test_sybil_twins_do_not_multiply_reward():
+    items, truth, rnd = synth(seed=5)
+    ans = []
+    for it in items:
+        ph = honest_p(it.label, rnd)
+        ans += [Answer(it.challenge_id, "a", ph, 100), Answer(it.challenge_id, "a2", ph, 101)]
+    res = score_round(items, ans, ["a", "a2"])
+    assert res.miners["a2"].skill <= 0 < res.miners["a"].skill
+
+
+def test_abstain_cap():
+    items, truth, rnd = synth(n=100, seed=9)
+    ans = [Answer(it.challenge_id, "m", None if i < 20 else honest_p(it.label, rnd), 1) for i, it in enumerate(items)]
+    res = score_round(items, ans, ["m"], Params(abstain_cap=0.2))
+    assert res.miners["m"].penalised_abstains == 0
+    ans2 = [Answer(it.challenge_id, "m", None if i < 40 else honest_p(it.label, rnd), 1) for i, it in enumerate(items)]
+    res2 = score_round(items, ans2, ["m"], Params(abstain_cap=0.2))
+    assert res2.miners["m"].penalised_abstains == 20
+
+
+def test_weights_need_min_rounds_and_positive_ema():
+    st = {"a": MinerState(0.4, 3), "b": MinerState(0.2, 5), "c": MinerState(0.9, 2), "d": MinerState(-0.1, 9)}
+    w = weights_from_states(st, {"a": 1, "b": 2, "c": 3, "d": 4}, burn_uid=0)
+    assert set(w) == {1, 2} and w[1] == pytest.approx(0.8) and w[2] == pytest.approx(0.2)
+    assert weights_from_states({"d": MinerState(-1, 9)}, {"d": 4}, burn_uid=0) == {0: 1.0}
+
+
+def test_ema_updates():
+    items, truth, rnd = synth(n=200, seed=2)
+    res = score_round(items, [Answer(it.challenge_id, "h", honest_p(it.label, rnd), 1) for it in items], ["h"])
+    st = update_states({}, res)
+    assert st["h"].rounds == 1 and st["h"].ema == pytest.approx(0.25 * res.miners["h"].skill)

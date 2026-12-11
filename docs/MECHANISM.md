@@ -1,0 +1,112 @@
+# Wardmoth incentive mechanism
+
+Miners are paid for one thing: **telling the network, before anyone else knows, how likely a fresh npm or PyPI release is to be malicious**, with probabilities that turn out to be calibrated. Everything below is implemented in [`subnet/scoring/`](../subnet/scoring) and [`groundtruth/`](../groundtruth). The tests in [`tests/test_scoring.py`](../tests/test_scoring.py) check each property stated here. Measured attack results are in [ATTACKS.md](../ATTACKS.md).
+
+## 1. The task
+
+1. The validator watches the live registry feeds (docs/FEEDS.md). For each sampled new release it issues a **challenge** to every miner at the same moment: ecosystem, name, version, publish time, registry tarball URL, integrity hash, registry metadata and a deadline.
+2. Each miner downloads the artifact itself, analyses it statically, and answers with `probability_malicious ∈ [0, 1]`, up to 12 evidence items, or `abstain`. The answer is signed by the miner's hotkey over a commitment bound to that challenge and that validator (`subnet/protocol/models.py:commitment_bytes`).
+3. The validator stamps the receive time and appends the challenge and every answer to a **hash-chained ledger** (`subnet/protocol/ledger.py`). It publishes the signed head and periodically anchors it on chain with a `Commitments.set_commitment`, so it cannot later insert, edit or back-date anything.
+4. Days later the release gets a **label** (docs/GROUNDTRUTH.md): 1 if an OSV `MAL-` advisory or an npm security takedown covers it within the maturity window (default 7 days), else 0. The label carries the time the answer became public.
+5. Matured items are grouped into **rounds**. A round closes at ≥ 50 items and ≥ 3 malicious items, so skill is never computed on an all-benign set. The round is scored, the per-miner moving average is updated, and the validator calls `set_weights`.
+
+## 2. Scoring rule: strictly proper and asymmetric
+
+Loss for forecast `p` and outcome `y`, with `β = 4` (`subnet/scoring/rules.py`):
+
+```
+L(p, 1) = (1−p)^(β+1) / (β+1)                                       # missed malware
+L(p, 0) = 1/β − 1/(β+1) − (1−p)^β/β + (1−p)^(β+1)/(β+1)             # false alarm
+```
+
+This is the Schervish mixture of cost-weighted losses with threshold weight `w(c) = (1−c)^(β−1)`. Two properties follow.
+
+- **Strictly proper.** `d/dp E_q[L] = w(p)(p − q)`, so expected loss is minimised only by reporting your true belief `q`. Rounding up to look vigilant, or down to look safe, always costs.
+- **Asymmetric.** The worst miss costs `1/(β+1)` and the worst false alarm costs `1/(β(β+1))`. The ratio is exactly `β = 4`, so a confident miss of real malware costs 4× a confident false alarm. Weight is concentrated on low decision thresholds, where "block this install?" decisions are actually made.
+
+Class-weighted Brier also punishes misses harder, but it is improper: it pays miners to inflate probabilities, which would wreck the calibration that the API sells. With `β = 1` this rule reduces to half the Brier score.
+
+## 3. Skill relative to the best constant
+
+Each item `i` has a stage weight `s_i`. Stage 0 is the first look at publication, weight 1. Re-checks get 0.5, then 0.25, then 0.125. The round's baseline is the stage-weighted base rate:
+
+```
+b = Σ s_i y_i / Σ s_i
+gain_ij = L(b, y_i) − L(p_ij, y_i)
+SS_j = Σ_i s_i · credit_ij / Σ_i s_i · L(b, y_i)
+```
+
+For any proper rule, the best constant forecast on a sample is that sample's frequency. So **every constant strategy (always 0, always 1, always 5%) has `SS ≤ 0`** (proved by `test_any_constant_forecast_has_no_skill`). Only discrimination between releases earns.
+
+## 4. Originality: the copier and Sybil defence
+
+Answers on an item are ordered by commit time. For miner `j`, take every earlier non-abstaining answer `k` on the same item:
+
+```
+orig_ij = min over earlier k of  min(1, |logit p_ij − logit p_ik| / δ)      (δ = 1 logit; 1 if nobody was earlier)
+credit_ij = gain_ij · orig_ij   if gain_ij > 0
+credit_ij = gain_ij             otherwise (losses are never discounted)
+```
+
+An answer that near-duplicates an earlier one earns no positive credit, but still carries its full losses. Consequences:
+
+- A **copier** is by construction later than its source, so it gets nothing positive. Adding noise to escape the δ test costs it accuracy under a proper rule, so it still scores below the original (`test_noisy_copier_still_loses`).
+- **Sybil twins** running the same model split one reward: the first gets the credit and the twin gets ~0 (`test_sybil_twins_do_not_multiply_reward`). Registering more hotkeys with the same detector does not multiply income.
+- Independent miners whose answers differ by ≥ 1 logit both get full credit. In logit space, 0.01 vs 0.03 is 1.1 logits apart, so confident benign calls from different detectors rarely collide.
+
+## 5. Timing: early detection, no back-dating
+
+- **Commit before label.** An answer counts only if `commit_ns < label_ns`. `commit_ns` is the validator's receive time in the ledger. It is never a time the miner claims, and the on-chain anchor bounds it from above. An answer given after the advisory was public scores nothing, so reading the OSV feed is worthless.
+- **No late submissions.** Challenges have a deadline (60 s live). Miners cannot push answers: the only accepted answer is the HTTP response to the validator's own signed request. Each response is bound to its `challenge_id`, which commits to netuid, validator, release, stage, issue time and a random nonce. btauth/1 rejects replays, stale requests and wrong receivers.
+- **Earliness.** Re-check stages exist, so a miner can upgrade a weak first answer. Stage weights decay (1, 0.5, 0.25, 0.125), so the same correct flag is worth more at first sight than hours later.
+
+## 6. Abstaining
+
+A miner may abstain, or fail to answer, on up to 20% of a round's items for free. Those items score as the baseline (zero credit). Every abstention beyond the cap is charged `−L(b, y_i)`, as if the miner had doubled the baseline's loss. Because skill is normalised over all items, not just answered ones, a miner cannot cherry-pick easy items. Going offline is treated the same way.
+
+## 7. From rounds to weights
+
+```
+E_j ← (1 − α) E_j + α SS_j             α = 0.25, per scored round
+eligible_j  ⇔  rounds_j ≥ 3  and  E_j > 0
+w_j = E_j² / Σ_eligible E_k²
+```
+
+If no miner is eligible, all weight goes to the subnet owner's UID, whose miner emission the chain burns. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
+
+## 8. What each design choice stops
+
+| Attack | Stopped by |
+| --- | --- |
+| Always-flag spammer | Proper rule + skill vs best constant: `SS < 0`, weight 0 |
+| Always-safe lazy miner | Same: a constant has `SS ≤ 0`, and misses cost 4× |
+| Copying another miner's answers | Originality: later near-duplicates get no positive credit; noisy copies lose to the source under a proper rule |
+| Sybil twins / many hotkeys, one model | Originality splits one reward; `min_rounds` plus registration burn price each new identity |
+| Reading advisories, then "predicting" | `commit_ns < label_ns`, with receive time stamped by the validator and anchored on chain |
+| Back-dating, replaying old signatures, reusing nonces | Prediction signature bound to `challenge_id` (nonce, issue time, validator, release, stage); btauth/1 freshness, receiver binding and nonce store; no unsolicited submissions |
+| Cherry-picking easy items | Skill normalised over all round items; abstain cap with penalty |
+| Label poisoning by deleting your own package | Only third-party labels (OSV/OpenSSF reviewers, npm security team) count; PyPI deletions and npm unpublishes are ignored |
+| Gaming the replay benchmark by lookup | Replay pays nothing; only live rounds feed weights |
+| Validator weight copying | v11 timelocked commit-reveal (on by default for new subnets) |
+
+## 9. Parameters
+
+| Name | Value | Where |
+| --- | --- | --- |
+| `beta` | 4 | `Params.beta` |
+| stage weights | 1, 0.5, 0.25, 0.125 | `Params.stage_weights` |
+| abstain cap | 20% of round items | `Params.abstain_cap` |
+| originality δ | 1 logit | `Params.originality_delta` |
+| EMA α | 0.25 | `Params.ema_alpha` |
+| min rounds | 3 | `Params.min_rounds` |
+| round size | ≥ 50 items and ≥ 3 malicious | `Params.min_items`, `Params.min_positives` |
+| weight sharpening | square | `Params.sharpen` |
+| maturity window | 7 days live (shorter for the localnet experiment, stated in ATTACKS.md) | validator config |
+| challenge window | 60 s | validator config |
+
+## 10. Known limits (stated honestly)
+
+- **Label lag.** A release that turns out malicious only after the maturity window is scored as benign in that round. That is noise, not bias toward any strategy, and it shrinks as the window grows.
+- **Label sources are third parties.** OSV/OpenSSF coverage of PyPI is good; npm has a very high MAL volume, much of it spam. A miner that is better than the label sources is partly scored as wrong on the cases only it caught.
+- **Self-dealing publishers.** A miner who publishes its own malware and flags it can earn on that item, but only if a third party then labels it, which gets the publisher's account banned, and only up to one item's credit. Sampling is validator-side and randomised.
+- **Originality favours speed among identical models.** Two independent miners that return near-identical answers split credit by commit order. We accept this: it is what makes duplicate models worthless.
