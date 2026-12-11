@@ -1,0 +1,298 @@
+{
+ "composition": {
+  "npm:malicious": 232,
+  "npm:benign": 806
+ },
+ "time_split": {
+  "train_rows": 778,
+  "test_rows": 260,
+  "test_positives": 58,
+  "roc_auc": 0.9897575964493001,
+  "average_precision": 0.9670427992866063,
+  "heuristic_roc_auc": 0.7533287811539775,
+  "wardmoth_skill_vs_base_rate": 0.8480191972064138,
+  "by_ecosystem": {
+   "npm": {
+    "rows": 260,
+    "positives": 58,
+    "roc_auc": 0.9897575964493001,
+    "average_precision": 0.9670427992866063
+   },
+   "PyPI": {
+    "rows": 0,
+    "positives": 0,
+    "note": "one class only: no AUC"
+   }
+  },
+  "operating_points": [
+   {
+    "threshold": 0.5,
+    "tp": 44,
+    "fp": 4,
+    "fn": 14,
+    "tn": 198,
+    "recall": 0.7586206896551724,
+    "fpr": 0.019801980198019802,
+    "precision_test_mix": 0.9166666666666666,
+    "precision_at_live_prior": 0.43878357030015797
+   },
+   {
+    "threshold": 0.8,
+    "tp": 39,
+    "fp": 1,
+    "fn": 19,
+    "tn": 201,
+    "recall": 0.6724137931034483,
+    "fpr": 0.0049504950495049506,
+    "precision_test_mix": 0.975,
+    "precision_at_live_prior": 0.7348880597014926
+   },
+   {
+    "threshold": 0.95,
+    "tp": 18,
+    "fp": 0,
+    "fn": 40,
+    "tn": 202,
+    "recall": 0.3103448275862069,
+    "fpr": 0.0,
+    "precision_test_mix": 1.0,
+    "precision_at_live_prior": 1.0
+   }
+  ]
+ },
+ "family_split": {
+  "train_rows": 759,
+  "test_rows": 279,
+  "test_positives": 66,
+  "roc_auc": 0.9640062597809077,
+  "average_precision": 0.9248510688602324,
+  "heuristic_roc_auc": 0.6668445013515436,
+  "wardmoth_skill_vs_base_rate": 0.7251503938422584,
+  "by_ecosystem": {
+   "npm": {
+    "rows": 279,
+    "positives": 66,
+    "roc_auc": 0.9640062597809077,
+    "average_precision": 0.9248510688602324
+   },
+   "PyPI": {
+    "rows": 0,
+    "positives": 0,
+    "note": "one class only: no AUC"
+   }
+  },
+  "operating_points": [
+   {
+    "threshold": 0.5,
+    "tp": 51,
+    "fp": 3,
+    "fn": 15,
+    "tn": 210,
+    "recall": 0.7727272727272727,
+    "fpr": 0.014084507042253521,
+    "precision_test_mix": 0.9444444444444444,
+    "precision_at_live_prior": 0.5282275711159737
+   },
+   {
+    "threshold": 0.8,
+    "tp": 43,
+    "fp": 2,
+    "fn": 23,
+    "tn": 211,
+    "recall": 0.6515151515151515,
+    "fpr": 0.009389671361502348,
+    "precision_test_mix": 0.9555555555555556,
+    "precision_at_live_prior": 0.5861009790746784
+   },
+   {
+    "threshold": 0.95,
+    "tp": 30,
+    "fp": 1,
+    "fn": 36,
+    "tn": 212,
+    "recall": 0.45454545454545453,
+    "fpr": 0.004694835680751174,
+    "precision_test_mix": 0.967741935483871,
+    "precision_at_live_prior": 0.6639650872817955
+   }
+  ]
+ },
+ "live_prior": 0.02,
+ "l2": 2.0,
+ "pypi_false_alarm_check": {
+  "benign_pypi_rows": 740,
+  "share_flagged_at_0.5": 0.013513513513513514,
+  "share_flagged_at_0.8": 0.004054054054054054,
+  "note": "false-alarm sanity check on benign PyPI releases only. There are no PyPI positives, so this is not a measure of PyPI detection."
+ },
+ "weights": [
+  {
+   "feature": "c_decode",
+   "weight": 1.9291
+  },
+  {
+   "feature": "c_exfil_host",
+   "weight": 1.5206
+  },
+  {
+   "feature": "m_provenance",
+   "weight": -1.2681
+  },
+  {
+   "feature": "c_log_bytes",
+   "weight": -1.1903
+  },
+  {
+   "feature": "m_first_publish",
+   "weight": 1.1529
+  },
+  {
+   "feature": "m_install_hooks",
+   "weight": 1.1241
+  },
+  {
+   "feature": "c_eval",
+   "weight": -1.08
+  },
+  {
+   "feature": "m_log_age_days",
+   "weight": -0.9311
+  },
+  {
+   "feature": "m_log_major",
+   "weight": 0.915
+  },
+  {
+   "feature": "m_log_deps",
+   "weight": 0.7355
+  },
+  {
+   "feature": "c_binaries",
+   "weight": 0.6573
+  },
+  {
+   "feature": "c_install_entry_suspicious",
+   "weight": -0.6455
+  },
+  {
+   "feature": "c_proc",
+   "weight": 0.5924
+  },
+  {
+   "feature": "c_unanalysed",
+   "weight": -0.5793
+  },
+  {
+   "feature": "c_env_dump",
+   "weight": -0.4824
+  },
+  {
+   "feature": "m_no_repo",
+   "weight": 0.4723
+  },
+  {
+   "feature": "c_persist",
+   "weight": -0.4323
+  },
+  {
+   "feature": "c_b64_blobs",
+   "weight": -0.3193
+  },
+  {
+   "feature": "c_secrets",
+   "weight": -0.3024
+  },
+  {
+   "feature": "c_raw_ip",
+   "weight": 0.2738
+  },
+  {
+   "feature": "n_len",
+   "weight": 0.2404
+  },
+  {
+   "feature": "c_max_line",
+   "weight": -0.2292
+  },
+  {
+   "feature": "c_net",
+   "weight": 0.2074
+  },
+  {
+   "feature": "m_no_description",
+   "weight": -0.2029
+  },
+  {
+   "feature": "c_hex_density",
+   "weight": 0.1888
+  },
+  {
+   "feature": "n_impersonate",
+   "weight": 0.1867
+  },
+  {
+   "feature": "c_download_exec",
+   "weight": 0.1408
+  },
+  {
+   "feature": "c_dns",
+   "weight": -0.1079
+  },
+  {
+   "feature": "n_typo",
+   "weight": -0.1041
+  },
+  {
+   "feature": "m_high_first_version",
+   "weight": 0.099
+  },
+  {
+   "feature": "c_high_entropy",
+   "weight": 0.086
+  },
+  {
+   "feature": "m_log_versions",
+   "weight": 0.0708
+  },
+  {
+   "feature": "c_crypto",
+   "weight": -0.0623
+  },
+  {
+   "feature": "c_log_files",
+   "weight": 0.062
+  },
+  {
+   "feature": "c_setup_suspicious",
+   "weight": -0.0524
+  },
+  {
+   "feature": "m_major_jump",
+   "weight": -0.036
+  },
+  {
+   "feature": "c_host_info",
+   "weight": -0.0264
+  },
+  {
+   "feature": "m_hook_runs_code",
+   "weight": -0.0135
+  },
+  {
+   "feature": "m_sdist_only",
+   "weight": 0.0112
+  },
+  {
+   "feature": "eco_pypi",
+   "weight": -0.0071
+  },
+  {
+   "feature": "n_popular",
+   "weight": -0.0041
+  },
+  {
+   "feature": "c_pth",
+   "weight": -0.0009
+  }
+ ]
+}
