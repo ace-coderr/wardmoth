@@ -1,0 +1,19 @@
+# Replace :80 with your domain to get automatic HTTPS.
+:80 {
+	encode zstd gzip
+	@api path /v1/* /health /docs /openapi.json
+	handle @api {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /mcp* {
+		reverse_proxy 127.0.0.1:8765
+	}
+	handle {
+		root * /home/wardmoth/wardmoth/web
+		file_server
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+}

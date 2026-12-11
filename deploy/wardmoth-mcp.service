@@ -1,0 +1,17 @@
+[Unit]
+Description=Wardmoth MCP server (HTTP)
+After=wardmoth-api.service
+
+[Service]
+User=wardmoth
+WorkingDirectory=/home/wardmoth/wardmoth
+ExecStart=/home/wardmoth/venv/bin/python -m mcp_server --transport http --port 8765 --api http://127.0.0.1:8000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
