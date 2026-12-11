@@ -1,0 +1,18 @@
+[Unit]
+Description=Wardmoth public API
+After=network-online.target
+
+[Service]
+User=wardmoth
+WorkingDirectory=/home/wardmoth/wardmoth
+Environment=WARDMOTH_VALIDATOR_DATA=/home/wardmoth/data/validator
+ExecStart=/home/wardmoth/venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --log-level warning
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

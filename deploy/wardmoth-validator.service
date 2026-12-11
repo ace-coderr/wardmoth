@@ -1,0 +1,23 @@
+[Unit]
+Description=Wardmoth validator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wardmoth
+WorkingDirectory=/home/wardmoth/wardmoth
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/wardmoth/venv/bin/python -m subnet.validator.main --wallet-name wardmoth-validator \
+  --endpoint test --netuid ${NETUID} --data-dir /home/wardmoth/data/validator --maturity-hours 168 \
+  --stages 0,1800,14400,86400 --max-per-min 6 --update-sample 0.05
+EnvironmentFile=/etc/wardmoth.env
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/wardmoth/data /home/wardmoth/.bittensor /home/wardmoth/.wardmoth
+PrivateTmp=true
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
