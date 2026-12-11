@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Replay Lab · Wardmoth</title>
+<meta name="description" content="Sealed historical benchmark: releases with hidden labels and a committed answer key.">
+<meta name="theme-color" content="#080a11">
+<meta property="og:title" content="Replay Lab · Wardmoth">
+<meta property="og:description" content="Sealed historical benchmark: releases with hidden labels and a committed answer key.">
+<meta property="og:image" content="icon-512.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon-16.png" sizes="16x16" type="image/png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..700,0..100,0..1;1,9..144,500..600,0..100,0..1&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/wardmoth.css">
+</head>
+<body>
+<canvas id="moths" aria-hidden="true"></canvas>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="">Wardmoth</a>
+    <nav class="links" id="primary-nav" aria-label="Primary">
+      <a href="index.html" title="Live Feed">Live Feed</a>
+      <a href="check.html" title="Package Check">Package Check</a>
+      <a href="miners.html" title="Miner Board">Miner Board</a>
+      <a href="replay.html" title="Replay Lab">Replay Lab</a>
+      <a href="attacks.html" title="Attack Lab">Attack Lab</a>
+      <a href="ledger.html" title="Ledger">Ledger</a>
+      <a href="network.html" title="Network">Network</a>
+      <a href="build.html" title="Build with Wardmoth">Build</a>
+    </nav>
+    <span class="chip" id="net-chip" title="Live status of the Wardmoth API"><span class="dot"></span><span class="lbl">connecting</span></span>
+    <button class="burger" aria-expanded="false" aria-controls="primary-nav">menu</button>
+  </div>
+</header>
+<main>
+<section class="hero">
+  <span class="eyebrow">Replay lab</span>
+  <h1>History, sealed <em>before</em> anyone looked.</h1>
+  <p class="lede">A replay set lists real historical releases with their labels hidden behind a published commitment. After scoring, the salt and labels are revealed and anyone can check them against the commitment. Replay measures detectors. It never pays emissions, because its answers are already public somewhere.</p>
+</section>
+<div class="callout">Why replay pays nothing: an advisory lookup would ace it. The Attack Lab shows exactly that, a lookup cheater tops this benchmark and earns nothing in live rounds.</div>
+<div id="sets" style="margin-top:26px"></div>
+
+</main>
+<footer class="foot">
+  <div class="foot-in">
+    <div class="about">
+      <a class="brand" href="index.html"><img src="favicon.svg" alt="">Wardmoth</a>
+      <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
+      <span class="chip"><span class="dot live"></span>testnet only</span>
+    </div>
+    <div><h4>Watch</h4><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
+    <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
+    <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
+  </div>
+  <div class="foot-base"><span>MIT licensed. Runs on the Bittensor test network; no real TAO is involved.</span><span>Probabilities are estimates, not guarantees.</span></div>
+</footer>
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/pages/replay.js"></script>
+</body>
+</html>

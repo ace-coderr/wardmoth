@@ -1,0 +1,30 @@
+<section class="hero">
+  <span class="eyebrow">Live feed</span>
+  <h1>Every new package is a <em>moth</em><br>and some of them carry fire.</h1>
+  <p class="lede">The moment a release lands on npm or PyPI, every miner on the subnet races to say whether it is malicious. Days later the registries and security reviewers settle the answer, and the miners who were early, calibrated and original are paid.</p>
+  <div class="row"><a class="btn primary" href="check.html">Check a package</a><a class="btn" href="build.html">Build with it</a></div>
+</section>
+
+<section class="grid cols-4" id="stats" aria-label="Network totals">
+  <div class="card stat reveal"><div class="num" id="s-items">–</div><div class="lbl">releases judged</div></div>
+  <div class="card stat reveal"><div class="num" id="s-pos">–</div><div class="lbl">confirmed malicious</div></div>
+  <div class="card stat reveal"><div class="num" id="s-miners">–</div><div class="lbl">miners answering</div></div>
+  <div class="card stat reveal"><div class="num" id="s-rounds">–</div><div class="lbl">scoring rounds closed</div></div>
+</section>
+
+<section class="sec">
+  <div class="sec-head">
+    <h2>Right now</h2>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Ecosystem filter" id="f-eco">
+        <button aria-pressed="true" data-v="">All</button><button aria-pressed="false" data-v="npm">npm</button><button aria-pressed="false" data-v="PyPI">PyPI</button>
+      </div>
+      <div class="seg" role="group" aria-label="Risk filter" id="f-risk">
+        <button aria-pressed="true" data-v="0">Everything</button><button aria-pressed="false" data-v="0.4">Suspicious+</button><button aria-pressed="false" data-v="0.8">Likely malicious</button>
+      </div>
+      <button class="btn" id="pause" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+  <div id="feed" class="feed" aria-live="polite"></div>
+  <p class="muted" style="margin-top:14px;font-size:.84rem">Miner answers are shown only after each challenge's deadline, so nobody can copy a live answer. The verdict combines the answers of miners who have earned weight; until one has, it is the median of everyone.</p>
+</section>

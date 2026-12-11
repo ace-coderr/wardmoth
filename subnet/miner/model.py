@@ -35,6 +35,13 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
+Z_CLIP = 4.0   # standardised features are clipped: a rare feature with a tiny training spread must not dominate
+
+
+def _clip(z: float) -> float:
+    return max(-Z_CLIP, min(Z_CLIP, z))
+
+
 @dataclass
 class Model:
     features: list[str]
@@ -47,7 +54,7 @@ class Model:
     meta: dict
 
     def _z(self, f: dict) -> list[float]:
-        return [(f.get(k, 0.0) - m) / s for k, m, s in zip(self.features, self.mean, self.std)]
+        return [_clip((f.get(k, 0.0) - m) / s) for k, m, s in zip(self.features, self.mean, self.std)]
 
     def score(self, f: dict) -> float:
         """Log-odds under the training mix."""
@@ -81,8 +88,8 @@ def fit(X: list[dict], y: list[int], *, l2: float = 1.0, epochs: int = 400, lr: 
     n, d = len(X), len(feats)
     cols = [[x.get(k, 0.0) for x in X] for k in feats]
     mean = [sum(c) / n for c in cols]
-    std = [max(1e-6, math.sqrt(sum((v - m) ** 2 for v in c) / n)) for c, m in zip(cols, mean)]
-    Z = [[(cols[j][i] - mean[j]) / std[j] for j in range(d)] for i in range(n)]
+    std = [max(1e-3, math.sqrt(sum((v - m) ** 2 for v in c) / n)) for c, m in zip(cols, mean)]
+    Z = [[_clip((cols[j][i] - mean[j]) / std[j]) for j in range(d)] for i in range(n)]
     pos = sum(y)
     sw = [1.0] * n
     if class_balance and 0 < pos < n:
