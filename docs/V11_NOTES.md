@@ -160,7 +160,7 @@ Six registrations (1 validator + 5 miners) back to back, starting at τ1.0 and m
 | +20% buffer | 2.50884934 |
 | **Total to request** | **15.05309604 → ask for 15.06** |
 
-Spacing registrations cuts this a lot: after paying `p` the price is `1.26p` and takes about 24 minutes to fall back to `p`. I measured the x1.26 jump and the 360-block halving on the local chain (2026-12-11). With a wait-for-price target of τ0.1 the six registrations cost about τ0.6, and the total to request drops to about τ4.5 (see docs/TESTNET_PLAN.md). The buffer also covers transaction fees.
+Spacing registrations cuts this a lot: after paying `p` the price is `1.26p` and takes about 24 minutes to fall back to `p`. I measured the x1.26 jump and the 360-block halving on the local chain (2026-12-11). With a wait-for-price target of τ0.1 the six registrations cost about τ0.6, and the planned use drops to about τ3.6 and the request is τ6 with a retry margin (see docs/TESTNET_PLAN.md). The buffer also covers transaction fees.
 
 **Stake note (checked on localnet in T2):** the subnet owner's hotkey (UID 0) always holds a validator permit and accrues alpha from owner emissions (about 570 α within minutes on fast-block localnet). A separate validator hotkey needs some stake to carry weight in Yuma consensus. On localnet we staked τ100. On testnet, `StakeThreshold` is 0, so even a small stake (1-2 τ) works. The fallback is to run the validator on the owner hotkey.
 

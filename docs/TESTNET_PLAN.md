@@ -38,18 +38,22 @@ I chose a separate validator hotkey and coldkey (`wardmoth-validator`), staked w
 
 The fallback, if the separate validator cannot get a permit, is to run it on the owner hotkey (UID 0 always holds a permit). It is one flag away: the validator only needs a wallet name.
 
-### 3. What to ask the organisers for
+### 3. The budget: 6 TAO requested
+
+The request to the organisers is **τ6**. The build is planned inside it:
 
 | Line | τ |
 | --- | --- |
 | Subnet creation | 1.00 |
-| 6 neuron registrations at `--max-burn 0.1` | 0.60 |
-| Validator stake | 2.00 |
-| Subtotal | 3.60 |
-| +20% buffer (fees, retries, price drift) | 0.72 |
-| **Needed with the spaced plan** | **4.32 → ask for 4.5** |
+| 6 neuron registrations (1 validator + 5 miners), spaced, at `--max-burn 0.1` | 0.60 |
+| Validator stake (kept as stake, recoverable after judging) | 2.00 |
+| **Planned use** | **3.60** |
+| Retry margin (fees, failed or repeated registrations, price drift) | 2.40 |
+| **Total** | **6.00** |
 
-The 15.06 figure in docs/V11_NOTES.md is the worst case with back-to-back registrations and no stake. It is still a safe request: any TAO beyond ~4.5 stays in the owner wallet unused.
+How the margin is used, in order: fees and retried registrations first. If the 6-hour spaced registration is too slow for the Dec 20 deadline, `--max-burn` can be raised to 0.2 (about τ1.2 of burns, about 4.8 hours of waiting), which still fits. The script will not go past 0.4 (about τ2.4, 3.6 hours) without a new decision. Whatever is not used stays in the owner wallet.
+
+`scripts/provision_subnet.py` records every wallet's balance (plus the validator's stake) before it starts and prints a **spend report** at the end: held before, held now, total spent, and the neuron burns at their quoted prices. That report, not this plan, is what gets quoted to the organisers after T9. The 15.06 figure in docs/V11_NOTES.md remains the worst case with back-to-back registrations; the spaced plan makes it unnecessary.
 
 ## Runbook
 
@@ -59,7 +63,7 @@ The 15.06 figure in docs/V11_NOTES.md is the worst case with back-to-back regist
    python scripts/provision_subnet.py --network test --owner wardmoth-owner --miners 5 --max-burn 0.1 --stake 2
    ```
    Expect about 6 hours; leave it running, or re-run it, since it is idempotent.
-3. Record the NetUID in README.md.
+3. Record the NetUID in README.md, and note the spend report the script printed.
 4. Start the always-on services on the VPS (see docs/DEPLOY.md): validator, API, miners, MCP server.
 5. Confirm weights land: after an epoch, `GET /v1/miners` shows incentive for the honest miner.
 

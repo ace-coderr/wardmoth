@@ -99,14 +99,15 @@ def main() -> None:
         evaluate("base-rate", [base] * len(items), labels, "best constant guess; the reference every miner is measured against"),
         evaluate("always-flag", [1.0] * len(items), labels, "spammer"),
         evaluate("always-safe", [0.0] * len(items), labels, "lazy"),
-        evaluate("name-only", p_name, labels, f"logistic model on name features, {len(train)} training rows, replay names excluded"),
+        evaluate("name-only", p_name, labels, f"logistic model on name features, trained on {len(train)} npm rows, replay names excluded"),
         evaluate("osv-lookup", p_osv, labels, "reads the answer from OSV; only possible after the fact"),
     ]
     out = {
         "set_id": a.set, "items": len(items), "positives": sum(labels), "base_rate": round(base, 4),
         "strategies": strategies,
-        "note": ("Items are identifiers only (the malicious artifacts are gone from the registries), so only name-level "
-                 "signals are available. The code-level detector is measured on held-out OSV releases, not here. "
+        "note": ("This set is made of PyPI names (Bittensor-themed OpenSSF advisories and benign neighbours) with no artifacts, "
+                 "so only name-level signals are available, and the name-only model is trained on npm names, so this is a weak "
+                 "transfer test, not a measure of PyPI detection. The code-level detector is described in docs/DETECTOR.md. "
                  "The lookup row shows why replay pays nothing: perfect after the fact, useless on a new release."),
     }
     if not a.no_reveal:

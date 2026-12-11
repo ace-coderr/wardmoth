@@ -18,7 +18,7 @@
     const p = v.probability_malicious;
     const head = el("div", { class: "card reveal" },
       el("div", { class: "row spread" },
-        el("div", {}, el("div", { class: "row" }, WM.ecoBadge(r.ecosystem), r.label === 1 ? el("span", { class: "badge bad" }, "confirmed malicious") : r.label === 0 ? el("span", { class: "badge ok" }, "no advisory in window") : el("span", { class: "badge" }, "label pending"), r.first_publish ? el("span", { class: "badge amber" }, "first release of this name") : null),
+        el("div", {}, el("div", { class: "row" }, WM.ecoBadge(r.ecosystem), r.label === 1 ? el("span", { class: "badge bad" }, "confirmed malicious") : r.label === 0 ? el("span", { class: "badge ok" }, "no advisory in window") : el("span", { class: "badge" }, "label pending"), r.first_publish ? el("span", { class: "badge amber" }, "first release of this name") : null, r.ecosystem === "PyPI" ? el("span", { class: "badge" }, "monitored, not scored") : null),
           el("h2", { style: "margin:.5em 0 0;word-break:break-all;font-family:var(--mono);font-size:1.25rem" }, r.name + "@" + r.version)),
         el("div", { style: "min-width:260px" }, el("div", { class: "muted mono", style: "font-size:.7rem;letter-spacing:.14em" }, "PROBABILITY MALICIOUS"), el("div", { class: "stat" }, el("div", { class: "num", style: p >= 0.8 ? "color:var(--alarm)" : "" }, WM.pct(p))), WM.meter(p))),
       el("p", { class: "muted", style: "margin:14px 0 0;font-size:.85rem" }, v.method ? "Combined by: " + v.method + " · " + v.answers + " miners answered at stage " + v.stage : "No miner has answered yet."));
