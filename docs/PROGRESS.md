@@ -3,7 +3,7 @@
 | Task | Status | Notes |
 | --- | --- | --- |
 | T0 Scaffold | done | repo, licence, layout |
-| T1 Verify Bittensor 11 | pending | |
+| T1 Verify Bittensor 11 | done | docs/V11_NOTES.md; bittensor 11.3.11; testnet costs checked live |
 | T2 Local chain | pending | |
 | T3 Protocol | pending | |
 | T4 Real feeds | pending | |
