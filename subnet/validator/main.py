@@ -136,9 +136,10 @@ class Validator:
             return False
         now = time.time_ns()
         pub = _ns(rel.published_at)
-        self.store.x("INSERT INTO items(key, ecosystem, name, version, published_ns, first_seen_ns, release, first_publish) "
-                     "VALUES (?,?,?,?,?,?,?,?)",
-                     (rel.key(), rel.ecosystem, rel.name, rel.version, pub, now, rel.model_dump_json(), int(first)))
+        self.store.x("INSERT INTO items(key, ecosystem, name, version, published_ns, first_seen_ns, release, first_publish, source) "
+                     "VALUES (?,?,?,?,?,?,?,?,?)",
+                     (rel.key(), rel.ecosystem, rel.name, rel.version, pub, now, rel.model_dump_json(), int(first),
+                      "api" if forced else "feed"))
         for stage, off in enumerate(self.cfg.stages_s):
             due = now + int(off * NS)
             if due < pub + int(self.cfg.maturity_s * NS):
@@ -283,7 +284,7 @@ class Validator:
         # not, so every round is an unbiased time slice (positives are not scored early).
         horizon = time.time_ns() - int(self.cfg.maturity_s * NS)
         rel_rows = self.store.rows("SELECT key, label, label_ns FROM items WHERE label IS NOT NULL AND round_id IS NULL "
-                                   "AND published_ns <= ?", (horizon,))
+                                   "AND source='feed' AND published_ns <= ?", (horizon,))
         if not rel_rows:
             return None
         labels = {r["key"]: r for r in rel_rows}
@@ -291,7 +292,8 @@ class Validator:
                             self.params.family_cap)
         chs = self.store.rows(
             "SELECT c.challenge_id, c.item_key, c.stage, c.issued_ns, c.ledger_seq FROM challenges c "
-            "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.published_ns <= ?",
+            "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.source='feed' "
+            "AND i.published_ns <= ?",
             (horizon,))
         items, asked_all = [], set()
         for c in chs:
