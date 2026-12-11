@@ -59,6 +59,7 @@ def _get_json(client: httpx.Client, url: str) -> Optional[dict]:
 @dataclass
 class NpmFeed:
     since: Optional[int] = None
+    workers: int = 24
     client: httpx.Client = field(default_factory=lambda: httpx.Client(follow_redirects=False))
 
     def head_seq(self) -> int:
@@ -72,13 +73,25 @@ class NpmFeed:
         r = self.client.get(NPM_CHANGES, params={"since": self.since, "limit": limit}, headers=UA, timeout=30)
         r.raise_for_status()
         data = r.json()
-        for row in data.get("results", []):
-            self.since = max(self.since, int(row["seq"]))
-            if row.get("deleted") or row["id"].startswith("_design/"):
-                continue
-            rel = self.latest_release(row["id"])
-            if rel:
-                yield rel
+        rows = data.get("results", [])
+        names = list(dict.fromkeys(row["id"] for row in rows
+                                   if not row.get("deleted") and not row["id"].startswith("_design/")))
+        if rows:
+            self.since = max(self.since, max(int(row["seq"]) for row in rows))
+        # packument fetches dominate; npm publishes several per second, so fetch in parallel
+        from concurrent.futures import ThreadPoolExecutor
+
+        def safe(name):
+            try:
+                return self.latest_release(name)
+            except Exception as exc:
+                log.debug("npm %s: %s", name, exc)
+                return None
+
+        with ThreadPoolExecutor(self.workers) as pool:
+            for rel in pool.map(safe, names):
+                if rel:
+                    yield rel
         if "last_seq" in data:
             self.since = max(self.since, int(data["last_seq"]))
 

@@ -118,7 +118,7 @@ def check(ecosystem: str = Query(pattern="^(npm|PyPI)$"), name: str = Query(min_
         r = c.execute("SELECT * FROM items WHERE ecosystem=? AND name=? ORDER BY published_ns DESC LIMIT 1",
                       (ecosystem, name)).fetchone()
     queued = None
-    if submit:
+    if submit and not r:
         queued = enqueue(ecosystem, name, version)
     if not r:
         return {"known": False, "ecosystem": ecosystem, "name": name, "version": version, "queued": queued,
