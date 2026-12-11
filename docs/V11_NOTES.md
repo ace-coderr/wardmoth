@@ -115,6 +115,14 @@ docker run --rm --name local_chain -p 9944:9944 -p 9945:9945 ghcr.io/raofoundati
 
 **Docker is not installed on this dev machine**, and WSL `sudo` needs an interactive password. `scripts/localnet.sh` therefore uses Docker when it is present. Otherwise it runs the **same official image** without Docker: `scripts/fetch_localnet_image.py` pulls `ghcr.io/raofoundation/subtensor-localnet:devnet` from the registry, verifies every layer's sha256, unpacks it safely, and runs the image's own `node-subtensor` binary and chainspec. Image used on 2026-12-11: config `sha256:0f01fbb502e4...`, source revision `91ecc5cc1ee943ff2c783c0cca64ef49795f0ad8`.
 
+## What T2 showed on localnet (2026-12-11)
+
+- **MEV Shield is mandatory for burned registration in 11.3.11.** The `BurnedRegister` intent has `mev_shield_required`, and `submit_call` refuses a raw `burned_register` (it demands `register_limit`, which is also forced through the shield). On 0.25 s fast blocks the shielded inner call sometimes misses its era (`ErrorCode.EXPIRED` / `ShieldInnerExpired`), or `MevShield.NextKey` is briefly missing. Resubmitting succeeds, so `scripts/bootstrap_localnet.py` retries both. Other intents are sent with `shielded=False` on localnet.
+- `sub.block_info(0)` fails on the localnet node ("State discarded"). The genesis hash is read with the plain JSON-RPC `chain_getBlockHash(0)` instead.
+- Localnet subnet creation costs τ1000, doubling with each new subnet, so reruns adopt the subnet the owner already holds.
+- **Commit-reveal is on by default** for a new subnet (`commit_reveal_enabled = True`, `weights_rate_limit = 100`). `bt.SetWeights` auto-chose the timelocked commit (`reveal_round` returned). The chain revealed it from drand and Yuma paid miners in exactly the committed ratio (0.5/0.2/0.1/0.1/0.1 → 10.25/4.10/2.05/2.05/2.05 α). The whole chain-side loop works on localnet.
+- With fewer than 64 neurons every neuron gets a validator permit, so miners hold permits too. This matters for the collusion analysis in T13.
+
 ## Testnet subnet creation
 
 ```bash
@@ -154,7 +162,7 @@ Six registrations (1 validator + 5 miners) back to back, starting at τ1.0 and m
 
 Spacing registrations about 72 minutes apart (one half-life) would cut the burn a lot. The buffer also covers transaction fees.
 
-**Open question (to verify on localnet in T2):** whether a validator with zero stake produces any miner incentive under Yuma. If it does not, the validator hotkey needs a few τ of stake on top of this total.
+**Stake note (checked on localnet in T2):** the subnet owner's hotkey (UID 0) always holds a validator permit and accrues alpha from owner emissions (about 570 α within minutes on fast-block localnet). A separate validator hotkey needs some stake to carry weight in Yuma consensus. On localnet we staked τ100. On testnet, `StakeThreshold` is 0, so even a small stake (1-2 τ) works. The fallback is to run the validator on the owner hotkey.
 
 ## Uncertain or unverified
 
