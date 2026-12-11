@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wardmoth"
+version = "0.1.0"
+description = "Bittensor subnet for early, calibrated detection of malicious npm and PyPI releases"
+license = { text = "MIT" }
+requires-python = ">=3.10,<3.15"
+dependencies = [
+  "bittensor==11.3.11",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["subnet*", "feeds*", "groundtruth*", "attacks*", "api*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
