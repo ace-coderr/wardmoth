@@ -54,7 +54,7 @@
       if (i > 0 && cache[i - 1].hash !== e.prev) { bad = "entry #" + e.seq + " does not link to #" + cache[i - 1].seq; break; }
       if (i > 0 && cache[i - 1].seq + 1 !== e.seq) { bad = "gap before entry #" + e.seq; break; }
     }
-    verdict.replaceChildren(el("div", { class: "callout", style: "border-color:" + (bad ? "var(--alarm)" : "var(--mint)") }, el("b", { class: bad ? "verify-bad" : "verify-ok" }, bad ? "Chain broken: " : "Verified: "), bad || cache.length + " entries recomputed in your browser; every hash matches and every entry links to the one before it. Signatures use sr25519; check those with the MCP tool verify_commitment or scripts/verify_ledger.py."));
+    verdict.replaceChildren(el("div", { class: "callout", style: "border-color:" + (bad ? "var(--alarm)" : "var(--mint)") }, el("b", { class: bad ? "verify-bad" : "verify-ok" }, bad ? "Chain broken: " : "Verified: "), bad || cache.length + " entries recomputed in your browser; every hash matches and every entry links to the one before it. Signatures use sr25519; check those with the MCP tool verify_commitment."));
   }
   document.getElementById("load").addEventListener("click", load);
   document.getElementById("verify").addEventListener("click", verify);
