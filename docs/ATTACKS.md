@@ -6,6 +6,8 @@ Five cheating miners run against the honest one on live npm releases, labelled b
 
 No scoring round has closed, so there are no skill scores or emission shares to report. A round needs at least 3 malicious releases, and in the first two days of the localnet experiment no advisory had matched any of about 2,700 challenged releases. The three releases labelled malicious in that time were labelling mistakes, found and fixed (see [AUDIT.md](AUDIT.md)): two were npm's own holding packages and one a takedown older than the release. None had a challenge that could count.
 
+The localnet experiment stopped on 12 December, when the machine it ran on was shut down, without closing a round. The same six miners now move to testnet (netuid 705), and the measurement will come from there.
+
 When rounds close, `scripts/export_attack_run.py` writes the scores, weights and raw logs to `docs/attack-run/` and this section is filled from them, whether or not the honest miner comes out ahead.
 
 ## The miners

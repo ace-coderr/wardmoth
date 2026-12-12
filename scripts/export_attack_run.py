@@ -3,6 +3,7 @@
 Reads only the running API and the validator's own log; nothing is edited by hand.
 
     python scripts/export_attack_run.py [--api http://127.0.0.1:8000] [--exp ~/.wardmoth/experiment]
+    python scripts/export_attack_run.py --api http://127.0.0.1:8001 --exp ~/.wardmoth/testnet     # testnet run
 
 Writes  web/data/attack-run.json            summary read by the Attack Lab
         docs/attack-run/miners.json         per-miner state and chain incentive
@@ -49,7 +50,7 @@ def main() -> None:
     for m in sorted(live, key=lambda m: -m["incentive"]):
         r = m.get("latest_round") or {}
         rows.append({"uid": m["uid"], "hotkey": m["hotkey"], "strategy": strategy_of(m.get("model")), "rounds": m["rounds"],
-                     "skill": r.get("skill"), "ema": m["ema"], "incentive": m["incentive"],
+                     "skill": r.get("skill"), "latest_settled": m.get("latest_settled"), "ema": m["ema"], "incentive": m["incentive"],
                      "emission_share": m["incentive"] / total_inc, "eligible": m["eligible"],
                      "answers": m["answers"], "failures": m["failures"]})
     honest = [r for r in rows if r["strategy"].startswith("honest")]
@@ -68,8 +69,9 @@ def main() -> None:
     cfg = net.get("config") or {}
     pos = sum(r["n_positives"] for r in rounds_list)
     items = sum(r["n_items"] for r in rounds_list)
-    note = (f"{len(rounds)} rounds, {items} scored challenges, {pos} malicious releases, maturity "
-            f"{cfg.get('maturity_s', 0) / 3600:g} h, npm only, exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
+    settled = sum(1 for r in rounds_list if r["status"] == "final")
+    note = (f"{len(rounds)} rounds ({settled} settled at day 7, the rest provisional), {items} scored challenges, {pos} "
+            f"malicious releases at the provisional stage, provisional at {cfg.get('maturity_s', 0) / 3600:g} h, npm only, exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
     out = {"note": note, "verdict": verdict, "miners": rows}
     (REPO / "web" / "data").mkdir(exist_ok=True)
     (REPO / "web" / "data" / "attack-run.json").write_text(json.dumps(out, indent=1))
