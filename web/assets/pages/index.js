@@ -11,7 +11,7 @@
     if (e === "PyPI") chips.push(el("span", { class: "badge", title: "PyPI answers are shown but not part of any scoring round" }, "monitored, not scored"));
     if (i.first_publish) chips.push(el("span", { class: "badge amber" }, "first release"));
     if (i.label === 1) chips.push(el("span", { class: "badge bad" }, "confirmed malicious"));
-    else if (i.label === 0) chips.push(el("span", { class: "badge ok" }, "no advisory"));
+    else if (i.label === 0) chips.push(el("span", { class: "badge ok" }, i.label_stage === "final" ? "no advisory (final)" : "no advisory yet"));
     const a = el("a", { class: "item" + (hot ? " hot" : ""), href: "check.html?ecosystem=" + encodeURIComponent(e) + "&name=" + encodeURIComponent(i.name) + "&version=" + encodeURIComponent(i.version), style: "animation-delay:" + Math.min(idx, 12) * 40 + "ms" },
       el("div", {}, el("div", { class: "nm" }, rest), el("div", { class: "sub" }, WM.ecoBadge(e), el("span", {}, "seen " + WM.agoNs(i.first_seen_ns)), el("span", {}, i.verdict.answers ? i.verdict.answers + " miners answered" : "waiting for answers"), ...chips)),
       i.verdict.probability_malicious === null ? el("span", { class: "muted" }, "no verdict yet") : WM.pbar(p),

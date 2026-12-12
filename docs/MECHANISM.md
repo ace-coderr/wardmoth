@@ -1,14 +1,15 @@
 # Wardmoth incentive mechanism
 
-Miners are paid for one thing: **telling the network, before anyone else knows, how likely a fresh npm release is to be malicious**, with probabilities that turn out to be calibrated. Only npm is scored (PyPI is monitored, not scored: no malicious PyPI releases stay downloadable long enough to build or validate a detector on). Everything below is implemented in [`subnet/scoring/`](../subnet/scoring) and [`groundtruth/`](../groundtruth). The tests in [`tests/test_scoring.py`](../tests/test_scoring.py) check each property stated here. Measured attack results are in [ATTACKS.md](../ATTACKS.md).
+Miners are paid for one thing: **telling the network, before anyone else knows, how likely a fresh npm release is to be malicious**, with probabilities that turn out to be calibrated. Only npm is scored (PyPI is monitored, not scored: no malicious PyPI releases stay downloadable long enough to build or validate a detector on). Everything below is implemented in [`subnet/scoring/`](../subnet/scoring) and [`groundtruth/`](../groundtruth). The tests in [`tests/test_scoring.py`](../tests/test_scoring.py) check each property stated here. Measured attack results are in [ATTACKS.md](ATTACKS.md).
 
 ## 1. The task
 
 1. The validator watches the live registry feeds (docs/FEEDS.md). For each sampled new release it issues a **challenge** to every miner at the same moment: ecosystem, name, version, publish time, registry tarball URL, integrity hash, registry metadata and a deadline.
 2. Each miner downloads the artifact itself, analyses it statically, and answers with `probability_malicious ∈ [0, 1]`, up to 12 evidence items, or `abstain`. The answer is signed by the miner's hotkey over a commitment bound to that challenge and that validator (`subnet/protocol/models.py:commitment_bytes`).
 3. The validator stamps the receive time and appends the challenge and every answer to a **hash-chained ledger** (`subnet/protocol/ledger.py`). It publishes the signed head and periodically anchors it on chain with a `Commitments.set_commitment`, so it cannot later insert, edit or back-date anything.
-4. Days later the release gets a **label** (docs/GROUNDTRUTH.md): 1 if an OSV `MAL-` advisory or an npm security takedown covers it within the maturity window (default 7 days), else 0. The label carries the time the answer became public.
-5. Matured items are grouped into **rounds**. A round closes at ≥ 50 items and ≥ 3 malicious items, so skill is never computed on an all-benign set. The round is scored, the per-miner moving average is updated, and the validator calls `set_weights`.
+4. Twelve hours after publication the release gets a **provisional label** (docs/GROUNDTRUTH.md): 1 if an OSV `MAL-` advisory or an npm security takedown covers it, else 0. A label carries the time the answer became public.
+5. Releases at least 12 hours old are grouped into **rounds**. A round closes at ≥ 50 items and ≥ 3 malicious items, so skill is never computed on an all-benign set. The round is scored, the per-miner moving average is updated, and the validator calls `set_weights`.
+6. When every release in a round is 7 days old, the round is **settled**: labelled and scored again, and each average corrected (section 7).
 
 ## 2. Scoring rule: strictly proper and asymmetric
 
@@ -72,6 +73,22 @@ eligible_j  ⇔  rounds_j ≥ 3  and  E_j > 0
 w_j = E_j² / Σ_eligible E_k²
 ```
 
+`rounds_j` counts provisionally scored rounds. A round counts toward the three-round minimum as soon as it closes, before it is settled.
+
+### Day-7 settlement
+
+Every release in the round is labelled again from scratch with all evidence published within 7 days of the release, so late advisories turn negatives into positives and withdrawn ones turn them back. The whole round is then rescored: same challenges, same signed answers, same family cap, the same commit-before-label rule against the final label times, and the new base rate. Then
+
+```
+E_j ← E_j + α (SS_j,final − SS_j,provisional)
+```
+
+The correction is applied with the weight of a new round, not with whatever weight the old round still has inside the average. By day 7 that weight has decayed to nearly nothing, so a decayed correction would leave a miner who caught a late-labelled release with no credit. Summed over all later time, the provisional score contributes `SS_provisional` to the average and the correction adds the difference, so each round ends up counting exactly its final score. Settlement does not add to `rounds_j`.
+
+**What this means for miners.** Provisional scores can be wrong, and they are what early weights are paid on. A miner that flags a release whose advisory comes late is marked down at first and credited at day 7; compared with an otherwise identical miner that called it safe, it ends ahead. Nothing already paid is clawed back.
+
+The scores of both stages are written to the ledger (`round` and `settlement` entries, plus one `final_label` entry per changed label).
+
 If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So when nobody has shown skill, nobody is paid, and the owner gains nothing from that case. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
 
 ## 8. What each design choice stops
@@ -82,7 +99,8 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | Always-safe lazy miner | Same: a constant has `SS ≤ 0`, and misses cost 4× |
 | Copying another miner's answers | Originality: later near-duplicates get no positive credit; noisy copies lose to the source under a proper rule |
 | Sybil twins / many hotkeys, one model | Originality splits one reward; `min_rounds` plus registration burn price each new identity |
-| Reading advisories, then "predicting" | `commit_ns < label_ns`, with receive time stamped by the validator and anchored on chain |
+| Reading advisories, then "predicting" | `commit_ns < label_ns` at both stages, with receive time stamped by the validator and anchored on chain |
+| Saying "safe" about everything that has no advisory yet | Day-7 settlement: a late advisory turns that into a miss, charged in full |
 | Back-dating, replaying old signatures, reusing nonces | Prediction signature bound to `challenge_id` (nonce, issue time, validator, release, stage); btauth/1 freshness, receiver binding and nonce store; no unsolicited submissions |
 | Cherry-picking easy items | Skill normalised over all round items; abstain cap with penalty |
 | Label poisoning by deleting your own package | Only third-party labels (OSV/OpenSSF reviewers, npm security team) count; PyPI deletions and npm unpublishes are ignored |
@@ -103,13 +121,17 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | round size | ≥ 50 items and ≥ 3 malicious | `Params.min_items`, `Params.min_positives` |
 | weight sharpening | square | `Params.sharpen` |
 | family cap | 5 releases per name family per round | `Params.family_cap`, `subnet/scoring/families.py` |
-| maturity window | 12 hours (testnet and localnet experiment alike) | validator config `--maturity-hours` |
+| provisional window | 12 hours (testnet and localnet experiment alike) | `subnet/config.py`, `--provisional-hours` |
+| final window | 7 days | `subnet/config.py`, `--final-hours` |
+| settlement correction | α × (final − provisional) | `subnet/validator/settlement.py` |
 | scored ecosystems | npm | `Params.scored_ecosystems` |
 | challenge window | 60 s | validator config |
 
 ## 10. Known limits (stated honestly)
 
-- **Label lag.** In a sample of collected advisories, roughly half were published within 24 hours of the release, so with a 12-hour window some malicious releases are scored as benign in that round. A release that turns out malicious only after the maturity window is scored as benign in that round. That is noise, not bias toward any strategy, and it shrinks as the window grows.
+- **Label lag.** In a sample of collected advisories, roughly half were published within 24 hours of the release. Provisional scores are therefore wrong for some releases until day 7, emissions paid meanwhile stay paid, and an advisory published after day 7 never counts.
+- **Rare positives.** A round needs 3 malicious releases. In the first two days of the localnet experiment no advisory had matched any challenged release, so rounds can take days to close. A release that is still waiting when its advisory arrives is scored as malicious in the round it joins.
+- **Leaving before the correction.** A miner can deregister its hotkey before day 7 and escape a negative correction. It loses its average and its probation, and pays the registration burn again.
 - **Label sources are third parties.** OSV/OpenSSF coverage of PyPI is good; npm has a very high MAL volume, much of it spam. A miner that is better than the label sources is partly scored as wrong on the cases only it caught.
 - **Self-dealing publishers.** A miner who publishes its own malware and flags it can earn on that item, but only if a third party then labels it, which gets the publisher's account banned, and only up to the family cap (five releases of one name family per round). Publishing under many unrelated names costs a new registry account each time and every one of them is exposed to all other miners as well. Sampling is validator-side and randomised.
 - **Originality favours speed among identical models.** Two independent miners that return near-identical answers split credit by commit order. We accept this: it is what makes duplicate models worthless.

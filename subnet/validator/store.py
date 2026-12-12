@@ -42,10 +42,20 @@ class Store:
         self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")   # an fsync per insert stalls the loops on a slow disk
         self.db.executescript(SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(items)")}
         if "source" not in cols:   # 'feed' = sampled by the validator, 'api' = requested through /v1/check
             self.db.execute("ALTER TABLE items ADD COLUMN source TEXT DEFAULT 'feed'")
+        # final settlement (see settlement.py): columns added to databases made before it
+        for table, added in (("items", ("final_label INTEGER", "final_label_ns INTEGER", "final_sources TEXT")),
+                             ("rounds", ("ledger_seq INTEGER", "final_ns INTEGER", "final_n_items INTEGER",
+                                         "final_n_positives INTEGER", "final_base_rate REAL", "final_changed INTEGER",
+                                         "final_result TEXT", "final_ledger_seq INTEGER"))):
+            have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            for column in added:
+                if column.split()[0] not in have:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
         self.lock = threading.RLock()
 
     def x(self, q: str, args: tuple = ()) -> sqlite3.Cursor:

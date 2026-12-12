@@ -54,7 +54,7 @@ Measured, not argued: five cheating miners run against the honest one on live np
 
 ## Honest weaknesses
 
-- Label lag means a round cannot close for days, and some malicious releases are never labelled.
+- Label lag means early scores are provisional and corrected at day 7, rounds can take days to close because positives are rare, and some malicious releases are never labelled.
 - The shipped detector is small and trained on a modest number of real malicious releases; it is a strong baseline for miners to beat, not a finished product.
 - On a young subnet with few miners, originality credit is thin by construction.
 

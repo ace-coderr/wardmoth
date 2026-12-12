@@ -101,6 +101,7 @@ class AdvisoryStore:
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._lock = threading.Lock()
         self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.executescript("""
         CREATE TABLE IF NOT EXISTS advisory (
             id TEXT, ecosystem TEXT, name TEXT, versions TEXT, published_ns INTEGER,
@@ -169,9 +170,11 @@ def sync(store: AdvisoryStore, client: Optional[httpx.Client] = None, *, lookbac
             if not vid.startswith("MAL-") or fetched >= max_fetch:
                 continue
             d = client.get(f"{OSV_BUCKET}/{eco}/{vid}.json", headers=UA)
-            if d.status_code == 200:
-                store.upsert(parse_advisory(d.json()))
-                fetched += 1
+            if d.status_code == 404:
+                continue
+            d.raise_for_status()   # a failed fetch must not move the cursor past the advisory
+            store.upsert(parse_advisory(d.json()))
+            fetched += 1
         store.set_cursor(eco, newest)
         stats[eco] = fetched
         log.info("osv sync %s: %d MAL advisories", eco, fetched)

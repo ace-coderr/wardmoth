@@ -55,16 +55,31 @@ How the margin is used, in order: fees and retried registrations first. If the 6
 
 `scripts/provision_subnet.py` records every wallet's balance (plus the validator's stake) before it starts and prints a **spend report** at the end: held before, held now, total spent, and the neuron burns at their quoted prices. That report, not this plan, is what gets quoted to the organisers after T9. The 15.06 figure in docs/V11_NOTES.md remains the worst case with back-to-back registrations; the spaced plan makes it unnecessary.
 
+## As run (2026-12-12)
+
+The organisers sent **τ20** instead of the τ6 planned for above. The run uses:
+
+- a hard ceiling of **τ12** spent or staked (`--max-total 12`, enforced by the script before every step), leaving at least τ8 for re-registrations and extra miners;
+- **6 miners** (the honest one and five adversaries) and the validator, 7 registrations;
+- **`--max-burn 1.2`**, so registrations take about 2 hours instead of 6. After a registration at the cap the price is τ1.51 and takes about 120 blocks (24 minutes) to fall back, whatever the cap, so a higher cap buys little time: τ1.25 would have saved about 4 minutes;
+- τ2 of validator stake, as planned.
+
+```bash
+bash scripts/provision_testnet.sh     # resumes across the public endpoint's dropped connections
+```
+
+The sections above are the earlier plan, kept for the record.
+
 ## Runbook
 
 1. Wait for the TAO and check it: `btcli wallet balance --wallet.name wardmoth-owner --network test`.
 2. Create the subnet right away (the 720-block creation rate limit may apply, see V11_NOTES.md), then register in order:
    ```bash
-   python scripts/provision_subnet.py --network test --owner wardmoth-owner --miners 5 --max-burn 0.1 --stake 2
+   bash scripts/provision_testnet.sh
    ```
-   Expect about 6 hours; leave it running, or re-run it, since it is idempotent.
+   Expect about 2 hours; it is idempotent.
 3. Record the NetUID in README.md, and note the spend report the script printed.
-4. Start the always-on services on the VPS (see docs/DEPLOY.md): validator, API, miners, MCP server.
+4. Start the validator, API and miners: `bash scripts/testnet.sh start` from a development machine for now, or the services in docs/DEPLOY.md on the VPS.
 5. Confirm weights land: after an epoch, `GET /v1/miners` shows incentive for the honest miner.
 
 ## Hosting (not bought)

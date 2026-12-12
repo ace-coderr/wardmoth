@@ -5,7 +5,7 @@
 Every new release is a moth. Some carry fire. Validators challenge miners the moment a package appears, then pay for calibrated, early, original answers once security reviewers settle the truth. On top sit a public HTTP API, an MCP server for coding agents, and a dashboard.
 
 > Network: Bittensor 11.3.11 on the **test network only**. No real TAO is involved anywhere.
-> Testnet NetUID: _not created yet; recorded here when the subnet is registered (see [docs/TESTNET_PLAN.md](docs/TESTNET_PLAN.md))._
+> Testnet NetUID: **705** (created 2026-12-12; plan and spend in [docs/TESTNET_PLAN.md](docs/TESTNET_PLAN.md)).
 > Progress by task: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Scope
@@ -22,30 +22,38 @@ A subnet suits this problem because detection is a **race with a verifiable answ
 
 1. **Challenge.** The validator watches the npm feed (and PyPI, unscored). Every first release of a name and a sample of updates is challenged at once. It signs a challenge (release, registry metadata, tarball URL, deadline) and sends it to every miner over `btauth/1`. Releases are re-asked at 30 min, 2 h and 6 h, so slow, thorough analysis can still earn.
 2. **Answer.** A miner downloads the artifact, analyses it however it likes, and returns a probability of malice plus evidence, signed with its hotkey. The validator stamps arrival time itself and appends the answer to a hash-chained ledger.
-3. **Judge.** A release is labelled only after a **12-hour maturity window** has elapsed since publication, and joins a scoring round only after that.
+3. **Judge, in two stages.** A release gets a **provisional** label 12 hours after publication and can then join a scoring round. Seven days after publication every release in that round is labelled again with everything that has arrived, and the round is **settled for good**.
 4. **Score.** A strictly proper rule, weighted so a miss costs four times a false alarm, measured against the best constant guess. Earlier stages count more. Answers that merely follow earlier ones earn nothing, across stages and across hotkeys.
-5. **Pay.** An exponential moving average of skill sets weights (`weight ∝ EMA²`), but **only after a miner has at least 3 scored rounds** and a positive average. A new hotkey earns nothing until then. Spammers, lazy miners and copiers score zero or below, so they carry no weight.
+5. **Pay.** An exponential moving average of skill sets weights (`weight ∝ EMA²`), but **only after a miner has at least 3 scored rounds** and a positive average. Rounds that are still provisional count toward those 3. A new hotkey earns nothing until then. Spammers, lazy miners and copiers score zero or below, so they carry no weight.
+
+### Provisional and final scores
+
+| | Provisional | Final |
+| --- | --- | --- |
+| When | once a release is 12 hours old and its round is full (50 challenges, 3 malicious releases) | once every release in the round is 7 days old |
+| Labels | what is known when the round closes | everything known at day 7, recomputed from scratch |
+| Effect | `EMA ← 0.75·EMA + 0.25·score` | `EMA ← EMA + 0.25·(final − provisional)` |
+
+**Provisional scores can be wrong.** An advisory often arrives days after a release. Until it does, a miner that correctly flagged that release is marked down for a false alarm, and a miner that called it safe is rewarded. At day 7 both are corrected: the flag is credited as a catch. Weights set in between are paid on provisional scores and are not clawed back; the correction moves future weights. Summed over time, each round counts in a miner's average with exactly its final score.
 
 ### Where live-round positives come from
 
 A live positive is an npm release that was challenged as it appeared and was later named malicious by a **third party**, in one of two ways (`groundtruth/labeler.py`):
 
-- an OSV `MAL-` advisory (the OpenSSF malicious-packages feed) that covers that exact version and was published within 12 hours of the release; or
-- npm's security team replacing the package with its `0.0.1-security` holding version within the same window.
+- an OSV `MAL-` advisory (the OpenSSF malicious-packages feed) that covers that exact version; or
+- npm's security team replacing the package with its `0.0.1-security` holding version.
 
-Everything else that survives the window is a negative. Registry deletions and author-triggered unpublishes are never labels, because an author could manufacture them. The labels are the ones the world already uses, so nobody on the subnet, including the subnet owner, decides what is malicious.
+Either must be published within 7 days of the release. At the provisional stage a release counts as malicious if that has happened by the time its round closes, which is at least 12 hours after publication. Everything with no advisory and no takedown is a negative. Registry deletions and author-triggered unpublishes are never labels, because an author could manufacture them. The labels are the ones the world already uses, so nobody on the subnet, including the subnet owner, decides what is malicious.
 
 ### A positive is never already labelled when it is challenged
 
-Three independent rules, each tested:
+Three independent rules, each tested, applied identically at both stages:
 
-1. **Challenges are issued on first sight.** The validator challenges a release when its feed shows the release, minutes after publication, so a normal advisory cannot exist yet. The label records the time the advisory became public (`label_ns`, the advisory's own `published` field, or the holding package's publish time).
+1. **Challenges are issued on first sight.** The validator challenges a release when its feed shows the release, minutes after publication, so a normal advisory cannot exist yet. The label records the time the advisory became public (`label_ns`, the earlier of the advisory's own `published` field and the holding package's publish time).
 2. **Late challenges are discarded.** When a round is built, any challenge issued at or after the release's `label_ns` is dropped (`subnet/scoring/rounds.py`, `test_a_positive_is_never_already_labelled_when_challenged`). A release whose advisory predates its challenge contributes nothing.
 3. **Late answers are discarded.** An answer counts only if the validator's own receive time, recorded in the hash-chained ledger, is strictly before `label_ns`. A miner cannot read the advisory and then answer (`tests/test_scoring.py`).
 
-You do not have to trust this: `python scripts/audit_rounds.py` reads a validator's database and, for every malicious release in a closed round, lists the challenges counted, the ones dropped, and how many seconds the first challenge preceded the label. It exits non-zero on a violation. The same ledger is verifiable in the browser on the Ledger page.
-
-Label lag is the honest limit: an advisory that arrives after the 12 hours leaves a malicious release labelled benign for that round. That is noise, not a bias toward any strategy; MECHANISM.md and AUDIT.md discuss it.
+You do not have to trust this: `python -m scripts.audit_rounds --data-dir <validator data>` reads a validator's database and ledger and checks, for every round at both stages, that no counted challenge was issued at or after its label, that the stored scores reproduce, that each counted answer matches its ledger entry, and that replaying scores and day-7 corrections gives the averages the validator holds. It exits non-zero on any mismatch. The same ledger is verifiable in the browser on the Ledger page, which shows provisional and final scores side by side.
 
 Everything above, with formulas and the attack-to-defence table, is in [docs/MECHANISM.md](docs/MECHANISM.md). Measured behaviour of the cheating miners is in [docs/ATTACKS.md](docs/ATTACKS.md) once the experiment's rounds have closed.
 
@@ -54,7 +62,7 @@ Everything above, with formulas and the attack-to-defence table, is in [docs/MEC
 | Folder | Purpose |
 | --- | --- |
 | `subnet/protocol/` | `btauth/1` signing, canonical encoding, signed prediction commitments, hash-chained ledger |
-| `subnet/validator/` | Feed polling, challenge fan-out, labelling, rounds, weights, on-chain ledger anchors |
+| `subnet/validator/` | Feed polling, challenge fan-out, labelling, provisional rounds and day-7 settlement, weights, on-chain ledger anchors |
 | `subnet/scoring/` | The scoring engine and its tests |
 | `subnet/miner/` | Miner server, static analysis, feature extraction, logistic model and its training data |
 | `feeds/` | npm (scored) and PyPI (monitored) release streams and the hostile-archive-safe downloader |
@@ -73,7 +81,7 @@ Bittensor 11 does not run natively on Windows, so use Linux, macOS or WSL 2 (Ubu
 ```bash
 bash scripts/localnet_up.sh          # starts a local subtensor chain, makes throwaway wallets,
                                      # registers a subnet, 1 validator and 5 miners (0.25 s blocks)
-python -m pytest -q tests            # unit tests (protocol, downloader, ground truth, scoring, model)
+python -m pytest -q tests            # unit tests (protocol, downloader, ground truth, scoring, settlement, model)
 ```
 
 - The chain is the official `ghcr.io/raofoundation/subtensor-localnet:devnet` image. Docker is used when present; otherwise `scripts/fetch_localnet_image.py` pulls the same image, verifies every layer digest, and runs its node binaries directly.
@@ -86,7 +94,7 @@ bash scripts/attack_experiment.sh start     # chain + validator + API + six mine
 bash scripts/attack_experiment.sh status
 ```
 
-One honest miner and five adversaries (always-flag, always-safe, copier, Sybil twin, late lookup) run on live npm releases against real OSV labels (PyPI is answered but not scored). Results and raw logs are in [docs/ATTACKS.md](docs/ATTACKS.md).
+One honest miner and five adversaries (always-flag, always-safe, copier, Sybil twin, late lookup) run on live npm releases against real OSV labels (PyPI is answered but not scored). [docs/ATTACKS.md](docs/ATTACKS.md) says what has been measured so far.
 
 ### Public API
 
@@ -122,7 +130,8 @@ Every downloaded package is treated as hostile. Packages are fetched and read, n
 
 ## Honest limits
 
-- Ground truth lags: advisories appear hours to weeks after a release (in a sample, about half of them within 24 hours), so a 12-hour window labels some malicious releases as benign, and some are never labelled.
+- Ground truth lags: advisories appear hours to weeks after a release (in a sample, about half of them within 24 hours). So provisional scores label some malicious releases as benign until the day-7 settlement, an advisory published after day 7 never counts, and some releases are never labelled.
+- Positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so rounds can take days to close.
 - The detector is a small npm-trained model on a modest set of real labelled releases. Its held-out numbers, and what they do not show, are in [docs/DETECTOR.md](docs/DETECTOR.md). It is a baseline for miners to beat.
 - Only npm is scored; PyPI detection is not measured anywhere in this repository.
 - A malicious release that is never reported is indistinguishable from a benign one to the validator.

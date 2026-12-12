@@ -25,6 +25,7 @@ include = ["subnet*", "feeds*", "groundtruth*", "attacks*", "api*", "mcp_server*
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.setuptools.package-data]
 "subnet.miner" = ["data/*.txt", "data/*.json", "data/*.md"]

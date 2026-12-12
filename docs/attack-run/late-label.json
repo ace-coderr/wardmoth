@@ -1,0 +1,45 @@
+{
+  "scenario": "late-label honest miner vs always-safe miner",
+  "constructed": true,
+  "note": "Made-up releases and probabilities, scored by the validator's own settlement code. Not a measurement.",
+  "releases": 60,
+  "malicious_at_12h": 3,
+  "malicious_at_day_7": 4,
+  "labels_changed": 1,
+  "settled_rounds": [
+    1
+  ],
+  "miners": {
+    "honest": {
+      "provisional_skill": 0.8605812053959829,
+      "final_skill": 0.9648585211027,
+      "provisional_false_positives": 1,
+      "final_false_positives": 0,
+      "provisional_true_positives": 3,
+      "final_true_positives": 4,
+      "provisional_false_negatives": 0,
+      "final_false_negatives": 0,
+      "ema_after_provisional": 0.21514530134899573,
+      "ema_after_final": 0.241214630275675,
+      "rounds_counted": 1
+    },
+    "always-safe": {
+      "provisional_skill": -0.13494531848108382,
+      "final_skill": -0.1847172899916483,
+      "provisional_false_positives": 0,
+      "final_false_positives": 0,
+      "provisional_true_positives": 0,
+      "final_true_positives": 0,
+      "provisional_false_negatives": 3,
+      "final_false_negatives": 4,
+      "ema_after_provisional": -0.033736329620270955,
+      "ema_after_final": -0.046179322497912074,
+      "rounds_counted": 1
+    }
+  },
+  "ledger_kinds": [
+    "round",
+    "final_label",
+    "settlement"
+  ]
+}

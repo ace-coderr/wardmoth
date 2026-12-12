@@ -3,13 +3,14 @@
 Loops (all in one process):
   feed      poll npm and PyPI for new releases; sample which to challenge; schedule stages
   challenge send due challenges to every serving miner (btauth/1), verify and ledger the answers
-  label     sync OSV MAL advisories; label matured items; ledger the labels
+  label     sync OSV MAL advisories; label items (provisionally) as they mature; ledger the labels
   rounds    close a round when enough labelled items exist; score; update the moving average
+  settle    7 days on, label each round again with everything known and correct the average
   weights   set weights on chain (v11 SetWeights: commit-reveal handled by the SDK)
   anchor    publish the signed ledger head and commit it on chain
 
 Everything a weight depends on is in the hash-chained ledger, so anyone can
-recompute it (see scripts/verify_ledger.py and the /v1/ledger API).
+recompute it (see scripts/audit_rounds.py and the /v1/ledger API).
 """
 from __future__ import annotations
 
@@ -28,20 +29,23 @@ import bittensor as bt
 import httpx
 
 from feeds.registry import NpmFeed, PypiFeed
-from groundtruth.labeler import Labeler
+from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
 from subnet.chain import Peer, execute, load_wallet, peers, tao
 from subnet.protocol.ledger import Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
-from subnet.scoring.rounds import build_items
-from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
+from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
+from subnet.scoring.engine import MinerState, Params, weights_from_states
 
+from . import settlement
 from .store import Store
 
 log = logging.getLogger("wardmoth.validator")
 NS = 1_000_000_000
+MINER_SLOTS = 32               # challenges in flight per miner
+MAX_ANSWER_BYTES = 64 * 1024
 
 
 @dataclass
@@ -52,7 +56,8 @@ class Config:
     wallet_path: str
     hotkey: str
     data_dir: Path
-    maturity_s: float = 7 * 86400
+    maturity_s: float = PROVISIONAL_HOURS * 3600   # provisional window
+    final_s: float = FINAL_HOURS * 3600           # final settlement window
     window_s: float = 60
     stages_s: tuple[float, ...] = (0, 1800, 4 * 3600, 24 * 3600)
     max_per_min: int = 6
@@ -85,6 +90,7 @@ class Validator:
         self.ledger = Ledger(cfg.data_dir / "ledger.sqlite")
         self.advisories = AdvisoryStore(cfg.data_dir / "advisories.sqlite")
         self.labeler = Labeler(self.advisories, cfg.maturity_s)
+        self.final_labeler = Labeler(self.advisories, cfg.final_s)
         self.peers: list[Peer] = []
         self.owner_uid = 0
         self.npm = NpmFeed(since=self.store.get("npm_seq"))
@@ -92,8 +98,11 @@ class Validator:
         self.bucket = float(cfg.max_per_min)
         self.bucket_at = time.monotonic()
         self.rng = random.Random()
-        self.http = httpx.AsyncClient(follow_redirects=False)
-        self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s,
+        # no shared connection cap: a miner that hangs must only ever use up its own slots
+        self.http = httpx.AsyncClient(follow_redirects=False,
+                                      limits=httpx.Limits(max_connections=None, max_keepalive_connections=64))
+        self.slots: dict[str, asyncio.Semaphore] = {}
+        self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s, "final_s": cfg.final_s,
                                   "window_s": cfg.window_s, "stages_s": list(cfg.stages_s),
                                   "max_per_min": cfg.max_per_min, "update_sample": cfg.update_sample,
                                   "params": self.params.__dict__})
@@ -127,8 +136,8 @@ class Validator:
         return False
 
     def admit(self, rel: Release, forced: bool = False) -> bool:
-        if self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
-            return False
+        if rel.version == SECURITY_HOLDING or self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
+            return False     # npm's own holding package is a takedown notice, not a release
         first = bool(rel.metadata.get("first_publish_of_name"))
         if not forced and not first and self.rng.random() >= self.cfg.update_sample:
             return False
@@ -211,11 +220,13 @@ class Validator:
     # ---------- challenges ----------
     async def ask(self, ch: Challenge, body: bytes, m: Peer) -> None:
         url = f"http://{m.axon}/v1/challenge"
+        slot = self.slots.setdefault(m.hotkey, asyncio.Semaphore(MINER_SLOTS))
         sent = time.time_ns()
-        timeout = max(0.5, (ch.deadline_ns - sent) / NS)
         try:
-            r = await self.http.post(url, content=body, headers={"content-type": "application/json"},
-                                     auth=HotkeyAuth(self.wallet, m.hotkey), timeout=timeout)
+            async with asyncio.timeout(max(0.5, (ch.deadline_ns - sent) / NS)):   # total, not per read
+                async with slot:
+                    sent = time.time_ns()
+                    r = await self.post_capped(url, body, m.hotkey)
             received = time.time_ns()
             if received > ch.deadline_ns:
                 raise ValueError("answer after deadline")
@@ -234,6 +245,18 @@ class Validator:
         self.store.x("INSERT OR IGNORE INTO answers VALUES (?,?,?,?,?,?,?,?,?,?)",
                      (ch.challenge_id, m.hotkey, m.uid, pred.probability_malicious, int(pred.abstain), received, latency,
                       pred.model, json.dumps([ev.model_dump() for ev in pred.evidence]), e.seq))
+
+    async def post_capped(self, url: str, body: bytes, hotkey: str) -> httpx.Response:
+        """POST to a miner, reading at most MAX_ANSWER_BYTES of whatever it sends back."""
+        async with self.http.stream("POST", url, content=body,
+                                    headers={"content-type": "application/json", "accept-encoding": "identity"},
+                                    auth=HotkeyAuth(self.wallet, hotkey), timeout=None) as r:
+            data = bytearray()
+            async for chunk in r.aiter_raw():
+                data += chunk
+                if len(data) > MAX_ANSWER_BYTES:
+                    raise ValueError("answer larger than 64 KiB")
+            return httpx.Response(r.status_code, content=bytes(data))
 
     async def issue(self, item_key: str, stage: int) -> None:
         row = self.store.one("SELECT release, label FROM items WHERE key=?", (item_key,))
@@ -256,8 +279,10 @@ class Validator:
 
     # ---------- labels ----------
     def label_pass(self) -> int:
+        started = time.time_ns()
         try:
             osv_sync(self.advisories, lookback_hours=self.cfg.seed_osv_hours)
+            self.store.put("osv_synced_ns", started)
         except Exception as exc:
             log.warning("osv sync failed: %s", exc)
         now = time.time_ns()
@@ -273,64 +298,22 @@ class Validator:
                          (lab.label, lab.label_ns, json.dumps(lab.sources), e.ts_ns, it["key"]))
             self.store.x("UPDATE schedule SET done=1 WHERE item_key=?", (it["key"],))
             n += 1
-        return n
+        return n + settlement.update_waiting_labels(self.store, self.ledger, self.final_labeler, final_s=self.cfg.final_s)
 
     # ---------- rounds ----------
     def states(self) -> dict[str, MinerState]:
-        return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in self.store.rows("SELECT * FROM miner_state")}
+        return settlement.miner_states(self.store)
 
     def maybe_close_round(self) -> Optional[int]:
-        # A release joins a round only once its whole maturity window has passed, malicious or
-        # not, so every round is an unbiased time slice (positives are not scored early).
-        horizon = time.time_ns() - int(self.cfg.maturity_s * NS)
-        rel_rows = self.store.rows("SELECT key, label, label_ns FROM items WHERE label IS NOT NULL AND round_id IS NULL "
-                                   "AND source='feed' AND published_ns <= ?", (horizon,))
-        if not rel_rows:
-            return None
-        labels = {r["key"]: r for r in rel_rows}
-        chs = self.store.rows(
-            "SELECT c.challenge_id, c.item_key, c.stage, c.issued_ns, c.ledger_seq FROM challenges c "
-            "JOIN items i ON i.key=c.item_key WHERE i.label IS NOT NULL AND i.round_id IS NULL AND i.source='feed' "
-            "AND i.published_ns <= ?",
-            (horizon,))
+        """Provisional scoring of releases that are past the provisional window."""
+        return settlement.close_round(self.store, self.ledger, self.params,
+                                      uid_of={p.hotkey: p.uid for p in self.peers}, owner_uid=self.owner_uid,
+                                      provisional_s=self.cfg.maturity_s)
 
-        def asked_of(seq: int) -> frozenset:
-            entry = self.ledger.get(seq)
-            return frozenset(entry.body.get("asked", [])) if entry else frozenset()
-
-        items, asked_all, skipped = build_items(rel_rows, chs, asked_of, family_cap=self.params.family_cap,
-                                                scored=self.params.scored_ecosystems)
-        positives = sum(1 for k in {i.release for i in items} if labels[k]["label"] == 1)
-        if len(items) < self.params.min_items or positives < self.params.min_positives:
-            return None
-        ids = tuple(i.challenge_id for i in items)
-        answers = []
-        for chunk in range(0, len(ids), 500):
-            part = ids[chunk:chunk + 500]
-            q = f"SELECT * FROM answers WHERE challenge_id IN ({','.join('?' * len(part))})"
-            for a in self.store.rows(q, part):
-                answers.append(Answer(a["challenge_id"], a["miner_hotkey"], None if a["abstain"] else a["p"], a["received_ns"]))
-        res = score_round(items, answers, sorted(asked_all), self.params)
-        st = update_states(self.states(), res, self.params)
-        uid_of = {p.hotkey: p.uid for p in self.peers}
-        weights = weights_from_states(st, uid_of, self.owner_uid, self.params)
-        seq, head = self.ledger.head()
-        cur = self.store.x("INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head) "
-                           "VALUES (?,?,?,?,?,?,?,?)",
-                           (time.time_ns(), len(items), len({i.release for i in items}), positives, res.base_rate,
-                            json.dumps({m: {**r.metrics(), "ema": st[m].ema, "rounds": st[m].rounds, "uid": uid_of.get(m)}
-                                        for m, r in res.miners.items()}),
-                            json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}"))
-        rid = cur.lastrowid
-        for hk, s in st.items():
-            self.store.x("INSERT OR REPLACE INTO miner_state VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
-        for k in labels:
-            self.store.x("UPDATE items SET round_id=? WHERE key=?", (rid, k))
-        log.info("round %d closed: %d items, %d malicious releases, base rate %.3f; left out: %s", rid, len(items), positives,
-                 res.base_rate, dict(skipped))
-        for m, r in sorted(res.miners.items(), key=lambda t: -t[1].skill):
-            log.info("  %s skill %+.3f ema %+.3f rounds %d", m[:10], r.skill, st[m].ema, st[m].rounds)
-        return rid
+    def settle_pass(self) -> list[int]:
+        """Final scoring of rounds whose releases are all past the final window."""
+        return settlement.settle_rounds(self.store, self.ledger, self.final_labeler, self.params,
+                                        final_s=self.cfg.final_s, synced_ns=self.store.get("osv_synced_ns", 0))
 
     # ---------- chain writes ----------
     def set_weights(self) -> None:
@@ -397,6 +380,7 @@ class Validator:
             self.challenge_loop(),
             self.every(120, self.label_pass, "label", 5),
             self.every(60, self.maybe_close_round, "rounds", 30),
+            self.every(300, self.settle_pass, "settlement", 45),
             self.every(self.cfg.weights_every_s, self.set_weights, "weights", 90),
             self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
         )
@@ -410,7 +394,9 @@ def main() -> None:
     ap.add_argument("--endpoint", default="ws://127.0.0.1:9944")
     ap.add_argument("--netuid", type=int, required=True)
     ap.add_argument("--data-dir", default=os.path.expanduser("~/.wardmoth/validator"))
-    ap.add_argument("--maturity-hours", type=float, default=12)
+    ap.add_argument("--provisional-hours", "--maturity-hours", dest="maturity_hours", type=float,
+                    default=PROVISIONAL_HOURS, help="age at which a release is scored provisionally")
+    ap.add_argument("--final-hours", type=float, default=FINAL_HOURS, help="age at which it is settled for good")
     ap.add_argument("--window-s", type=float, default=60)
     ap.add_argument("--stages", default="0,1800,14400,86400", help="stage offsets in seconds")
     ap.add_argument("--max-per-min", type=int, default=6)
@@ -424,7 +410,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
-                 maturity_s=a.maturity_hours * 3600, window_s=a.window_s,
+                 maturity_s=a.maturity_hours * 3600, final_s=a.final_hours * 3600, window_s=a.window_s,
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
                  update_sample=a.update_sample, ecosystems=tuple(a.ecosystems.split(",")),
                  weights_every_s=a.weights_every, anchor_every_s=a.anchor_every,

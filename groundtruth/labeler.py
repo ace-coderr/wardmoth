@@ -50,8 +50,10 @@ def npm_takedown_ns(name: str, client: Optional[httpx.Client] = None) -> Optiona
     """Time npm security replaced the package with a holding package, if it did."""
     client = client or httpx.Client(timeout=20)
     r = client.get(f"{NPM_REGISTRY}/{npm_path(name)}", headers=UA)
-    if r.status_code != 200:
+    if r.status_code == 404:
         return None
+    if r.status_code != 200:       # rate limit or outage: not evidence of anything, ask again later
+        raise httpx.HTTPError(f"npm registry answered {r.status_code}")
     doc = r.json()
     versions = doc.get("versions") or {}
     if SECURITY_HOLDING in versions or (doc.get("dist-tags") or {}).get("latest") == SECURITY_HOLDING:
@@ -84,13 +86,16 @@ class Labeler:
         advs = self.store.lookup(ecosystem, name, version)
         takedown = None
         horizon = published_ns + int(self.maturity_s * NS_PER_S)
-        if ecosystem == "npm" and not advs and now_ns >= horizon:
-            # Only ask npm when OSV has nothing; one request per mature item.
+        if ecosystem == "npm" and (advs or now_ns >= horizon):
+            # Ask npm even when OSV has an advisory: the holding package may have appeared first,
+            # and the label's timestamp is the earliest moment the answer was public.
             try:
                 takedown = npm_takedown_ns(name, self.client)
             except httpx.HTTPError as exc:
                 log.warning("npm takedown check failed for %s: %s", name, exc)
                 return Label(None, None, ["registry-check-failed"])
+            if takedown is not None and takedown < published_ns:
+                takedown = None      # a takedown older than this release is not about this release
         lab = decide(published_ns=published_ns, now_ns=now_ns, maturity_s=self.maturity_s,
                      advisory_ns=[a.published_ns for a in advs], takedown_ns=takedown)
         if lab.label == 1 and advs:
