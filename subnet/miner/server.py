@@ -51,26 +51,33 @@ class Strategy(Protocol):
 
 
 class AllowList:
-    """Validators this miner will answer, refreshed from the metagraph."""
+    """Validators this miner will answer, refreshed from the metagraph.
+
+    The chain is read on a background thread. Calling this never waits for an RPC, so a slow or
+    hung endpoint leaves the last known list in place instead of freezing the request loop.
+    """
 
     def __init__(self, sub, netuid: int, min_stake: float, explicit: list[str], every_s: float = 60):
         self.sub, self.netuid, self.min_stake, self.explicit = sub, netuid, min_stake, set(explicit)
         self.every_s = every_s
         self._cache: set[str] = set(explicit)
-        self._at = 0.0
-        self._lock = threading.Lock()
+        if sub is not None:
+            threading.Thread(target=self._run, name="allow-list", daemon=True).start()
+
+    def refresh(self) -> None:
+        try:
+            ok = {p.hotkey for p in peers(self.sub, self.netuid)
+                  if p.validator_permit and p.stake >= self.min_stake}
+            self._cache = ok | self.explicit
+        except Exception as exc:
+            log.warning("metagraph refresh failed: %s", exc)
+
+    def _run(self) -> None:
+        while True:
+            self.refresh()
+            time.sleep(self.every_s)
 
     def __call__(self) -> set[str]:
-        if self.sub is None or time.monotonic() - self._at < self.every_s:
-            return self._cache
-        with self._lock:
-            try:
-                ok = {p.hotkey for p in peers(self.sub, self.netuid)
-                      if p.validator_permit and p.stake >= self.min_stake}
-                self._cache = ok | self.explicit
-            except Exception as exc:
-                log.warning("metagraph refresh failed: %s", exc)
-            self._at = time.monotonic()
         return self._cache
 
 

@@ -8,10 +8,10 @@ Status key: **fixed** (changed because of this audit, with a test where practica
 
 | # | Attack | Status | Notes |
 | --- | --- | --- | --- |
-| 1 | Always-flag spammer | held | Proper rule against the best constant guess: skill ≤ 0, weight 0. Measured in [ATTACKS.md](ATTACKS.md). |
+| 1 | Always-flag spammer | held | Proper rule against the best constant guess: skill ≤ 0, weight 0. Proven in `tests/test_scoring.py`; not yet measured live ([ATTACKS.md](ATTACKS.md)). |
 | 2 | Always-safe lazy miner | held | Same. A confident miss costs 4× a false alarm. |
 | 3 | Copy a public answer later (leech), including copying a stage-0 answer at a later stage | **fixed** | Originality was first measured per stage, so copying at stage 1 earned full credit. It is now measured against every earlier answer for the release, using each miner's claim time. `test_cross_stage_copier_gets_no_credit_and_does_not_hurt_source`. |
-| 4 | Sybil twin: second hotkey runs the honest model with noise | held, watch | Near-duplicates earn no positive credit; a noisy copy loses to its source under a proper rule. Measured by the twin miner in the experiment. If the twin earns anything, it is in ATTACKS.md. |
+| 4 | Sybil twin: second hotkey runs the honest model with noise | held, watch | Near-duplicates earn no positive credit; a noisy copy loses to its source under a proper rule. The twin miner is in the experiment; whatever it earns will be reported in ATTACKS.md. |
 | 5 | Read OSV, back-date the claim, answer late | held | Receive time is stamped by the validator and anchored on chain; an answer at or after `label_ns` is ignored. The late miner is in the experiment. |
 | 6 | Cherry-pick easy items by abstaining | held | Skill is normalised over every item the miner was sent; abstentions beyond 20% are charged. |
 | 7 | Late joiner penalised for items issued before it existed | **fixed** | Each miner is judged only on challenges it was sent, with its own denominator. `test_late_joiner_judged_only_on_items_it_was_sent`. |
@@ -42,6 +42,31 @@ Status key: **fixed** (changed because of this audit, with a test where practica
 - **Honest miner crashed on extreme features.** A rare feature with a tiny training spread produced a standardised value near −785, which overflowed the evidence field, so the miner abstained on about a fifth of releases. Fixed by clipping standardised features to ±4 in training and inference and clamping evidence weight; `tests/test_model.py`. The 37 failed answers stay in the validator's record; the experiment's affected items are mentioned in ATTACKS.md.
 - **Training set is npm-only.** PyPI removes nearly all malicious releases, so no PyPI positives could be collected within the safe-download rules. The detector's PyPI behaviour is therefore unvalidated on positives. See [DETECTOR.md](DETECTOR.md).
 
+## Two-stage settlement (second pass, 2026-12-12)
+
+The provisional and day-7 settlement was audited after it was written, with the localnet experiment running.
+
+| # | Attack or fault | Status | Notes |
+| --- | --- | --- | --- |
+| 24 | A late advisory punishes the miner that was right: flagging reads as a false alarm, "safe" reads as correct | **fixed** | Day-7 settlement relabels and rescores the round and corrects each average by α × (final − provisional). `tests/test_settlement.py`, named scenario in ATTACKS.md. |
+| 25 | Get paid on a provisional score that later turns out wrong | open | Weights set before settlement are not clawed back. The correction only moves later weights. |
+| 26 | Deregister before day 7 to escape a negative correction | open (bounded) | The new key starts at zero with three rounds of probation and pays the registration burn. |
+| 27 | The validator corrects twice, or half, after a crash | **fixed** | Scores, averages and round membership change in one database transaction; a settled round is never settled again; a missing ledger entry is written on the next pass. |
+| 28 | A broken advisory sync at day 7 freezes late labels out | **fixed** | A round is not settled until the index has synced successfully after its window closed. |
+| 29 | A failed download of one advisory is skipped for good, because the sync cursor moves past it | **fixed** | Any answer other than 200 or 404 now aborts the sync, which is retried. |
+| 30 | npm rate-limits the takedown check and the release is labelled benign | **fixed** | Only 200 and 404 are evidence; anything else delays the label. |
+| 31 | The advisory is newer than npm's takedown, so answers given after the takedown still counted | **fixed** | The registry was only asked when no advisory existed. It is now asked in both cases and the earlier time is the label time. A release positive at 12 h can never get a later time at day 7. |
+| 32 | npm's holding package appears in the feed as a new release and is labelled malicious; an old takedown marks a later release | **fixed** | Holding versions are not admitted; a takedown older than the release is ignored. Both happened in the experiment; neither had a challenge that counted. |
+| 33 | Rounds never close: an advisory arriving after 12 h leaves a waiting release benign, so three positives are never reached | **fixed**, changes a definition | Until a release joins a round, a newly arrived advisory updates its provisional label. "Provisional" therefore means what was known when the round closed, not exactly at hour 12. |
+| 34 | A round waiting for positives rescores the whole growing pool every minute and stalls the validator | **fixed** | Positives are counted first; nothing is scored until there are enough. |
+| 35 | An advisory published after day 7, or withdrawn after settlement | open | Never applied. Settlement happens once. |
+| 36 | The validator operator alters labels | open (detectable) | Every label and change is in the hash-chained ledger with its sources, which anyone can compare with OSV. `scripts/audit_rounds.py` checks the arithmetic, not the advisories. |
+
+### Found by running it, during the same pass
+
+- **A miner froze when the chain did not answer.** The allow-list was refreshed with a blocking chain query inside the request loop. The localnet's honest miner stopped answering for hours. It is now refreshed on a background thread, and a hung RPC leaves the last list in place (`tests/test_transport_limits.py`).
+- **One hung miner could make every miner look absent.** All miners shared one capped connection pool, and timeouts applied per read, not in total. Each miner now has its own limit of 32 requests in flight, every request has a total deadline, and answers over 64 KiB are refused.
+
 ## What this audit did not cover
 
-Formal verification of the scoring rule, load testing, the Bittensor chain, and the third-party registries and feeds. Findings 11 to 13 and 23 are the ones a determined operator would work on first.
+Formal verification of the scoring rule, load testing, the Bittensor chain, and the third-party registries and feeds. Findings 11 to 13, 23, 25 and 26 are the ones a determined operator would work on first.

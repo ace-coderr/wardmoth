@@ -38,13 +38,25 @@ python -m subnet.miner.server --wallet-name wardmoth-miner-1 --endpoint test --n
 
 ### Validator flags (live values)
 
+`/etc/wardmoth.env` holds `NETUID`, `PROVISIONAL_HOURS=12`, `FINAL_HOURS=168` and `VALIDATOR_HOTKEY`. The provisioning script writes these to `~/.wardmoth/testnet-deploy.env`.
+
 ```bash
 python -m subnet.validator.main --wallet-name wardmoth-validator --endpoint test --netuid <NETUID> \
-  --data-dir ~/data/validator --maturity-hours 12 --stages 0,1800,7200,21600 \
-  --max-per-min 6 --update-sample 0.05
+  --data-dir ~/data/validator --provisional-hours 12 --final-hours 168 --stages 0,1800,7200,21600 \
+  --max-per-min 20 --update-sample 0.05
 ```
 
-The maturity window is **12 hours**, the same as the localnet experiment. A release is labelled, and joins a scoring round, 12 hours after publication. A miner needs 3 scored rounds before it earns weight, so the first emissions appear roughly a day after launch rather than weeks. The cost of the short window is label lag: in a sample of collected advisories about half arrived within 24 hours, so some malicious releases are scored as benign in their round. That is noise, not a bias toward any strategy ([MECHANISM.md](MECHANISM.md), section 10). Only npm is scored.
+Scoring has two stages. A release is labelled and scored **provisionally 12 hours** after publication, and each round is **settled for good at 7 days**, with every label that has arrived by then ([MECHANISM.md](MECHANISM.md)). A miner needs 3 provisionally scored rounds before it earns weight. Only npm is scored.
+
+To run the testnet validator and miners from a development machine (WSL or Linux) instead of a server:
+
+```bash
+bash scripts/testnet.sh start     # validator, API on :8001 and six miners
+bash scripts/testnet.sh status
+bash scripts/testnet.sh stop
+```
+
+The miners then advertise a private address, so only a validator on the same machine can reach them. Public miners and a public validator need the server.
 
 ## Operations
 

@@ -88,10 +88,15 @@ def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
 
 def item_view(c, r, now_ns, states, full=False) -> dict:
     v = verdict(c, r["key"], now_ns, states)
+    settled = r["final_label"] is not None     # past the 7-day settlement
+    sources = r["final_sources"] if settled else r["label_sources"]
     out = {"key": r["key"], "ecosystem": r["ecosystem"], "name": r["name"], "version": r["version"],
            "published_ns": r["published_ns"], "first_seen_ns": r["first_seen_ns"], "first_publish": bool(r["first_publish"]),
-           "label": r["label"], "label_ns": r["label_ns"],
-           "label_sources": json.loads(r["label_sources"]) if r["label_sources"] else [],
+           "label": r["final_label"] if settled else r["label"],
+           "label_ns": r["final_label_ns"] if settled else r["label_ns"],
+           "label_sources": json.loads(sources) if sources else [],
+           "label_stage": "final" if settled else ("provisional" if r["label"] is not None else None),
+           "provisional_label": r["label"],
            "verdict": {k: v[k] for k in ("probability_malicious", "stage", "answers", "method")}}
     if full:
         out["predictions"] = v["predictions"]
@@ -173,7 +178,8 @@ def feed(limit: int = Query(50, ge=1, le=200), before_ns: Optional[int] = None, 
         out.append(v)
         if len(out) >= limit:
             break
-    stats = c.execute("SELECT COUNT(*) n, SUM(label=1) pos, SUM(label IS NOT NULL) labelled FROM items").fetchone()
+    stats = c.execute("SELECT COUNT(*) n, SUM(COALESCE(final_label, label)=1) pos, SUM(label IS NOT NULL) labelled "
+                      "FROM items").fetchone()
     return {"items": out, "totals": dict(stats), "now_ns": now}
 
 
@@ -184,6 +190,9 @@ def miners():
     net = kv(c, "network", {}) or {}
     last = c.execute("SELECT round_id, result FROM rounds ORDER BY round_id DESC LIMIT 1").fetchone()
     latest = json.loads(last["result"]) if last else {}
+    done = c.execute("SELECT round_id, final_result FROM rounds WHERE final_ns IS NOT NULL ORDER BY final_ns DESC, "
+                     "round_id DESC LIMIT 1").fetchone()
+    settled = json.loads(done["final_result"]) if done else {}
     answered = {r["miner_hotkey"]: dict(r) for r in c.execute(
         "SELECT miner_hotkey, COUNT(*) answers, AVG(latency_ms) latency_ms, SUM(abstain) abstains FROM answers GROUP BY miner_hotkey")}
     fails = {r["miner_hotkey"]: r["n"] for r in c.execute("SELECT miner_hotkey, COUNT(*) n FROM failures GROUP BY miner_hotkey")}
@@ -194,7 +203,10 @@ def miners():
         hk = n["hotkey"]
         s = states.get(hk, {})
         out.append({**n, "ema": s.get("ema"), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
-                    "latest_round": latest.get(hk), "model": models.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
+                    "latest_round": latest.get(hk),
+                    "latest_settled": ({"round_id": done["round_id"], "provisional_skill": settled[hk]["provisional_skill"],
+                                        "final_skill": settled[hk]["skill"]} if hk in settled else None),
+                    "model": models.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
                     "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
     return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}
@@ -203,9 +215,26 @@ def miners():
 @app.get("/v1/rounds")
 def rounds(limit: int = Query(50, ge=1, le=500)):
     c = db()
-    rows = c.execute("SELECT round_id, closed_ns, n_items, n_releases, n_positives, base_rate, weights, ledger_head "
+    rows = c.execute("SELECT round_id, closed_ns, n_items, n_releases, n_positives, base_rate, weights, ledger_head, result, "
+                     "final_ns, final_n_items, final_n_positives, final_base_rate, final_changed, final_result "
                      "FROM rounds ORDER BY round_id DESC LIMIT ?", (limit,)).fetchall()
-    return {"rounds": [{**dict(r), "weights": json.loads(r["weights"])} for r in rows]}
+    final_s = (kv(c, "config", {}) or {}).get("final_s")
+    return {"rounds": [round_summary(c, r, final_s) for r in rows]}
+
+
+def round_summary(c, r, final_s) -> dict:
+    """One round with each miner's provisional score and, once settled, its final score."""
+    provisional = json.loads(r["result"])
+    final = json.loads(r["final_result"]) if r["final_result"] else {}
+    newest = c.execute("SELECT MAX(published_ns) p FROM items WHERE round_id=?", (r["round_id"],)).fetchone()["p"]
+    out = {k: r[k] for k in ("round_id", "closed_ns", "n_items", "n_releases", "n_positives", "base_rate", "ledger_head",
+                             "final_ns", "final_n_items", "final_n_positives", "final_base_rate", "final_changed")}
+    out.update(status="final" if r["final_ns"] else "provisional", weights=json.loads(r["weights"]),
+               final_due_ns=newest + int(final_s * 1e9) if newest and final_s else None,
+               miners=[{"hotkey": hk, "uid": (provisional.get(hk) or final.get(hk) or {}).get("uid"),
+                        "provisional_skill": (provisional.get(hk) or {}).get("skill"),
+                        "final_skill": (final.get(hk) or {}).get("skill")} for hk in sorted(set(provisional) | set(final))])
+    return out
 
 
 @app.get("/v1/rounds/{round_id}")
@@ -214,8 +243,11 @@ def round_detail(round_id: int):
     r = c.execute("SELECT * FROM rounds WHERE round_id=?", (round_id,)).fetchone()
     if not r:
         raise HTTPException(404, "no such round")
-    items = [dict(x) for x in c.execute("SELECT key, label, label_ns, label_sources FROM items WHERE round_id=?", (round_id,))]
-    return {**dict(r), "result": json.loads(r["result"]), "weights": json.loads(r["weights"]), "releases": items}
+    items = [dict(x) for x in c.execute("SELECT key, label, label_ns, label_sources, final_label, final_label_ns, "
+                                        "final_sources FROM items WHERE round_id=?", (round_id,))]
+    return {**dict(r), "status": "final" if r["final_ns"] else "provisional", "result": json.loads(r["result"]),
+            "final_result": json.loads(r["final_result"]) if r["final_result"] else None,
+            "weights": json.loads(r["weights"]), "releases": items}
 
 
 @app.get("/v1/ledger")

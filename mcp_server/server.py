@@ -70,6 +70,7 @@ def check_package(ecosystem: str, name: str, version: Optional[str] = None, wait
         "status": "answered" if p is not None else "pending",
         "release": res["key"], "probability_malicious": p, "assessment": _band(p), "miners_answered": v["answers"],
         "how_combined": v["method"], "label": {1: "malicious (confirmed by an advisory or takedown)", 0: "no advisory within the window"}.get(res["label"]),
+        "label_stage": res.get("label_stage"),   # "provisional" (12 h) can still change; "final" is the 7-day settlement
         "note": "Probability is the network's calibrated estimate; it is not a guarantee in either direction.",
     }
 

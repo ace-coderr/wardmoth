@@ -1,7 +1,8 @@
 """Append-only, hash-chained prediction ledger.
 
-Every challenge the validator issues, every prediction it receives and every
-label it later assigns is appended as one entry:
+Every challenge the validator issues, every prediction it receives, every label
+it assigns (provisional, then any change at the final settlement) and every
+round's scores is appended as one entry:
 
     hash = sha256(canonical_json({seq, kind, ts_ns, prev, body}))
 
@@ -26,7 +27,7 @@ from .models import Evidence, commitment_bytes, evidence_digest
 from .signing import SignatureError, verify_commitment
 
 GENESIS = "0" * 64
-KINDS = ("challenge", "prediction", "label")
+KINDS = ("challenge", "prediction", "label", "round", "final_label", "settlement")
 
 
 @dataclass(frozen=True)

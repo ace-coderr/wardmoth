@@ -132,6 +132,10 @@ btcli tx start-call --netuid N -w wardmoth-owner --network test             # ac
 btcli tx burned-register --netuid N -w <wallet> -H <hotkey> --network test  # each validator / miner
 ```
 
+**Wardmoth is netuid 705 on the test chain**, created 2026-12-12 at block ~8647200 for τ1.0. `StartCall` succeeded at once (`StartCallDelay` = 0). Read from the chain that day: `BurnHalfLife` 360 blocks, `BurnIncreaseMult` 1.26, `MinBurn` τ0.0005, `ImmunityPeriod` 5000 blocks, `Tempo` 360, `MaxRegistrationsPerBlock` 1. A new subnet's registration price started near τ1. Storage is read with `sub.query(bt.storage.SubtensorModule.<Item>, [netuid])`.
+
+The public endpoint `wss://test.finney.opentensor.ai:443` often misses the WebSocket handshake or drops an idle connection; anything long-running needs retries, and nothing latency-sensitive may wait on it.
+
 Python intents: `bt.RegisterSubnet()`, `bt.StartCall(netuid=)`, `bt.BurnedRegister(netuid=, hotkey_ss58=None, max_burn_tao=None)`.
 
 The creation cost becomes the subnet's initial TAO pool reserve (sunk). It doubles after each new subnet and decays back. Sources: [`register-subnet`](https://www.bittensor.com/docs/tx/register-subnet), [local-development](https://www.bittensor.com/docs/guides/local-development).

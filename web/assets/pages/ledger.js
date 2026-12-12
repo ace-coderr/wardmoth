@@ -14,12 +14,16 @@
     const d = WM.parseBig(await WM.fetchText("/v1/ledger", { start, limit: 60 }));
     return d;
   }
-  function kind(e) { const k = e.kind; return el("span", { class: "badge " + (k === "label" ? (e.body.label ? "bad" : "ok") : k === "prediction" ? "amber" : "") }, k); }
+  function kind(e) { const k = e.kind; return el("span", { class: "badge " + (k === "label" || k === "final_label" ? (Number(e.body.label) ? "bad" : "ok") : k === "prediction" ? "amber" : "") }, k.replace("_", " ")); }
+  const skill = (ppm) => WM.signed(Number(ppm) / 1e6);
   function summary(e) {
     const b = e.body;
     if (e.kind === "challenge") return b.challenge.release.ecosystem + ":" + b.challenge.release.name + "@" + b.challenge.release.version + " · stage " + b.challenge.stage + " · asked " + (b.asked || []).length;
     if (e.kind === "prediction") return "uid-hotkey " + WM.short(b.miner_hotkey, 6, 4) + " said " + (b.abstain ? "abstain" : (Number(b.p_ppm) / 1e4).toFixed(2) + "%") + " (" + b.model + ")";
-    return b.key + " → " + (b.label ? "malicious" : "benign") + (b.sources ? " · " + b.sources.join(", ") : "");
+    if (e.kind === "round") return "round " + b.round_id + " provisional · " + b.n_positives + " malicious of " + b.n_releases + " releases · " + Object.entries(b.miners).map(([m, v]) => WM.short(m, 4, 3) + " " + skill(v.score_ppm)).join(" · ");
+    if (e.kind === "settlement") return "round " + b.round_id + " final · " + b.changed_labels + (Number(b.changed_labels) === 1 ? " label" : " labels") + " changed · " + Object.entries(b.miners).map(([m, v]) => WM.short(m, 4, 3) + " " + skill(v.provisional_ppm) + " → " + skill(v.final_ppm)).join(" · ");
+    if (e.kind === "final_label") return b.key + " → " + (Number(b.label) ? "malicious" : "benign") + " at day 7 (was " + (Number(b.provisional_label) ? "malicious" : "benign") + " at 12 h) · " + b.sources.join(", ");
+    return b.key + " → " + (Number(b.label) ? "malicious" : "benign") + " (provisional)" + (b.sources ? " · " + b.sources.join(", ") : "");
   }
   function renderHead(d) {
     headBox.replaceChildren();
@@ -37,6 +41,26 @@
     rows.forEach((e) => tb.append(el("tr", { id: "e" + e.seq }, el("td", { class: "mono" }, "#" + e.seq), el("td", {}, kind(e)), el("td", { class: "mono muted" }, WM.agoNs(e.ts_ns)), el("td", { style: "max-width:520px;word-break:break-word" }, summary(e)), el("td", { class: "mono muted" }, WM.short(e.hash, 8, 6)))));
     entriesBox.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Seq", "Kind", "When", "What", "Hash"].map((h) => el("th", {}, h)))), tb)));
     if (q.get("seq")) { const t = document.getElementById("e" + q.get("seq")); if (t) { t.style.background = "rgba(255,180,58,.14)"; t.scrollIntoView({ block: "center" }); } }
+  }
+  async function loadRounds() {
+    const box = document.getElementById("rounds");
+    try {
+      const d = await WM.api("/v1/rounds", { limit: 8 });
+      box.replaceChildren();
+      if (!d.rounds.length) { box.append(WM.empty("No round closed yet", "The first provisional round closes once enough releases are 12 hours old and three of them are labelled malicious.")); return; }
+      d.rounds.forEach((r) => {
+        const final = r.status === "final";
+        const tb = el("tbody");
+        r.miners.forEach((m) => {
+          const p = m.provisional_skill, f = m.final_skill;
+          tb.append(el("tr", {}, el("td", { class: "mono" }, m.uid == null ? "–" : "uid " + m.uid), el("td", { class: "mono muted" }, WM.short(m.hotkey, 6, 4)),
+            el("td", { class: "n" }, p == null ? "–" : WM.signed(p)), el("td", { class: "n" }, final && f != null ? WM.signed(f) : "pending"), el("td", { class: "n" }, final && f != null && p != null ? WM.signed(f - p) : "–")));
+        });
+        const when = final ? r.final_changed + (r.final_changed === 1 ? " label" : " labels") + " changed at day 7; " + r.final_n_positives + " malicious releases (was " + r.n_positives + ")" : r.n_positives + " malicious releases so far" + (r.final_due_ns ? "; settles " + new Date(r.final_due_ns / 1e6).toLocaleDateString() : "");
+        box.append(el("div", { class: "card", style: "margin-bottom:12px" }, el("div", { class: "row spread" }, el("h3", {}, "Round " + r.round_id + " · " + r.n_releases + " releases"), el("span", { class: "badge " + (final ? "ok" : "amber") }, r.status)), el("p", { class: "muted mono", style: "font-size:.78rem" }, when),
+          el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", "Provisional (12 h)", "Final (day 7)", "Change"].map((h, i) => el("th", { class: i > 1 ? "n" : "" }, h)))), tb))));
+      });
+    } catch (e) { box.replaceChildren(WM.fail(e, loadRounds)); }
   }
   async function load() {
     entriesBox.replaceChildren(WM.loading(5, 48)); verdict.replaceChildren();
@@ -58,5 +82,5 @@
   }
   document.getElementById("load").addEventListener("click", load);
   document.getElementById("verify").addEventListener("click", verify);
-  headBox.append(WM.loading(1, 180)); load();
+  headBox.append(WM.loading(1, 180)); load(); loadRounds();
 })();

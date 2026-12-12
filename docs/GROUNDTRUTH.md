@@ -2,13 +2,15 @@
 
 ## Live labels (the only labels that pay)
 
-A challenged release is labelled once its maturity window closes. The window is configurable; the deployment and the experiment use 12 hours. Only npm releases are scored; PyPI releases are labelled the same way for display but never enter a scoring round.
+A challenged release is labelled twice. The **provisional** label is given 12 hours after publication (and updated if an advisory arrives before the release has joined a round). The **final** label is recomputed 7 days after publication, when its round is settled. Both windows are in `subnet/config.py`. Only npm releases are scored; PyPI releases are labelled the same way for display but never enter a scoring round.
 
 | Label | Rule | Label timestamp |
 | --- | --- | --- |
-| 1, malicious | An OSV `MAL-` advisory covers that exact version, or npm replaced the package with its `0.0.1-security` holding package, within `publish + maturity` | Earliest of advisory `published` / holding-package publish time |
-| 0, benign | Neither happened by `publish + maturity` | `publish + maturity` |
+| 1, malicious | An OSV `MAL-` advisory covers that exact version, or npm replaced the package with its `0.0.1-security` holding package, within `publish + window` | Earliest of advisory `published` / holding-package publish time |
+| 0, benign | Neither happened by `publish + window` | `publish + window` |
 | pending | Window still open, nothing found yet | none |
+
+A holding package published before the release itself says nothing about that release and is ignored. The holding package is not treated as a release either: the validator does not challenge it. A registry answer other than 200 or 404 delays the label; it is never read as "not taken down".
 
 **A prediction scores only if it was committed strictly before the label timestamp.** The commit time is the validator's receive time, recorded in the hash-chained ledger and anchored on chain, never a time the miner claims.
 

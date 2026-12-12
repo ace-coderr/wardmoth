@@ -5,7 +5,8 @@
 #   bash scripts/attack_experiment.sh stop
 #   bash scripts/attack_experiment.sh status
 # Everything is real: live npm/PyPI releases, real OSV labels, real chain weights.
-# Only the maturity window is shortened (EXP_MATURITY_H, default 12 h) so rounds close in days.
+# Same settlement windows as the deployment (subnet/config.py): provisional scores at 12 h,
+# final settlement at 7 days. EXP_PROVISIONAL_H and EXP_FINAL_H override them for a quick trial.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 EXP="$WARDMOTH_HOME/experiment"
 LOGS="$EXP/logs"
@@ -14,7 +15,7 @@ mkdir -p "$LOGS" "$PIDS"
 export WARDMOTH_MINERS=6
 STATE="$WARDMOTH_HOME/localnet-state.json"
 EXT_IP="${EXP_IP:-$(hostname -I | awk '{print $1}')}"
-MATURITY_H="${EXP_MATURITY_H:-12}"
+window() { (cd "$REPO_ROOT" && "$PY" -c "from subnet import config as c; print(c.$1)"); }
 
 # miner-N : strategy : port
 ROSTER=("wm-miner-1:honest:8101" "wm-miner-2:spammer:8102" "wm-miner-3:lazy:8103"
@@ -61,7 +62,8 @@ start_api() {
 
 start_validator() {
   launch validator "$PY" -m subnet.validator.main --wallet-name wm-validator --wallet-path "$LOCALNET_WALLET_PATH" \
-    --netuid "$(netuid)" --data-dir "$EXP/validator" --maturity-hours "$MATURITY_H" --stages 0,1800,7200,21600 \
+    --netuid "$(netuid)" --data-dir "$EXP/validator" \
+    --provisional-hours "${EXP_PROVISIONAL_H:-$(window PROVISIONAL_HOURS)}" --final-hours "${EXP_FINAL_H:-$(window FINAL_HOURS)}" --stages 0,1800,7200,21600 \
     --max-per-min 20 --update-sample 0.15 --round-min-items 200 --round-min-positives 3 --weights-every 300 --anchor-every 1800
 }
 
