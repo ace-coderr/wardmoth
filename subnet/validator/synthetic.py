@@ -38,7 +38,7 @@ from .store import Store
 
 log = logging.getLogger("wardmoth.synthetic")
 NS = 1_000_000_000
-DECK = 20                       # half malicious, half benign
+DECK_HALVES = (8, 16)           # a deck is half malicious, half benign, of a size miners cannot count on
 ACTIVE_PER_KIND = 4             # templates of each kind in use on any one day
 KEEP_ARTIFACTS_S = 48 * 3600
 
@@ -96,7 +96,8 @@ class Source:
         if not self.bases:
             return None
         if not self.deck:
-            self.deck = [1] * (DECK // 2) + [0] * (DECK // 2)
+            half = self.rng.randrange(DECK_HALVES[0], DECK_HALVES[1] + 1)
+            self.deck = [1] * half + [0] * half
             self.rng.shuffle(self.deck)
         label = self.deck[-1]
         for _ in range(attempts):

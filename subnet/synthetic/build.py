@@ -7,7 +7,10 @@ Both classes go through exactly this pipeline, so nothing but the template tells
 * every script file starts with a deliberate syntax error, so none of it can be executed;
 * package.json: a reserved name, ``private`` (npm will not publish it), an ``os`` nothing
   matches (npm will not install it), every script disabled, origin fields removed;
-* repacked with fixed timestamps, owners, modes and file order.
+* repacked with fixed timestamps, owners, modes and file order;
+* the fields that would find the original in one lookup are blurred: its name is replaced in
+  the code, the version keeps only its major number, and the creation time and release count
+  are jittered. The file contents still identify it to anyone who indexed the registry.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ import random
 import re
 import tarfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from feeds.download import unpacked
 from subnet.miner.features import popular
@@ -120,6 +123,20 @@ def _entry(files: dict[str, bytes], manifest: dict) -> str:
     return code[0]
 
 
+def _blur(old: dict, rnd: random.Random, now: datetime) -> dict:
+    """Keep what the detector learns from (age, history length, major jumps) only roughly."""
+    created = old.get("created")
+    try:
+        age = now - datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+        created = (now - age * rnd.uniform(0.85, 1.15) - timedelta(hours=rnd.uniform(0, 72))).isoformat(timespec="seconds")
+        created = created.replace("+00:00", "Z")
+    except (ValueError, TypeError):
+        created = None
+    previous = str(old.get("previous_version") or "").split(".")[0]
+    return {"created": created, "version_count": max(1, int(old.get("version_count") or 1) + rnd.randrange(-2, 3)),
+            "previous_version": f"{previous}.0.0" if previous.isdigit() else None}
+
+
 def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, now: datetime | None = None) -> Variant:
     files = read_base(data)
     try:
@@ -146,7 +163,12 @@ def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, no
     else:
         bare = f"{w}-{w2}-{rnd.randrange(16**4):04x}"
     name = f"{SCOPE}/{bare}"
-    version = f"{base.version.split('+')[0][:40]}-wmsynth.{rnd.randrange(16**6):06x}"
+    major = base.version.split(".")[0]
+    version = f"{major if major.isdigit() else 1}.{rnd.randrange(20)}.{rnd.randrange(20)}-wmsynth.{rnd.randrange(16**6):06x}"
+    if len(base.name) >= 5:                       # the original name must not sit in the code
+        for path, body in files.items():
+            if path.endswith((".js", ".cjs", ".mjs", ".ts", ".json", ".py", ".sh")):
+                files[path] = body.replace(base.name.encode(), name.encode())
 
     scripts = {k: str(v) for k, v in (manifest.get("scripts") or {}).items()}
     scripts.update({k: _fill(v, rnd, bound) for k, v in (template.get("hooks") or {}).items()})
@@ -168,7 +190,7 @@ def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, no
         raise Unsuitable("too large")
 
     stamp = now.isoformat(timespec="seconds").replace("+00:00", "Z")
-    old = base.metadata
+    old = _blur(base.metadata, rnd, now)
     fresh = identity is not None
     meta = {
         "description": "", "publisher": None, "maintainers": [], "repository": None, "has_provenance": False,
