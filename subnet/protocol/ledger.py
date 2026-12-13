@@ -27,7 +27,7 @@ from .models import Evidence, commitment_bytes, evidence_digest
 from .signing import SignatureError, verify_commitment
 
 GENESIS = "0" * 64
-KINDS = ("challenge", "prediction", "label", "round", "final_label", "settlement")
+KINDS = ("challenge", "prediction", "label", "round", "final_label", "settlement", "void")
 
 
 @dataclass(frozen=True)

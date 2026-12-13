@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import random
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,10 @@ log = logging.getLogger("wardmoth.validator")
 NS = 1_000_000_000
 MINER_SLOTS = 32               # challenges in flight per miner
 MAX_ANSWER_BYTES = 64 * 1024
+# how long one pass of each loop may run before the process is restarted: a chain or network
+# call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
+STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
+                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900}
 
 
 @dataclass
@@ -102,6 +107,7 @@ class Validator:
         self.http = httpx.AsyncClient(follow_redirects=False,
                                       limits=httpx.Limits(max_connections=None, max_keepalive_connections=64))
         self.slots: dict[str, asyncio.Semaphore] = {}
+        self.busy: dict[str, float] = {}      # loop name -> monotonic start of the pass now running
         self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s, "final_s": cfg.final_s,
                                   "window_s": cfg.window_s, "stages_s": list(cfg.stages_s),
                                   "max_per_min": cfg.max_per_min, "update_sample": cfg.update_sample,
@@ -258,6 +264,18 @@ class Validator:
                     raise ValueError("answer larger than 64 KiB")
             return httpx.Response(r.status_code, content=bytes(data))
 
+    def void(self, challenge_id: str, reason: str) -> None:
+        """A challenge cut short by sleep or a restart is not scored, for anyone. The ledger records it."""
+        self.ledger.append("void", {"challenge_id": challenge_id, "reason": reason})
+        self.store.x("UPDATE challenges SET answers=-2 WHERE challenge_id=?", (challenge_id,))
+        log.warning("challenge %s voided: %s", challenge_id[:12], reason)
+
+    def resume(self) -> None:
+        """Pick up after a stop: void challenges that never finished and requeue unsent ones."""
+        for c in self.store.rows("SELECT challenge_id FROM challenges WHERE answers=-1"):
+            self.void(c["challenge_id"], "validator stopped before the deadline")
+        self.store.x("UPDATE schedule SET done=0 WHERE done=2")
+
     async def issue(self, item_key: str, stage: int) -> None:
         row = self.store.one("SELECT release, label FROM items WHERE key=?", (item_key,))
         self.store.x("UPDATE schedule SET done=1 WHERE item_key=? AND stage=?", (item_key, stage))
@@ -270,9 +288,14 @@ class Validator:
         e = self.ledger.append("challenge", {"challenge": json.loads(ch.model_dump_json()),
                                              "asked": sorted(t.hotkey for t in targets)}, ts_ns=ch.issued_at_ns)
         self.store.x("INSERT INTO challenges VALUES (?,?,?,?,?,?,?,?)",
-                     (ch.challenge_id, item_key, stage, ch.issued_at_ns, ch.deadline_ns, e.seq, len(targets), 0))
+                     (ch.challenge_id, item_key, stage, ch.issued_at_ns, ch.deadline_ns, e.seq, len(targets), -1))
         body = ch.model_dump_json().encode()
+        wall, steady = time.time(), time.monotonic()
         await asyncio.gather(*(self.ask(ch, body, m) for m in targets))
+        slept = (time.time() - wall) - (time.monotonic() - steady)
+        if slept > 10 or time.time() - wall > self.cfg.window_s + 30:
+            self.void(ch.challenge_id, "the machine was suspended during the window")
+            return
         n = self.store.one("SELECT COUNT(*) c FROM answers WHERE challenge_id=?", (ch.challenge_id,))["c"]
         self.store.x("UPDATE challenges SET answers=? WHERE challenge_id=?", (n, ch.challenge_id))
         log.info("challenge %s stage %d: %d/%d answered", item_key, stage, n, len(targets))
@@ -330,11 +353,15 @@ class Validator:
             log.warning("set weights failed: %s", detail)
         self.store.x("INSERT INTO weight_sets VALUES (?,?,?,?,?)", (time.time_ns(), None, json.dumps({str(k): v for k, v in w.items()}), ok, detail))
 
-    def anchor(self) -> None:
-        from bittensor.intents.commitments import commitment_info
+    def sign_head(self) -> tuple[int, str]:
         seq, h = self.ledger.head()
         sig = "0x" + bytes(self.wallet.hotkey.sign(head_message(seq, h))).hex()
         self.store.put("head", {"seq": seq, "hash": h, "signature": sig, "validator": self.hotkey, "at_ns": time.time_ns()})
+        return seq, h
+
+    def anchor(self) -> None:
+        from bittensor.intents.commitments import commitment_info
+        seq, h = self.sign_head()
         if seq < 0:
             return
         info, _ = commitment_info(f"wardmoth/1 {seq} {h}")
@@ -352,11 +379,32 @@ class Validator:
     async def every(self, seconds: float, fn, name: str, first_delay: float = 0) -> None:
         await asyncio.sleep(first_delay)
         while True:
+            self.busy[name] = time.monotonic()
             try:
                 await asyncio.to_thread(fn)
             except Exception:
                 log.exception("%s loop failed", name)
+            self.busy.pop(name, None)
             await asyncio.sleep(seconds)
+
+    def stuck(self, now: float) -> Optional[str]:
+        return next((n for n, since in list(self.busy.items()) if now - since > STUCK_AFTER_S.get(n, 900)), None)
+
+    def watchdog(self) -> None:
+        while True:
+            time.sleep(10)
+            name = self.stuck(time.monotonic())
+            if name:
+                log.critical("%s loop has not returned for %ds; exiting so the supervisor restarts the validator",
+                             name, STUCK_AFTER_S.get(name, 900))
+                logging.shutdown()
+                os._exit(70)
+
+    async def heartbeat(self) -> None:
+        path = self.cfg.data_dir / "heartbeat"
+        while True:                      # stops updating if the event loop itself freezes
+            path.write_text(str(int(time.time())))
+            await asyncio.sleep(10)
 
     async def challenge_loop(self) -> None:
         running: set[asyncio.Task] = set()
@@ -371,9 +419,13 @@ class Validator:
             await asyncio.sleep(1)
 
     async def run(self) -> None:
+        threading.Thread(target=self.watchdog, name="watchdog", daemon=True).start()
+        beat = asyncio.create_task(self.heartbeat())
+        await asyncio.to_thread(self.resume)
         await asyncio.to_thread(self.refresh_peers)
         log.info("validator %s on netuid %d; %d miners serving", self.hotkey, self.cfg.netuid, len(self.miners()))
         await asyncio.gather(
+            beat,
             self.every(60, self.refresh_peers, "metagraph", 60),
             self.every(10, self.poll_feeds, "feed"),
             self.every(3, self.drain_requests, "requests"),
@@ -383,6 +435,7 @@ class Validator:
             self.every(300, self.settle_pass, "settlement", 45),
             self.every(self.cfg.weights_every_s, self.set_weights, "weights", 90),
             self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
+            self.every(30, self.sign_head, "head", 35),
         )
 
 
