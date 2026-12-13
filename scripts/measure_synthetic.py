@@ -26,7 +26,7 @@ from feeds import download
 from subnet.protocol.models import Challenge, Release, Sealed
 from subnet.scoring.engine import Answer, Item, Params, score_round
 from subnet.synthetic import build, catalog
-from subnet.validator.synthetic import suitable_base
+from subnet.synthetic.build import suitable_base
 
 ORDER = ("lazy", "spammer", "overfit", "honest", "twin")
 

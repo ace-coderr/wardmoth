@@ -1,6 +1,10 @@
-"""Turn one real npm release into one synthetic variant that cannot run.
+"""Turn real npm releases into a synthetic variant that cannot run.
 
-Both classes go through exactly this pipeline, so nothing but the template tells them apart:
+The validator builds *chimeras* (``chimera``): modules from several unrelated releases spliced
+into one new package, then refactored, so that no release on the registry is its original.
+``mutate`` builds from a single release, as the testnet did until 2026-12-14; it is kept so the
+diff attack on it stays measurable. Both classes go through exactly the same pipeline, so nothing
+but the template tells them apart:
 
 * unpacked with the same hostile-archive limits as any package;
 * native binaries and documentation dropped;
@@ -28,6 +32,7 @@ from datetime import datetime, timedelta, timezone
 from feeds.download import unpacked
 from subnet.miner.features import popular
 from subnet.protocol.models import Release
+from subnet.synthetic.refactor import refactor
 
 SCOPE = "@wm-synthetic"
 MARK = "wardmoth synthetic sample: deliberately unparseable, must never run"
@@ -46,10 +51,22 @@ WORDS = ("amber ash birch brisk cedar cobalt copper coral dune ember fern flint 
          "vale willow wren yarrow zephyr").split()
 MAX_FILES = 200
 MAX_PACKED = 400 * 1024
+MODULE_BYTES = (20, 40 * 1024)          # size of a source file that can be spliced into a chimera
+NOT_MODULES = re.compile(r"(?:^|/)(?:tests?|__tests__|spec|examples?|node_modules|fixtures?)/|\.(?:min|test|spec)\.", re.I)
+DIRS = ("lib", "src", "dist", "utils", "core")
+SCRIPTS_JS = (".js", ".cjs", ".mjs")
 
 
 class Unsuitable(Exception):
     """This base release cannot be turned into a variant; take another."""
+
+
+def suitable_base(rel: Release) -> bool:
+    """An established, small npm release: the least likely to be malicious already."""
+    m = rel.metadata
+    return (rel.ecosystem == "npm" and bool(rel.tarball_url) and not m.get("first_publish_of_name")
+            and (m.get("version_count") or 0) >= 3 and (m.get("file_count") or 0) <= MAX_FILES
+            and 0 < (m.get("unpacked_size") or 0) <= 600 * 1024)
 
 
 @dataclass
@@ -137,19 +154,67 @@ def _blur(old: dict, rnd: random.Random, now: datetime) -> dict:
             "previous_version": f"{previous}.0.0" if previous.isdigit() else None}
 
 
-def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, now: datetime | None = None) -> Variant:
-    files = read_base(data)
+def _manifest(files: dict[str, bytes]) -> dict:
     try:
         manifest = json.loads(files["package.json"].decode("utf-8"))
         assert isinstance(manifest, dict)
     except (ValueError, AssertionError) as exc:
         raise Unsuitable("package.json is not an object") from exc
-    now = now or datetime.now(timezone.utc)
-    w, w2 = rnd.sample(WORDS, 2)
-    bound = {"w": w, "w2": w2, "v": "_" + rnd.choice(WORDS) + rnd.choice(("Data", "Info", "Ref", "Value", "Ctx")),
-             "n": str(rnd.randrange(1, 255))}
+    return manifest
 
-    entry = _entry(files, manifest)
+
+def _bound(rnd: random.Random) -> dict:
+    w, w2 = rnd.sample(WORDS, 2)
+    return {"w": w, "w2": w2, "v": "_" + rnd.choice(WORDS) + rnd.choice(("Data", "Info", "Ref", "Value", "Ctx")),
+            "n": str(rnd.randrange(1, 255))}
+
+
+def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, now: datetime | None = None) -> Variant:
+    """A variant of one release (the generator before chimeras)."""
+    files = read_base(data)
+    manifest = _manifest(files)
+    return _assemble(files, manifest, template, rnd, _entry(files, manifest), [base.name], base, now, refactored=False)
+
+
+def chimera(parts: list[tuple[Release, bytes]], template: dict, rnd: random.Random, *,
+            now: datetime | None = None) -> Variant:
+    """A new package spliced from modules of several unrelated releases, then refactored."""
+    if len({r.name for r, _ in parts}) < 2:
+        raise Unsuitable("a chimera needs at least two different releases")
+    files: dict[str, bytes] = {}
+    deps: dict[str, str] = {}
+    taken: set[str] = set()
+    for _, data in parts:
+        source = read_base(data)
+        modules = sorted(f for f, body in source.items() if f.endswith(SCRIPTS_JS) and not NOT_MODULES.search(f)
+                         and MODULE_BYTES[0] <= len(body) <= MODULE_BYTES[1])
+        if not modules:
+            raise Unsuitable("a source has no module to splice")
+        for path in rnd.sample(modules, min(len(modules), rnd.randint(1, 4))):
+            suffix = path[path.rindex("."):]
+            for _ in range(50):
+                new = f"{rnd.choice(DIRS)}/{rnd.choice(WORDS)}-{rnd.choice(WORDS)}{suffix}"
+                if new not in taken:
+                    break
+            taken.add(new)
+            # the first module becomes the entry point, so added code and relative requires start at the root
+            files["index.js" if not files else new] = source[path]
+        declared = _manifest(source).get("dependencies")
+        deps.update({k: v for k, v in (declared if isinstance(declared, dict) else {}).items() if isinstance(v, str)})
+    names = sorted(deps)
+    keep = rnd.sample(names, min(len(names), rnd.randint((len(names) + 1) // 2, len(names)) if names else 0))
+    manifest = {"main": "index.js", "dependencies": {k: deps[k] for k in sorted(keep[:20])}, "license": "MIT"}
+    files["package.json"] = b"{}"
+    return _assemble(files, manifest, template, rnd, "index.js", [r.name for r, _ in parts], parts[0][0], now,
+                     refactored=True)
+
+
+def _assemble(files: dict[str, bytes], manifest: dict, template: dict, rnd: random.Random, entry: str,
+              originals: list[str], base: Release, now: datetime | None, *, refactored: bool) -> Variant:
+    now = now or datetime.now(timezone.utc)
+    bound = _bound(rnd)
+    w = bound["w"]
+    w2 = bound["w2"]
     if template.get("append"):
         files[entry] = files[entry] + _fill(template["append"], rnd, bound).encode()
     for path, code in (template.get("files") or {}).items():
@@ -165,10 +230,15 @@ def mutate(base: Release, data: bytes, template: dict, rnd: random.Random, *, no
     name = f"{SCOPE}/{bare}"
     major = base.version.split(".")[0]
     version = f"{major if major.isdigit() else 1}.{rnd.randrange(20)}.{rnd.randrange(20)}-wmsynth.{rnd.randrange(16**6):06x}"
-    if len(base.name) >= 5:                       # the original name must not sit in the code
-        for path, body in files.items():
-            if path.endswith((".js", ".cjs", ".mjs", ".ts", ".json", ".py", ".sh")):
-                files[path] = body.replace(base.name.encode(), name.encode())
+    for original in originals:                    # no source's name may sit in the code
+        if len(original) >= 5:
+            for path, content in files.items():
+                if path.endswith((".js", ".cjs", ".mjs", ".ts", ".json", ".py", ".sh")):
+                    files[path] = content.replace(original.encode(), name.encode())
+    if refactored:                                # base code and added code alike
+        for path in list(files):
+            if path.endswith(SCRIPTS_JS):
+                files[path] = refactor(files[path], rnd)
 
     scripts = {k: str(v) for k, v in (manifest.get("scripts") or {}).items()}
     scripts.update({k: _fill(v, rnd, bound) for k, v in (template.get("hooks") or {}).items()})

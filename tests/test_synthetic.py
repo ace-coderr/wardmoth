@@ -76,6 +76,36 @@ def test_a_template_naming_a_real_host_is_refused(bad):
         catalog.check({"id": "x", "kind": "malicious", "append": bad})
 
 
+def test_a_chimera_has_no_single_original_and_looks_nothing_like_its_sources(tmp_path, monkeypatch):
+    monkeypatch.setenv("WARDMOTH_HOME", str(tmp_path))
+    code = ("// adds two numbers\nfunction addThem(first, second) {\n  const total = first + second;\n  return total;\n}\n"
+            "function twice(value) { return addThem(value, value); }\nmodule.exports = { addThem, twice };\n")
+    parts = [(BASE.model_copy(update={"name": name}), tarball({"index.js": code, f"lib/{name}.js": code.replace("Them", name.split("-")[0].title())}))
+             for name in ("alpha-tools", "bravo-utils", "carbon-kit")]
+    v = build.chimera(parts, catalog.PUBLIC[0], random.Random(3))
+    files = members(v.data)
+    scripts = {f: body for f, body in files.items() if f.endswith(".js")}
+    assert "index.js" in scripts and len(scripts) >= 4                 # spliced modules and the added file
+    assert all(body.startswith("}{ /* wardmoth synthetic sample") for body in scripts.values())
+    everything = "".join(files.values())
+    assert not any(name in everything for name in ("alpha-tools", "bravo-utils", "carbon-kit", "adds two numbers"))
+    assert not any(line in everything for line in ("const total = first + second;", "function twice(value)"))
+    manifest = json.loads(files["package.json"])
+    assert manifest["private"] and manifest["os"] == ["wardmoth-inert"] and manifest["name"].startswith("@wm-synthetic/")
+    with pytest.raises(build.Unsuitable):
+        build.chimera([parts[0], parts[0]], catalog.PUBLIC[0], random.Random(3))
+
+
+def test_refactoring_keeps_broken_code_and_renames_consistently():
+    from subnet.synthetic.refactor import refactor
+    broken = b"}{ not javascript ("
+    assert refactor(broken, random.Random(1)) == broken
+    out = refactor(b"const secretValue = 1; send(secretValue); const o = { keep: 2 }; o.keep;", random.Random(1)).decode()
+    assert "secretValue" not in out and out.count("send(") == 1 and "keep" in out
+    name = out.split("=")[0].split()[-1]
+    assert f"send({name})" in out.replace("\n", "")
+
+
 def world(tmp_path, monkeypatch, n=8):
     """A validator's store with ``n`` sealed challenges, each already answered by two miners."""
     monkeypatch.setenv("WARDMOTH_HOME", str(tmp_path))
@@ -150,18 +180,20 @@ def test_the_deck_is_balanced_and_a_base_is_used_once(tmp_path, monkeypatch):
     store = Store(tmp_path / "v.sqlite")
     source = Source(store, Ledger(tmp_path / "l.sqlite"), tmp_path, rng=random.Random(3))
     monkeypatch.setattr("subnet.validator.synthetic.fetch", lambda *a, **k: tarball())
-    for i in range(40):
-        source.offer(BASE.model_copy(update={"version": f"2.3.{i}"}))
+    for i in range(120):                                              # three sources go into each variant
+        source.offer(BASE.model_copy(update={"name": f"thing-{i}", "version": "2.3.4"}))
     keys = [source.make()]
     size = len(source.deck) + 1
     keys += [source.make() for _ in range(size - 1)]                  # exactly one deck
     assert size in range(16, 33, 2) and all(keys) and len(set(keys)) == size
     labels = [r["label"] for r in store.rows("SELECT label FROM sealed")]
     assert sum(labels) == size // 2 == len(labels) - sum(labels)
+    used = [k for r in store.rows("SELECT base_key FROM sealed") for k in r["base_key"].split()]
+    assert len(used) == len(set(used)) == 3 * size                    # no release is spliced twice
     source.bases.clear()
-    used = store.one("SELECT base_key FROM sealed")["base_key"].rsplit("@", 1)[1]
-    source.offer(BASE.model_copy(update={"version": used}))
-    assert source.make() is None                                     # already used
+    for name in [k.split(":")[1].split("@")[0] for k in used[:3]]:
+        source.offer(BASE.model_copy(update={"name": name}))
+    assert source.make() is None                                      # already used
 
 
 def test_real_world_weighs_more_once_both_pools_have_rounds():
@@ -171,3 +203,15 @@ def test_real_world_weighs_more_once_both_pools_have_rounds():
     assert both["a"].ema == pytest.approx(0.28) and both["b"].ema == pytest.approx(0.12)
     assert both["a"].rounds == 5
     assert combine({}, synth, Params())["b"].ema == pytest.approx(0.4)        # only one pool exists: it counts alone
+
+
+def test_a_round_says_how_its_challenges_were_built_and_nothing_more(tmp_path, monkeypatch):
+    from api.app import round_generator
+    store, ledger, source = world(tmp_path, monkeypatch, n=2)      # sealed from one release each
+    store.db.execute("UPDATE items SET round_id=1")
+    r = {"round_id": 1, "pool": "synthetic"}
+    assert round_generator(store.db, r) == "single"
+    first = store.one("SELECT item_key FROM sealed")["item_key"]
+    store.db.execute("UPDATE sealed SET base_key='npm:a@1 npm:b@1 npm:c@1' WHERE item_key=?", (first,))
+    assert round_generator(store.db, r) == "single+chimera"
+    assert round_generator(store.db, {"round_id": 1, "pool": "real"}) is None

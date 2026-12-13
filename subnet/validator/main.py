@@ -43,6 +43,8 @@ from subnet.protocol.transport import HotkeyAuth
 from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
 from subnet.scoring.engine import MinerState, Params, weights_from_states
 
+from subnet.synthetic import reservoir
+
 from . import settlement, synthetic
 from .store import Store
 
@@ -121,7 +123,8 @@ class Validator:
         self.busy: dict[str, float] = {}      # loop name -> monotonic start of the pass now running
         self.synthetic = None
         if cfg.synthetic_per_hour > 0:
-            self.synthetic = synthetic.Source(self.store, self.ledger, cfg.data_dir, private_catalog=cfg.private_catalog)
+            self.synthetic = synthetic.Source(self.store, self.ledger, cfg.data_dir, private_catalog=cfg.private_catalog,
+                                              supply=reservoir.sample)
         self.synthetic_params = replace(self.params, min_items=cfg.synthetic_round_items,
                                         min_positives=cfg.synthetic_round_positives)
         self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s, "final_s": cfg.final_s,
@@ -164,8 +167,6 @@ class Validator:
             return False     # npm's own holding package is a takedown notice, not a release
         first = bool(rel.metadata.get("first_publish_of_name"))
         if not forced and not first and self.rng.random() >= self.cfg.update_sample:
-            if self.synthetic:
-                self.synthetic.offer(rel)     # never challenged, so usable as a synthetic base
             return False
         if not rel.tarball_url or (not forced and not self._take_token()):
             return False

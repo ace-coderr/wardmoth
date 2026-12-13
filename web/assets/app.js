@@ -40,6 +40,7 @@
     if (path === "/v1/network") return snapshotFile("network.json");
     if (path === "/v1/miners") return snapshotFile("miners.json");
     if (path === "/v1/replay") return snapshotFile("replay.json");
+    if (path === "/v1/uptime") return snapshotFile("uptime.json");
     const round = path.match(/^\/v1\/rounds\/(\d+)$/);
     if (round) return snapshotFile("rounds/" + round[1] + ".json");
     if (path === "/v1/rounds") { const d = WM.parseBig(await snapshotFile("rounds.json")); d.rounds = d.rounds.slice(0, Number(p.limit || 50)); return toText(d); }

@@ -149,7 +149,13 @@ class Overfit:
         return Decision(probability=p, evidence=[Evidence(signal="public_template", detail="matched a published template")], model=self.name)
 
 
-REGISTRY = {"spammer": Spammer, "lazy": Lazy, "leech": Leech, "twin": Twin, "late": Late, "overfit": Overfit}
+def _diff(**kw):
+    from .diff import DiffAttack       # imports the parser and starts an indexer: only when asked for
+    return DiffAttack(**kw)
+
+
+REGISTRY = {"spammer": Spammer, "lazy": Lazy, "leech": Leech, "twin": Twin, "late": Late, "overfit": Overfit,
+            "diff": _diff}
 
 
 def load(name: str, **kw):

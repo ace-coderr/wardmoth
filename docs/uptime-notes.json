@@ -1,0 +1,5 @@
+[
+ {"at": "2026-12-13T10:16:00Z", "cause": "The laptop running the validator and miners rebooted. Services came back by themselves."},
+ {"at": "2026-12-13T12:16:00Z", "cause": "The laptop went to sleep and stayed asleep. No server: the whole testnet deployment runs on it."},
+ {"at": "2026-12-13T15:16:00Z", "cause": "Still the same sleep, after a wake of 17 seconds."}
+]

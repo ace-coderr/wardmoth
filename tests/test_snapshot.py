@@ -39,3 +39,21 @@ def test_last_live_is_the_validators_time_and_the_copy_cannot_call_a_live_api(tm
     assert "api:" not in (tmp_path / "config.js").read_text()
     history = (tmp_path / "data" / "snapshot" / "history.jsonl").read_text().splitlines()
     assert len(history) == 1 and json.loads(history[0])["netuid"] == 705
+
+
+def test_uptime_lists_every_gap_in_the_ledger_with_its_cause(tmp_path, monkeypatch):
+    import sqlite3
+    from api import app as api
+    c = sqlite3.connect(tmp_path / "ledger.sqlite")
+    c.execute("CREATE TABLE ledger (seq INTEGER PRIMARY KEY, kind TEXT, ts_ns INTEGER, prev TEXT, hash TEXT, body TEXT)")
+    start = 1_797_156_000 * NS
+    for seq, at in enumerate([0, 60, 90, 3690, 3700]):
+        c.execute("INSERT INTO ledger VALUES (?,?,?,?,?,?)", (seq, "x", start + at * NS, "", "", ""))
+    c.commit()
+    notes = tmp_path / "notes.json"
+    notes.write_text(json.dumps([{"at": "2026-12-13T10:01:40Z", "cause": "asleep"}]))
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "UPTIME_NOTES", notes)
+    u = api.uptime()
+    assert [(g["seconds"], g["cause"]) for g in u["gaps"]] == [(3600, "asleep")]
+    assert u["down_seconds"] == 3600 and u["up_fraction"] == round(1 - 3600 / 3700, 4)

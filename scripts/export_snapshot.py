@@ -51,6 +51,7 @@ def export(api: str, out: Path, *, client: httpx.Client | None = None, now_ns: i
         return None
 
     files = {"network.json": network, "miners.json": get("/v1/miners"), "replay.json": get("/v1/replay"),
+             "uptime.json": get("/v1/uptime"),
              "rounds.json": get("/v1/rounds", limit=ROUNDS)}
     for r in json.loads(files["rounds.json"])["rounds"]:
         files[f"rounds/{r['round_id']}.json"] = get(f"/v1/rounds/{r['round_id']}")
