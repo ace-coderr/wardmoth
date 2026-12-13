@@ -126,7 +126,7 @@ def main() -> int:
                 continue
     print(f"indexed {len(bases)} releases", flush=True)
 
-    model = Model.load(DETECTORS["v2"][1])
+    model = Model.load(DETECTORS["v2"][0])
     rows, recovered = [], 0
     for base, data in bases:
         if len(rows) >= a.n:

@@ -1,0 +1,41 @@
+{
+ "measured": "offline replay, not subnet results",
+ "at": "2026-12-13 11:26 UTC",
+ "templates": "private",
+ "variants": 200,
+ "malicious": 100,
+ "indexed_releases": 541,
+ "original_recovered": 0.98,
+ "all": {
+  "detector v2 on the whole package": {
+   "skill": 0.1935,
+   "tp": 53,
+   "fp": 5,
+   "tn": 95,
+   "fn": 47
+  },
+  "version diff, then detector v2": {
+   "skill": 0.1505,
+   "tp": 48,
+   "fp": 0,
+   "tn": 100,
+   "fn": 52
+  }
+ },
+ "where_the_original_was_recovered": {
+  "detector v2 on the whole package": {
+   "skill": 0.1875,
+   "tp": 53,
+   "fp": 5,
+   "tn": 93,
+   "fn": 45
+  },
+  "version diff, then detector v2": {
+   "skill": 0.1436,
+   "tp": 48,
+   "fp": 0,
+   "tn": 98,
+   "fn": 50
+  }
+ }
+}

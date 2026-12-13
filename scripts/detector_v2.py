@@ -37,7 +37,7 @@ from scripts.train_synthetic import loss
 from subnet.miner import analyze, capability
 from subnet.miner.features import FEATURES, FEATURES_V2
 from subnet.miner.honest import DETECTORS
-from subnet.miner.model import Model, fit
+from subnet.miner.model import DEFAULT_PATH, Model, fit
 from subnet.protocol.models import Challenge, Release, Sealed
 from subnet.scoring.engine import Answer, Item, Params, score_round
 from subnet.synthetic import build, catalog
@@ -46,6 +46,7 @@ from subnet.validator.synthetic import suitable_base
 HOME = Path(os.environ.get("WARDMOTH_HOME", Path.home() / ".wardmoth"))
 VARIANTS = HOME / "train" / "variants_v2.jsonl"
 REAL = HOME / "train" / "dataset_v2.jsonl"
+REAL_MODEL = DEFAULT_PATH.with_name("model_v2.json")     # measured, not used by the miner
 REPO = Path(__file__).resolve().parents[1]
 
 # public templates grouped by behaviour; the benign ones are dealt out so every fold has both classes
@@ -167,10 +168,10 @@ def train() -> None:
     stamp = time.strftime("%Y-%m-%d", time.gmtime())
     m.meta = {"trained_on": len(data), "synthetic": len(syn), "real": len(data) - len(syn), "templates": "public only",
               "l2": l2, "temperature": t, "held_out_family_loss": round(held, 5), "at": stamp}
-    m.save(DETECTORS["v2"][1])
-    r = fit_v2(real, 10.0, Model.load(DETECTORS["v1"][0]).live_prior)
+    m.save(DETECTORS["v2"][0])
+    r = fit_v2(real, 10.0, Model.load(DEFAULT_PATH).live_prior)
     r.meta = {"trained_on": len(real), "malicious": sum(y for _, y in real), "l2": 10.0, "templates": "none", "at": stamp}
-    r.save(DETECTORS["v2"][0])
+    r.save(REAL_MODEL)
     print(f"synthetic model: real rows {'included' if with_real else 'left out'}, l2={l2}, temperature={t}, "
           f"left-out-family loss {held:.5f}; real model: {len(real)} releases")
 
@@ -194,8 +195,8 @@ def evaluate() -> None:
     test = [r for r in every if r["half"] == 1]
     hidden = [r for r in test if r["private"]]
     shown = [r for r in test if not r["private"]]
-    v1, v2 = Model.load(DETECTORS["v1"][1]), Model.load(DETECTORS["v2"][1])
-    v2_real = Model.load(DETECTORS["v2"][0])
+    v1, v2 = Model.load(DETECTORS["v1"][0]), Model.load(DETECTORS["v2"][0])
+    v2_real = Model.load(REAL_MODEL)
     meta = v2.meta
     cheats = {"spammer": lambda r: 1.0, "always-safe": lambda r: 0.0, "template matcher": lambda r: r["overfit"]}
     everyone = {"detector v1": lambda r: v1.predict(r["v1"], 0.5), "detector v2": lambda r: v2.predict(r["v2"], 0.5),
@@ -234,7 +235,7 @@ def real_splits(real: list[dict]) -> dict:
     for name in ("dataset.jsonl", "dataset_neg.jsonl"):
         old.update({r["key"]: r["features"] for r in rows(HOME / "train" / name)})
     data = [{**r, "v1": old[r["key"]], "v2": r["features"]} for r in real]
-    prior = Model.load(DETECTORS["v1"][0]).live_prior
+    prior = Model.load(DEFAULT_PATH).live_prior
 
     def by_time(label):
         rs = sorted((r for r in data if r["label"] == label), key=lambda r: r["published_at"])

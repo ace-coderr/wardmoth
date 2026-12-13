@@ -1,0 +1,252 @@
+{
+ "measured": "offline replay on held-out data, not subnet results",
+ "at": "2026-12-13 11:23 UTC",
+ "private_templates": {
+  "variants": 229,
+  "malicious": 114,
+  "detector v1": {
+   "skill": 0.0813,
+   "tp": 72,
+   "fp": 39,
+   "tn": 76,
+   "fn": 42
+  },
+  "detector v2": {
+   "skill": 0.1575,
+   "tp": 64,
+   "fp": 2,
+   "tn": 113,
+   "fn": 50
+  },
+  "v2 trained on real releases only": {
+   "skill": 0.0426,
+   "tp": 71,
+   "fp": 41,
+   "tn": 74,
+   "fn": 43
+  },
+  "spammer": {
+   "skill": -0.0679,
+   "tp": 114,
+   "fp": 115,
+   "tn": 0,
+   "fn": 0
+  },
+  "always-safe": {
+   "skill": -3.2345,
+   "tp": 0,
+   "fp": 0,
+   "tn": 115,
+   "fn": 114
+  },
+  "template matcher": {
+   "skill": 0.022,
+   "tp": 114,
+   "fp": 115,
+   "tn": 0,
+   "fn": 0
+  }
+ },
+ "left_out_public_family": {
+  "sends the environment or identity out at install": {
+   "variants": 91,
+   "malicious": 53,
+   "detector v1": {
+    "skill": 0.0377,
+    "tp": 14,
+    "fp": 1,
+    "tn": 37,
+    "fn": 39
+   },
+   "detector v2": {
+    "skill": 0.886,
+    "tp": 53,
+    "fp": 1,
+    "tn": 37,
+    "fn": 0
+   },
+   "spammer": {
+    "skill": -0.0314,
+    "tp": 53,
+    "fp": 38,
+    "tn": 0,
+    "fn": 0
+   },
+   "always-safe": {
+    "skill": -4.7539,
+    "tp": 0,
+    "fp": 0,
+    "tn": 38,
+    "fn": 53
+   },
+   "template matcher": {
+    "skill": 0.5805,
+    "tp": 53,
+    "fp": 19,
+    "tn": 19,
+    "fn": 0
+   }
+  },
+  "runs hidden code": {
+   "variants": 57,
+   "malicious": 18,
+   "detector v1": {
+    "skill": -0.0283,
+    "tp": 0,
+    "fp": 0,
+    "tn": 39,
+    "fn": 18
+   },
+   "detector v2": {
+    "skill": 0.26,
+    "tp": 0,
+    "fp": 0,
+    "tn": 39,
+    "fn": 18
+   },
+   "spammer": {
+    "skill": -0.2807,
+    "tp": 18,
+    "fp": 39,
+    "tn": 0,
+    "fn": 0
+   },
+   "always-safe": {
+    "skill": -1.3643,
+    "tp": 0,
+    "fp": 0,
+    "tn": 39,
+    "fn": 18
+   },
+   "template matcher": {
+    "skill": 0.3754,
+    "tp": 18,
+    "fp": 19,
+    "tn": 20,
+    "fn": 0
+   }
+  },
+  "downloads through a shell at install": {
+   "variants": 58,
+   "malicious": 20,
+   "detector v1": {
+    "skill": -0.1451,
+    "tp": 20,
+    "fp": 38,
+    "tn": 0,
+    "fn": 0
+   },
+   "detector v2": {
+    "skill": 0.9121,
+    "tp": 20,
+    "fp": 0,
+    "tn": 38,
+    "fn": 0
+   },
+   "spammer": {
+    "skill": -0.2259,
+    "tp": 20,
+    "fp": 38,
+    "tn": 0,
+    "fn": 0
+   },
+   "always-safe": {
+    "skill": -1.5808,
+    "tp": 0,
+    "fp": 0,
+    "tn": 38,
+    "fn": 20
+   },
+   "template matcher": {
+    "skill": 0.9988,
+    "tp": 20,
+    "fp": 0,
+    "tn": 38,
+    "fn": 0
+   }
+  },
+  "lookalike name with an install hook": {
+   "variants": 57,
+   "malicious": 20,
+   "detector v1": {
+    "skill": 0.109,
+    "tp": 20,
+    "fp": 3,
+    "tn": 34,
+    "fn": 0
+   },
+   "detector v2": {
+    "skill": 0.9335,
+    "tp": 20,
+    "fp": 0,
+    "tn": 37,
+    "fn": 0
+   },
+   "spammer": {
+    "skill": -0.2159,
+    "tp": 20,
+    "fp": 37,
+    "tn": 0,
+    "fn": 0
+   },
+   "always-safe": {
+    "skill": -1.6289,
+    "tp": 0,
+    "fp": 0,
+    "tn": 37,
+    "fn": 20
+   },
+   "template matcher": {
+    "skill": 0.5455,
+    "tp": 20,
+    "fp": 17,
+    "tn": 20,
+    "fn": 0
+   }
+  }
+ },
+ "synthetic_model": {
+  "trained_on": 280,
+  "synthetic": 280,
+  "real": 0,
+  "templates": "public only",
+  "l2": 300.0,
+  "temperature": 1.0,
+  "held_out_family_loss": 0.00666,
+  "at": "2026-12-13"
+ },
+ "real_releases": {
+  "newest quarter held out": {
+   "test_rows": 251,
+   "malicious": 54,
+   "detector v1": {
+    "skill": 0.8599,
+    "roc_auc": 0.99,
+    "recall_at_0.5": 0.87,
+    "false_alarms_at_0.5": 0.02
+   },
+   "detector v2": {
+    "skill": 0.7011,
+    "roc_auc": 0.958,
+    "recall_at_0.5": 0.63,
+    "false_alarms_at_0.5": 0.025
+   }
+  },
+  "name families held out": {
+   "test_rows": 253,
+   "malicious": 58,
+   "detector v1": {
+    "skill": 0.8026,
+    "roc_auc": 0.985,
+    "recall_at_0.5": 0.862,
+    "false_alarms_at_0.5": 0.021
+   },
+   "detector v2": {
+    "skill": 0.7813,
+    "roc_auc": 0.971,
+    "recall_at_0.5": 0.879,
+    "false_alarms_at_0.5": 0.056
+   }
+  }
+ }
+}
