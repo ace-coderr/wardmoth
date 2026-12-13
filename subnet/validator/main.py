@@ -75,7 +75,7 @@ class Config:
     max_per_min: int = 6
     update_sample: float = 0.05
     ecosystems: tuple[str, ...] = ("npm", "PyPI")
-    weights_every_s: float = 600
+    weights_every_s: float = 1500            # testnet accepts weights about every 100 blocks (20 min)
     anchor_every_s: float = 3600
     round_min_items: int = 50
     round_min_positives: int = 3
@@ -517,7 +517,7 @@ def main() -> None:
     ap.add_argument("--max-per-min", type=int, default=6)
     ap.add_argument("--update-sample", type=float, default=0.05)
     ap.add_argument("--ecosystems", default="npm,PyPI")
-    ap.add_argument("--weights-every", type=float, default=600)
+    ap.add_argument("--weights-every", type=float, default=1500)
     ap.add_argument("--anchor-every", type=float, default=3600)
     ap.add_argument("--round-min-items", type=int, default=50)
     ap.add_argument("--round-min-positives", type=int, default=3)
