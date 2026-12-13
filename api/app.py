@@ -283,15 +283,20 @@ def round_detail(round_id: int):
             "weights": json.loads(r["weights"]), "releases": items}
 
 
+def public_seq(c, live_seq: int) -> int:
+    """The newest ledger entry that may be shown. Pass a head read *before* this call: any answer
+    up to it belongs to a challenge the query below can already see."""
+    opened = c.execute(OPEN_SEQ_SQL, (time.time_ns() - SEAL_MARGIN_NS,)).fetchone()[0]
+    return live_seq if opened is None else min(live_seq, opened)
+
+
 @app.get("/v1/ledger")
 def ledger(start: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000)):
     c = db()
     head = kv(c, "head")
     lc = db("ledger.sqlite")
     live = lc.execute("SELECT seq, hash FROM ledger ORDER BY seq DESC LIMIT 1").fetchone()
-    # read the head first: any answer up to it belongs to a challenge the next query can see
-    opened = c.execute(OPEN_SEQ_SQL, (time.time_ns() - SEAL_MARGIN_NS,)).fetchone()[0]
-    public = live["seq"] if live and opened is None else min(live["seq"], opened) if live else -1
+    public = public_seq(c, live["seq"] if live else -1)
     rows = lc.execute("SELECT seq, kind, ts_ns, prev, hash, body FROM ledger WHERE seq >= ? AND seq <= ? "
                       "ORDER BY seq LIMIT ?", (start, public, limit)).fetchall()
     live = lc.execute("SELECT seq, hash FROM ledger WHERE seq = ?", (public,)).fetchone()
@@ -314,6 +319,9 @@ def ledger_prediction(challenge_id: str = Query(pattern="^[0-9a-f]{64}$"), miner
                    (challenge_id, miner_hotkey)).fetchone()
     if not r:
         raise HTTPException(404, "no such prediction")
+    head = lc.execute("SELECT MAX(seq) FROM ledger").fetchone()[0]
+    if r["seq"] > public_seq(c, head):       # its place in the chain cannot be checked yet
+        raise HTTPException(404, "not in the published ledger yet; try again in a minute")
     return {**dict(r), "body": json.loads(r["body"])}
 
 

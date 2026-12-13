@@ -1,6 +1,9 @@
 """Answers to a challenge that is still open are not published, so they cannot be copied."""
 import time
 
+import pytest
+from fastapi import HTTPException
+
 from api import app
 from subnet.protocol.ledger import Ledger, verify_chain
 from subnet.validator.store import Store
@@ -25,6 +28,12 @@ def test_the_public_ledger_stops_before_the_oldest_open_challenge(tmp_path, monk
     assert [x["seq"] for x in out["entries"]] == list(range(opened + 1)) and out["live_head"]["seq"] == opened
     assert not [x for x in out["entries"] if x["body"].get("challenge_id") == "open"]
 
+    # an answer to a closed challenge that lies beyond the public head is not served on its own either
+    late_entry = ledger.append("prediction", {"challenge_id": "closed", "miner_hotkey": "n" * 48, "p_ppm": 1})
+    with pytest.raises(HTTPException, match="published ledger"):
+        app.ledger_prediction(challenge_id="closed", miner_hotkey="n" * 48)
+
     store.x("UPDATE challenges SET deadline_ns=? WHERE challenge_id='open'", (now - 60 * NS,))
     out = app.ledger(start=0, limit=100)
     assert out["live_head"]["seq"] == ledger.head()[0] and len(out["entries"]) == ledger.head()[0] + 1
+    assert app.ledger_prediction(challenge_id="closed", miner_hotkey="n" * 48)["seq"] == late_entry.seq
