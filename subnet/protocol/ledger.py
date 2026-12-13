@@ -76,6 +76,10 @@ class Ledger:
             BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END""")
 
     def head(self) -> tuple[int, str]:
+        with self._lock:                 # one connection serves every thread: reads take turns with appends
+            return self._head()
+
+    def _head(self) -> tuple[int, str]:
         row = self._db.execute("SELECT seq, hash FROM ledger ORDER BY seq DESC LIMIT 1").fetchone()
         return (row[0], row[1]) if row else (-1, GENESIS)
 
@@ -84,7 +88,7 @@ class Ledger:
             raise ValueError(f"unknown ledger kind {kind}")
         canonical_json(body)  # validates: no floats, string keys
         with self._lock:
-            seq, prev = self.head()
+            seq, prev = self._head()
             seq += 1
             ts = ts_ns if ts_ns is not None else time.time_ns()
             h = entry_hash(seq, kind, ts, prev, body)
@@ -93,24 +97,29 @@ class Ledger:
             return Entry(seq, kind, ts, prev, body, h)
 
     def entries(self, start: int = 0, limit: Optional[int] = None) -> Iterator[Entry]:
-        q = "SELECT seq, kind, ts_ns, prev, body, hash FROM ledger WHERE seq >= ? ORDER BY seq"
-        args: list[Any] = [start]
-        if limit is not None:
-            q += " LIMIT ?"
-            args.append(limit)
         import json
-        for seq, kind, ts, prev, body, h in self._db.execute(q, args):
-            yield Entry(seq, kind, ts, prev, json.loads(body), h)
+        left = limit
+        while left is None or left > 0:
+            with self._lock:             # read in pages so no statement stays open between yields
+                rows = self._db.execute("SELECT seq, kind, ts_ns, prev, body, hash FROM ledger WHERE seq >= ? ORDER BY seq LIMIT ?",
+                                        (start, 1000 if left is None else min(left, 1000))).fetchall()
+            if not rows:
+                return
+            for seq, kind, ts, prev, body, h in rows:
+                yield Entry(seq, kind, ts, prev, json.loads(body), h)
+            start = rows[-1][0] + 1
+            left = None if left is None else left - len(rows)
 
     def get(self, seq: int) -> Optional[Entry]:
         return next(self.entries(seq, 1), None) if seq >= 0 else None
 
     def find_prediction(self, challenge_id: str, miner_hotkey: str) -> Optional[Entry]:
         import json
-        row = self._db.execute(
-            "SELECT seq, kind, ts_ns, prev, body, hash FROM ledger WHERE kind='prediction' "
-            "AND json_extract(body,'$.challenge_id')=? AND json_extract(body,'$.miner_hotkey')=?",
-            (challenge_id, miner_hotkey)).fetchone()
+        with self._lock:
+            row = self._db.execute(
+                "SELECT seq, kind, ts_ns, prev, body, hash FROM ledger WHERE kind='prediction' "
+                "AND json_extract(body,'$.challenge_id')=? AND json_extract(body,'$.miner_hotkey')=?",
+                (challenge_id, miner_hotkey)).fetchone()
         return Entry(row[0], row[1], row[2], row[3], json.loads(row[4]), row[5]) if row else None
 
 

@@ -10,6 +10,7 @@ docs/MECHANISM.md covers what happens after).
   GET  /v1/rounds    closed scoring rounds; /v1/rounds/{id} for one round in full
   GET  /v1/ledger    signed ledger head and entries; /v1/ledger/prediction for one commitment
   GET  /v1/replay    sealed replay sets (manifests, commitments, benchmark results)
+  GET  /v1/uptime    when nothing was running, read from gaps in the ledger
   GET  /v1/network   metagraph snapshot, weight submissions, on-chain anchors
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import re
 import sqlite3
 import time
 from pathlib import Path
+from datetime import datetime
 from statistics import median
 from typing import Optional
 
@@ -32,6 +34,8 @@ from subnet.scoring.engine import MinerState, Params, combine
 DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
 REPO = Path(__file__).resolve().parents[1]
 REPLAY_PUBLIC = REPO / "docs" / "replay"
+UPTIME_NOTES = REPO / "docs" / "uptime-notes.json"
+GAP_S = 120                      # a running validator writes to the ledger many times a minute
 MIN_ROUNDS = 3
 NAME_RX = re.compile(r"^(@[a-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]{0,213}$")
 
@@ -274,6 +278,16 @@ def miners():
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}
 
 
+def round_generator(c, r) -> Optional[str]:
+    """How a synthetic round's challenges were built: from one release each ("single"), from several
+    ("chimera"), or both. Only the fact is published, never which releases."""
+    if r["pool"] != "synthetic":
+        return None
+    kinds = {x[0] for x in c.execute("SELECT DISTINCT CASE WHEN instr(s.base_key, ' ') > 0 THEN 'chimera' ELSE 'single' END "
+                                     "FROM items i JOIN sealed s ON s.item_key = i.key WHERE i.round_id=?", (r["round_id"],))}
+    return "+".join(sorted(kinds, reverse=True)) or None
+
+
 @app.get("/v1/rounds")
 def rounds(limit: int = Query(50, ge=1, le=500)):
     c = db()
@@ -293,7 +307,7 @@ def round_summary(c, r, final_s) -> dict:
                              "final_ns", "final_n_items", "final_n_positives", "final_base_rate", "final_changed")}
     synthetic = r["pool"] == "synthetic"
     detectors = round_detectors(c, r["round_id"])
-    out.update(detector=round_detector(detectors), pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
+    out.update(detector=round_detector(detectors), generator=round_generator(c, r), pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
                weights=json.loads(r["weights"]),
                final_due_ns=newest + int(final_s * 1e9) if newest and final_s and not synthetic else None,
                miners=[{"hotkey": hk, "uid": (provisional.get(hk) or final.get(hk) or {}).get("uid"),
@@ -313,7 +327,7 @@ def round_detail(round_id: int):
                                         "final_sources FROM items WHERE round_id=?", (round_id,))]
     status = "sealed" if r["pool"] == "synthetic" else "final" if r["final_ns"] else "provisional"
     detectors = round_detectors(c, round_id)
-    return {**dict(r), "status": status, "detector": round_detector(detectors), "detectors": detectors, "result": json.loads(r["result"]),
+    return {**dict(r), "status": status, "detector": round_detector(detectors), "generator": round_generator(c, r), "detectors": detectors, "result": json.loads(r["result"]),
             "final_result": json.loads(r["final_result"]) if r["final_result"] else None,
             "weights": json.loads(r["weights"]), "releases": items}
 
@@ -358,6 +372,27 @@ def ledger_prediction(challenge_id: str = Query(pattern="^[0-9a-f]{64}$"), miner
     if r["seq"] > public_seq(c, head):       # its place in the chain cannot be checked yet
         raise HTTPException(404, "not in the published ledger yet; try again in a minute")
     return {**dict(r), "body": json.loads(r["body"])}
+
+
+@app.get("/v1/uptime")
+def uptime():
+    """Every stretch with no ledger entry for ``GAP_S``. The times come from the ledger and anyone
+    can recompute them; the causes are notes written by the operator."""
+    c = db("ledger.sqlite")
+    first, last = c.execute("SELECT MIN(ts_ns), MAX(ts_ns) FROM ledger").fetchone()
+    rows = c.execute("SELECT before, ts_ns FROM (SELECT ts_ns, LAG(ts_ns) OVER (ORDER BY seq) AS before FROM ledger) "
+                     "WHERE ts_ns - before > ? ORDER BY ts_ns", (GAP_S * 1_000_000_000,)).fetchall()
+    notes = []
+    if UPTIME_NOTES.exists():
+        notes = [(int(datetime.fromisoformat(n["at"].replace("Z", "+00:00")).timestamp() * 1e9), n["cause"])
+                 for n in json.loads(UPTIME_NOTES.read_text(encoding="utf-8"))]
+    slack = 120 * 1_000_000_000
+    gaps = [{"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
+             "cause": next((text for at, text in notes if a - slack <= at <= b), "not recorded")} for a, b in rows]
+    span = (last - first) / 1e9 if first else 0
+    down = sum(g["seconds"] for g in gaps)
+    return {"since_ms": (first or 0) // 1_000_000, "until_ms": (last or 0) // 1_000_000, "gap_threshold_s": GAP_S,
+            "gaps": gaps, "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None}
 
 
 @app.get("/v1/replay")

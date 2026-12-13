@@ -6,6 +6,7 @@
     "attack-leech": ["Copier (API leech)", "Answers a guess at first sight, then copies the honest miner's public answer at each re-check. The API withholds answers until the deadline, and originality credit spans every stage of a release.", "leech"],
     "attack-twin": ["Sybil twin", "A second hotkey running the honest model a beat later with a little noise. Near-duplicates earn no positive credit, so two keys do not earn twice.", "twin"],
     "attack-late": ["Late lookup", "Looks each release up in OSV, back-dates its claimed analysis time, and sometimes answers past the deadline. Answers committed after the label time score nothing, and the validator stamps arrival time itself.", "late"],
+    "attack-diff": ["Diff attack", "Indexes registry releases, subtracts everything it has seen from a synthetic challenge and judges only what is left. It detects nothing about real releases.", "diff"],
     "attack-overfit": ["Generator overfit", "Knows the public mutation templates and matches their exact strings. It learns nothing about real malware. Private templates limit what it can win, and real-world rounds weigh more.", "overfit"],
   };
   const honestName = (m) => /^wardmoth-(static|capability)/.test(m || "");

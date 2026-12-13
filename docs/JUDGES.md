@@ -107,5 +107,17 @@ python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 - **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
 - **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, weight rests on it alone, and the validator that writes the challenges knows the answers.
 - **The detector is a baseline.** Testnet rounds 1 to 3 ran detector v1; synthetic challenges are read by v2 from round 4, which is mixed. Held-out numbers, including where v2 is worse, are in [DETECTOR.md](DETECTOR.md); the rounds are in [ATTACKS.md](ATTACKS.md).
-- **It is a laptop.** When it sleeps, nothing runs: on 13 December it slept from 13:16 to 23:07 local time. The dashboard then shows the last snapshot and its age.
+- **It is a laptop.** When it sleeps, nothing runs, and it has: see the uptime log below. The dashboard then shows the last snapshot and its age.
 - **Everything on netuid 705 is ours:** one validator and six miners on one laptop. No outside miner has joined, and the miners' axon addresses are private ones, reachable only from that machine.
+
+## Uptime log
+
+The testnet deployment (netuid 705) has no server. Every stretch of more than two minutes without a ledger entry is listed here and on the Network page, which reads them from the ledger itself (`/v1/uptime`). Times are UTC; the ledger starts at 2026-12-13 09:13.
+
+| Down from | Back at | For | Cause |
+|---|---|---|---|
+| 12-13 10:16 | 12-13 10:19 | 4 min | Reboot. Services came back by themselves; unfinished challenges were voided. |
+| 12-13 12:16 | 12-13 15:16 | 3 h 00 min | The laptop went to sleep. |
+| 12-13 15:16 | 12-13 22:07 | 6 h 51 min | The same sleep, after a wake of 17 seconds. |
+
+After the long sleep the validator sent every overdue re-check at once and the miners answered none of them: about 1500 misses per miner are in the ledger and in the failure counts, and stay there. It now drops registry re-checks that are more than 30 minutes late and works off the rest slowly.

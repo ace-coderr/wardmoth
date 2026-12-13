@@ -7,9 +7,11 @@ Order of events for one challenge, all of it in the ledger:
   reveal   once the deadline has passed: label, template and salt. Anyone can recompute the
            commitment, and the artifact hash ties it to the exact bytes miners were sent
 
-Labels alternate through a shuffled deck with equal numbers of each class, and each base
-release is used once, so neither "this is a modified clone" nor a second copy tells a miner
-anything. The templates that are active change every day.
+Each variant is a chimera: modules of several unrelated releases from across the registry's
+history, refactored, so no release is its original (build.py, reservoir.py). Labels alternate
+through a shuffled deck with equal numbers of each class and each source release is used once,
+so neither "this is a made package" nor a second copy tells a miner anything. The templates
+that are active change every day.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
 
@@ -33,6 +35,7 @@ from feeds.download import UnsafeArchive, fetch
 from subnet.protocol.ledger import Ledger
 from subnet.protocol.models import Release, sealed_commitment
 from subnet.synthetic import build, catalog
+from subnet.synthetic.build import suitable_base
 
 from .store import Store
 
@@ -41,20 +44,15 @@ NS = 1_000_000_000
 DECK_HALVES = (8, 16)           # a deck is half malicious, half benign, of a size miners cannot count on
 ACTIVE_PER_KIND = 4             # templates of each kind in use on any one day
 KEEP_ARTIFACTS_S = 48 * 3600
-
-
-def suitable_base(rel: Release) -> bool:
-    """An established, small npm release: the least likely to be malicious already."""
-    m = rel.metadata
-    return (rel.ecosystem == "npm" and bool(rel.tarball_url) and not m.get("first_publish_of_name")
-            and (m.get("version_count") or 0) >= 3 and (m.get("file_count") or 0) <= build.MAX_FILES
-            and 0 < (m.get("unpacked_size") or 0) <= 600 * 1024)
+PARTS = 3                       # releases spliced into one variant
+RESERVE = 24                    # source releases fetched when fewer than this are waiting
 
 
 class Source:
     def __init__(self, store: Store, ledger: Ledger, data_dir: Path, *, private_catalog: Optional[Path] = None,
                  private_share: float = 1.0, rng: Optional[random.Random] = None,
-                 client: Optional[httpx.Client] = None):
+                 client: Optional[httpx.Client] = None, supply: Optional[Callable[[int], list]] = None):
+        self.supply = supply                   # ``supply(n)`` -> source releases; None: only what is offered
         self.store, self.ledger = store, ledger
         self.dir = Path(data_dir) / "artifacts"
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -70,7 +68,7 @@ class Source:
             store.put("synthetic_seed", self.seed)
 
     def offer(self, rel: Release) -> None:
-        """A release the feed saw but did not challenge: miners have never been asked about it."""
+        """Make a release available to splice from."""
         if suitable_base(rel):
             self.bases.append(rel)
 
@@ -91,31 +89,45 @@ class Source:
             return template_id
         return "private:" + hashlib.sha256(f"{self.seed}|{template_id}".encode()).hexdigest()[:12]
 
-    def make(self, *, attempts: int = 6, now_ns: Optional[int] = None) -> Optional[str]:
+    def used(self, key: str) -> bool:
+        return bool(self.store.one("SELECT 1 FROM sealed WHERE instr(' ' || base_key || ' ', ?) > 0", (f" {key} ",)))
+
+    def parts(self) -> list[tuple[Release, bytes]]:
+        """``PARTS`` unused releases with different names, downloaded. Fewer if the reserve runs out."""
+        if self.supply and len(self.bases) < PARTS * 2:
+            for rel in self.supply(RESERVE):
+                self.offer(rel)
+        parts: list[tuple[Release, bytes]] = []
+        while self.bases and len(parts) < PARTS:
+            base = self.bases[self.rng.randrange(len(self.bases))]
+            self.bases.remove(base)
+            if self.used(base.key()) or any(base.name == r.name for r, _ in parts):
+                continue
+            try:
+                parts.append((base, fetch(base.tarball_url, base.tarball_integrity, client=self.client)))
+            except (UnsafeArchive, httpx.HTTPError, OSError, ValueError) as exc:
+                log.debug("source %s unavailable: %s", base.key(), exc)
+        return parts
+
+    def make(self, *, attempts: int = 4, now_ns: Optional[int] = None) -> Optional[str]:
         """Build one variant, seal its label and queue it. Returns the item key."""
-        if not self.bases:
-            return None
         if not self.deck:
             half = self.rng.randrange(DECK_HALVES[0], DECK_HALVES[1] + 1)
             self.deck = [1] * half + [0] * half
             self.rng.shuffle(self.deck)
         label = self.deck[-1]
         for _ in range(attempts):
-            if not self.bases:
+            parts = self.parts()
+            if len(parts) < PARTS:
                 return None
-            base = self.bases[self.rng.randrange(len(self.bases))]
-            self.bases.remove(base)
-            if self.store.one("SELECT 1 FROM sealed WHERE base_key=?", (base.key(),)):
-                continue
             template = self.pick(label)
             try:
-                data = fetch(base.tarball_url, base.tarball_integrity, client=self.client)
-                variant = build.mutate(base, data, template, self.rng)
-            except (UnsafeArchive, build.Unsuitable, httpx.HTTPError, OSError, ValueError, KeyError) as exc:
-                log.debug("base %s unsuitable: %s", base.key(), exc)
+                variant = build.chimera(parts, template, self.rng)
+            except (UnsafeArchive, build.Unsuitable, OSError, ValueError, KeyError) as exc:
+                log.debug("sources unsuitable: %s", exc)
                 continue
             self.deck.pop()
-            return self.seal(variant, base.key(), now_ns=now_ns)
+            return self.seal(variant, " ".join(r.key() for r, _ in parts), now_ns=now_ns)
         return None
 
     def seal(self, variant: build.Variant, base_key: str, *, now_ns: Optional[int] = None) -> str:

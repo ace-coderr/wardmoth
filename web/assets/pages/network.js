@@ -28,6 +28,20 @@
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
+  async function uptime() {
+    const box = document.getElementById("uptime");
+    try {
+      const u = await api("/v1/uptime");
+      const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
+      const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
+      document.getElementById("uptime-meta").textContent = u.up_fraction == null ? "" : "up " + WM.pct(Number(u.up_fraction), 1) + " since " + at(u.since_ms) + " UTC";
+      if (!u.gaps.length) return box.replaceChildren(WM.empty("No gaps", "Nothing has stopped since the ledger began."));
+      const tb = el("tbody");
+      u.gaps.slice().reverse().forEach((g) => tb.append(el("tr", {}, el("td", { class: "mono" }, at(g.from_ms)), el("td", { class: "mono" }, at(g.to_ms)), el("td", { class: "n" }, long(Number(g.seconds))), el("td", { class: "muted" }, g.cause))));
+      box.replaceChildren(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Down from (UTC)", "Back at (UTC)", "For", "Cause"].map((h, i) => el("th", { class: i === 2 ? "n" : "" }, h)))), tb)));
+    } catch (e) { box.replaceChildren(WM.fail(e, uptime)); }
+  }
+  WM.poll(uptime, 60000);
   ["neurons", "weights", "anchors", "params"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
   WM.poll(load, 20000);
 })();

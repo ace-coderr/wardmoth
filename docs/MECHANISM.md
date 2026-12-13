@@ -99,7 +99,9 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 
 Real malicious npm releases are too rare for rounds to close on any useful schedule, so the validator runs a second, separately labelled source. **A synthetic challenge is a test, never a detection.** Code: [`subnet/synthetic/`](../subnet/synthetic) and [`subnet/validator/synthetic.py`](../subnet/validator/synthetic.py).
 
-**How one is made.** The base is a small, established npm release that the feed saw and did *not* challenge. The validator adds either a malicious-style mutation (install hook, environment harvesting, obfuscated `eval`, beacon, token read, lookalike metadata) or a benign one (comments, dependency bump, helper file, rename, a harmless hook). Each base is used once, and labels come from a shuffled deck with equal numbers of both, so "this is a modified package" says nothing about which it is. We deliberately do **not** send both a malicious and a benign variant of one base: a miner holding both halves could diff them.
+**How one is made.** A variant is a *chimera*: a new package spliced from source files of three unrelated, established npm releases, drawn from random points of the registry's history (at least 90 days old, no advisory). Files are moved to new paths under a new package name, the dependency lists are merged, and every script, base and added code alike, is refactored: local names renamed, comments dropped, quotes swapped, functions reordered, layout changed. Then the validator adds either a malicious-style mutation (install hook, environment harvesting, obfuscated `eval`, beacon, token read, lookalike metadata) or a benign one (comments, dependency bump, helper file, a harmless hook). Each source release is used once, and labels come from a shuffled deck with equal numbers of both, so "this is a made package" says nothing about which it is. The package is not expected to work; it is read, never run.
+
+Until 14 December 2026 a variant was a copy of one recent release with the addition, which a miner could undo by subtracting the original. What chimeras fix and what they do not is measured in [ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker).
 
 **Nothing in it can run.** Every script file starts with a syntax error, every lifecycle script is prefixed with `exit 0`, `package.json` is `private` with an `os` no machine has, the only hosts and addresses in added code are reserved ones (`.invalid`, `.example`, TEST-NET; a template naming anything else is refused at load), binaries are dropped, and the artifact is served only by the validator, by hash. It is never published to npm.
 
@@ -139,7 +141,7 @@ E_j = the only pool that has                    until then
 | One campaign or monorepo burst dominating a round | Per-family cap: at most 5 releases per name family (scope, or longest name token) enter a round, chosen by hash so the pick cannot depend on the label |
 | Validator weight copying | v11 timelocked commit-reveal (on by default for new subnets) |
 | Reading other miners' live answers from the public ledger | Nothing written after a still-open challenge is published or signed until its deadline has passed |
-| Guessing that a modified package is the malicious one | Equal numbers of malicious and benign mutations, one variant per base |
+| Guessing that a modified package is the malicious one | Equal numbers of malicious and benign mutations, each source release used once |
 | Changing a synthetic label after seeing the answers | Commitment in the ledger and inside the signed challenge id before anything is asked |
 
 ## 10. Parameters

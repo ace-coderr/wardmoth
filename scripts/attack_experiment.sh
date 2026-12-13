@@ -14,14 +14,14 @@ EXP="$WARDMOTH_HOME/experiment"
 LOGS="$EXP/logs"
 PIDS="$EXP/pids"
 mkdir -p "$LOGS" "$PIDS"
-export WARDMOTH_MINERS=6
+export WARDMOTH_MINERS=7
 STATE="$WARDMOTH_HOME/localnet-state.json"
 EXT_IP="${EXP_IP:-$(hostname -I | awk '{print $1}')}"
 window() { (cd "$REPO_ROOT" && "$PY" -c "from subnet import config as c; print(c.$1)"); }
 
 # miner-N : strategy : port
 ROSTER=("wm-miner-1:honest:8101" "wm-miner-2:spammer:8102" "wm-miner-3:lazy:8103"
-        "wm-miner-4:leech:8104" "wm-miner-5:late:8105" "wm-miner-6:twin:8106")
+        "wm-miner-4:leech:8104" "wm-miner-5:late:8105" "wm-miner-6:twin:8106" "wm-miner-7:diff:8107")
 
 launch() {  # name, command...
   local name="$1"; shift
