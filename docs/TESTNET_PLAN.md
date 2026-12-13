@@ -70,6 +70,8 @@ bash scripts/provision_testnet.sh     # resumes across the public endpoint's dro
 
 The sections above are the earlier plan, kept for the record.
 
+Result (13 December): netuid **705**, validator and six miners registered, τ2 staked. Total out **τ7.5272** of the τ12 ceiling (τ1.0 subnet creation, about τ4.57 registrations, τ2.0 stake that is still ours); **τ12.4728** stays free across the test wallets, τ10.6568 of it on the owner coldkey. The last three registrations cost about τ0.004 each, because the price had decayed to the floor overnight while the laptop slept.
+
 ## Runbook
 
 1. Wait for the TAO and check it: `btcli wallet balance --wallet.name wardmoth-owner --network test`.
@@ -79,9 +81,9 @@ The sections above are the earlier plan, kept for the record.
    ```
    Expect about 2 hours; it is idempotent.
 3. Record the NetUID in README.md, and note the spend report the script printed.
-4. Start the validator, API and miners: `bash scripts/testnet.sh start` from a development machine for now, or the services in docs/DEPLOY.md on the VPS.
+4. Start the validator, API and miners: `bash scripts/testnet.sh start`.
 5. Confirm weights land: after an epoch, `GET /v1/miners` shows incentive for the honest miner.
 
-## Hosting (not bought)
+## Hosting
 
-Plan from the earlier message: Hetzner CX23 (2 vCPU, 4 GB), CPX22 as fallback, ordered around Dec 18. Dec 14 to Jan 17 is 840 hours. Quoted at about €8 for CX23 and about €23 for CPX22, excluding VAT, from the pages read on 2026-12-11; I have not confirmed an IPv4 charge. **Nothing is ordered.**
+No server is rented (decided 13 December: no budget). The subnet runs on one laptop, and the dashboard on GitHub Pages keeps the last exported snapshot. See [DEPLOY.md](DEPLOY.md).

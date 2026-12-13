@@ -11,7 +11,7 @@
 | T6 Scoring | done | Beta-weighted proper rule (β=4), skill vs base rate, originality credit, abstain cap, EMA, min rounds, burn fallback; docs/MECHANISM.md; 15 tests |
 | T7 Honest miner | done | npm-trained static-analysis model, evidence per answer; held-out metrics and sampling caveats in docs/DETECTOR.md; PyPI unscored and untrained |
 | T8 Adversary miners | running | spammer, lazy, leech, twin, late and the honest miner are live on a local chain; no round has closed yet (positives are rare); late-label scenario in ATTACKS.md |
-| T9 Testnet deployment | in progress | netuid 705 created; validator and six miners registering (ceiling τ12, cap τ1.2) |
+| T9 Testnet deployment | done | netuid 705; validator and six miners running from a laptop; τ7.53 of the τ12 ceiling |
 | T10 API | done | FastAPI over the validator's SQLite (read-only): check, feed, miners, rounds, ledger, replay, network |
 | T11 MCP server | done | check_package, explain_risk, recent_alerts, verify_commitment over stdio and HTTP; commitment verification is independent of the API |
 | T12 Dashboard | built | eight static pages on the live API, in-browser ledger hash verification, icons and manifest; Attack Lab and Replay Lab results fill in once those runs finish |

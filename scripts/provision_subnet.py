@@ -34,6 +34,7 @@ from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
 
 HOME = Path(os.environ.get("WARDMOTH_HOME", Path.home() / ".wardmoth"))
 ENDPOINTS = {"test": "test", "local": "ws://127.0.0.1:9944"}
+DEPLOY_ENV = {"test": "testnet-deploy.env", "local": "local-deploy.env"}
 
 
 def log(msg: str) -> None:
@@ -205,7 +206,7 @@ def main() -> int:
                       "neuron_burns_at_quoted_price_tao": burns, "registrations": len(state.get("registered", {}))}
     state["windows"] = {"provisional_hours": PROVISIONAL_HOURS, "final_hours": FINAL_HOURS}
     state_path.write_text(json.dumps(state, indent=2))
-    env = HOME / f"{a.network}-deploy.env"   # read by the validator and miner units, see docs/DEPLOY.md
+    env = HOME / DEPLOY_ENV[a.network]   # read by scripts/testnet.sh and the units in docs/DEPLOY.md
     env.write_text(f"NETUID={netuid}\nPROVISIONAL_HOURS={PROVISIONAL_HOURS}\nFINAL_HOURS={FINAL_HOURS}\n"
                    f"VALIDATOR_HOTKEY={vhk}\n")
     log(f"wrote {env} (netuid, {PROVISIONAL_HOURS} h provisional and {FINAL_HOURS} h final windows, validator hotkey)")

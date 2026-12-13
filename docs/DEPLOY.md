@@ -1,6 +1,16 @@
-# Deployment (always-on testnet)
+# Deployment
 
-Nothing here has been bought or started. The plan is one small Linux VPS (Hetzner CX23, CPX22 as fallback, see [TESTNET_PLAN.md](TESTNET_PLAN.md)) from about Dec 18 until at least Jan 17, so the subnet, validator and miners are live through judging.
+The testnet subnet (netuid 705) runs on **one laptop** under WSL 2, and the public dashboard is a static copy on GitHub Pages that shows the last exported snapshot when the laptop is off. No server has been rented and none is planned. The organisers confirmed that a snapshot-based setup is acceptable when judges get clear instructions; those are in [JUDGES.md](JUDGES.md).
+
+```bash
+bash scripts/testnet.sh start     # validator, API on :8001 and the miners
+bash scripts/testnet.sh status
+bash scripts/testnet.sh stop
+```
+
+The miners advertise a private address, so only the validator on the same machine can reach them.
+
+The rest of this page is for anyone who wants to run the same services on a Linux server.
 
 ## Processes
 
@@ -33,7 +43,7 @@ A miner answers only validators it trusts. On a small subnet the default stake f
 
 ```bash
 python -m subnet.miner.server --wallet-name wardmoth-miner-1 --endpoint test --netuid <NETUID> \
-  --port 8101 --external-ip <vps public ip> --strategy honest --allow-validator <validator hotkey>
+  --port 8101 --external-ip <server public ip> --strategy honest --allow-validator <validator hotkey>
 ```
 
 ### Validator flags (live values)
@@ -64,7 +74,3 @@ The miners then advertise a private address, so only a validator on the same mac
 - The validator is idempotent across restarts: state lives in SQLite, the ledger continues its hash chain, anchors resume.
 - Back up `~wardmoth/data/validator` (no keys in it). Never back up the wallets directory off the box.
 - Disk: the downloader deletes every artifact after analysis; the OSV index and ledger grow by a few MB a day.
-
-## Cost
-
-Estimated, not yet confirmed or paid: CX23 about €8 and CPX22 about €23 for Dec 14 to Jan 17, excluding VAT. A domain is optional; without one the dashboard and API are served on the VPS's address.
