@@ -76,7 +76,8 @@ healthy() {  # name
   case "$1" in
     api) curl -fsm 8 "http://127.0.0.1:$API_PORT/health" > /dev/null ;;
     miners) local entry; for entry in "${ROSTER[@]}"; do curl -fsm 8 "http://$EXT_IP:${entry##*:}/health" > /dev/null || return 1; done ;;
-    validator) [ $(( $(date +%s) - $(cat "$NET/validator/heartbeat" 2>/dev/null || echo 0) )) -lt 120 ] ;;
+    validator) local beat; beat=$(cat "$NET/validator/heartbeat" 2>/dev/null)       # may be read mid-write
+               [ $(( $(date +%s) - ${beat:-0} )) -lt 120 ] ;;
   esac
 }
 

@@ -114,6 +114,8 @@ Endpoints: `/v1/check`, `/v1/feed`, `/v1/miners`, `/v1/rounds`, `/v1/ledger`, `/
 
 ### MCP server
 
+Works with any MCP client, over stdio or HTTP.
+
 ```bash
 python -m mcp_server --api http://127.0.0.1:8000                       # stdio
 python -m mcp_server --transport http --port 8765 --api http://127.0.0.1:8000
@@ -127,6 +129,8 @@ python -m mcp_server --transport http --port 8765 --api http://127.0.0.1:8000
 python -m http.server 8088 --directory web     # then open http://localhost:8088
 python web/build.py                             # regenerate the pages from web/src after editing
 ```
+
+In a fresh clone, run `git config core.hooksPath .githooks` once to enable the commit checks (`scripts/check_words.py`, also run in CI).
 
 Pages: Start here, Live Feed, Package Check, Miner Board, Replay Lab, Attack Lab, Ledger (recomputes the hash chain in your browser), Network, Build. PyPI items are labelled "monitored, not scored". `web/config.js` points at the API.
 

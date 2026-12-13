@@ -1,0 +1,3 @@
+#!/bin/sh
+PY=python3; "$PY" -c "" >/dev/null 2>&1 || PY=python
+exec "$PY" scripts/check_words.py --message "$1"
