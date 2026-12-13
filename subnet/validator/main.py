@@ -49,6 +49,8 @@ from .store import Store
 log = logging.getLogger("wardmoth.validator")
 NS = 1_000_000_000
 MINER_SLOTS = 32               # challenges in flight per miner
+MAX_OPEN = 8                   # challenges open at once: a backlog is worked off, never fired all together
+LATE_AFTER_S = 1800            # a registry release this far past its due time is dropped, not sent late
 MAX_ANSWER_BYTES = 64 * 1024
 # how long one pass of each loop may run before the process is restarted: a chain or network
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
@@ -445,13 +447,27 @@ class Validator:
             path.write_text(str(int(time.time())))
             await asyncio.sleep(10)
 
+    def take_due(self, now_ns: int, room: int) -> list:
+        """Claim up to ``room`` due challenges. After a pause (sleep, outage) the queue holds hours of
+        them: registry releases that are badly overdue are dropped, so nobody is charged for missing
+        a flood. Synthetic challenges keep, since their labels stay sealed until they are asked."""
+        dropped = self.store.db.execute(
+            "UPDATE schedule SET done=1 WHERE done=0 AND due_ns<? AND item_key IN "
+            "(SELECT key FROM items WHERE source != 'synthetic')", (now_ns - LATE_AFTER_S * NS,)).rowcount
+        if dropped > 0:
+            log.warning("dropped %d challenges more than %d minutes overdue", dropped, LATE_AFTER_S // 60)
+        if room <= 0:
+            return []
+        due = self.store.rows("SELECT item_key, stage FROM schedule WHERE done=0 AND due_ns<=? ORDER BY due_ns LIMIT ?",
+                              (now_ns, room))
+        for d in due:
+            self.store.x("UPDATE schedule SET done=2 WHERE item_key=? AND stage=?", (d["item_key"], d["stage"]))
+        return due
+
     async def challenge_loop(self) -> None:
         running: set[asyncio.Task] = set()
         while True:
-            now = time.time_ns()
-            due = self.store.rows("SELECT item_key, stage FROM schedule WHERE done=0 AND due_ns<=? ORDER BY due_ns LIMIT 20", (now,))
-            for d in due:
-                self.store.x("UPDATE schedule SET done=2 WHERE item_key=? AND stage=?", (d["item_key"], d["stage"]))
+            for d in self.take_due(time.time_ns(), MAX_OPEN - len(running)):
                 t = asyncio.create_task(self.issue(d["item_key"], d["stage"]))
                 running.add(t)
                 t.add_done_callback(running.discard)

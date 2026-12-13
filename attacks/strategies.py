@@ -84,7 +84,8 @@ class Twin:
         time.sleep(min(self.delay, max(0.0, budget_s - 0.5)))
         p = min(1 - 1e-6, max(1e-6, d.probability))
         lg = math.log(p / (1 - p)) + self.rnd.gauss(0, self.noise)
-        return Decision(probability=1 / (1 + math.exp(-lg)), evidence=d.evidence, model=self.name)
+        return Decision(probability=1 / (1 + math.exp(-lg)), evidence=d.evidence,
+                        model=f"{self.name}:{d.model}"[:64])      # its name, then the detector it copies
 
 
 class Late:

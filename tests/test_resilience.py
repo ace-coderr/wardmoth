@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from subnet.miner import host
 from subnet.protocol.ledger import Ledger, verify_chain
+from subnet.validator import main
 from subnet.validator.main import STUCK_AFTER_S, Validator
 from subnet.validator.store import Store
 
@@ -42,3 +43,22 @@ def test_the_twin_runs_on_the_honest_miners_detector():
     built = host.strategies_for(roster, wallets, "http://api")
     assert built["w6"].inner is built["w1"]                 # one detector, one cache
     assert built["w4"].victim == "hk-w1" and built["w4"].api == "http://api"
+
+
+def test_a_backlog_after_a_pause_is_not_fired_all_at_once(tmp_path):
+    v = validator(tmp_path)
+    now = 10**18
+    old = now - (main.LATE_AFTER_S + 60) * main.NS
+    def add(key, source, due):
+        v.store.x("INSERT INTO items(key, source) VALUES (?,?)", (key, source))
+        v.store.x("INSERT INTO schedule(item_key, stage, due_ns) VALUES (?,0,?)", (key, due))
+    for i in range(50):
+        add(f"npm:stale-{i}@1.0.0", "feed", old)
+        add(f"npm:fresh-{i}@1.0.0", "feed", now - main.NS)
+    add("npm:sealed@1.0.0", "synthetic", old)
+    taken = v.take_due(now, main.MAX_OPEN)
+    assert len(taken) == main.MAX_OPEN and taken[0]["item_key"] == "npm:sealed@1.0.0"
+    assert not any("stale" in d["item_key"] for d in taken)
+    assert v.take_due(now, 0) == []
+    left = v.store.one("SELECT COUNT(*) c FROM schedule WHERE done=0")["c"]
+    assert left == 50 - (main.MAX_OPEN - 1)

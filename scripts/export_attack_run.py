@@ -28,7 +28,7 @@ HONEST = ("wardmoth-static", "wardmoth-capability")      # the reference detecto
 def strategy_of(model: str | None) -> str:
     if not model:
         return "unknown"
-    return "honest (static analysis + model)" if model.startswith(HONEST) else model.replace("attack-", "")
+    return "honest (static analysis + model)" if model.startswith(HONEST) else model.split(":", 1)[0].replace("attack-", "")
 
 
 def main() -> None:
