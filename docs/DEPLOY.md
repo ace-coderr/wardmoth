@@ -10,6 +10,14 @@ bash scripts/testnet.sh stop
 
 The miners advertise a private address, so only the validator on the same machine can reach them.
 
+## Keeping it running
+
+- `scripts/autostart.ps1` runs at logon: it starts the stack, checks it every five minutes and publishes a snapshot every hour.
+- `scripts/testnet.sh` supervises the three processes (the six miners share one) and restarts any that dies or stops answering. The validator also exits on a chain call that never returns, so the supervisor can restart it.
+- State is in SQLite and the ledger continues its hash chain. Challenges cut off mid-window are voided for everyone, and the void is written to the ledger.
+- **Seen in practice:** the laptop rebooted on 2026-12-13 at 11:18 local time. The stack was running again 44 seconds after boot, six unfinished challenges were voided, and a snapshot was published at 11:24.
+- Memory: about 0.4 to 0.6 GB for supervisor, API, miners and validator together.
+
 The rest of this page is for anyone who wants to run the same services on a Linux server.
 
 ## Processes
