@@ -8,7 +8,7 @@
 # Same settlement windows as the deployment (subnet/config.py): provisional scores at 12 h,
 # final settlement at 7 days. EXP_PROVISIONAL_H and EXP_FINAL_H override them for a quick trial.
 # Synthetic challenges run at 360 an hour (EXP_SYNTHETIC_PER_H), so their first round of 40
-# closes within about ten minutes; a real-world round needs real advisories and can take days.
+# closed 17 minutes after start in the measured run; a real-world round needs real advisories and can take days.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 EXP="$WARDMOTH_HOME/experiment"
 LOGS="$EXP/logs"
