@@ -36,7 +36,7 @@ from feeds.registry import NpmFeed, PypiFeed
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
 from subnet.chain import Peer, execute, load_wallet, peers, tao
-from subnet.protocol.ledger import Ledger, head_message, prediction_body
+from subnet.protocol.ledger import OPEN_SEQ_SQL, SEAL_MARGIN_NS, Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release, Sealed
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
@@ -389,7 +389,11 @@ class Validator:
         self.store.x("INSERT INTO weight_sets VALUES (?,?,?,?,?)", (time.time_ns(), None, json.dumps({str(k): v for k, v in w.items()}), ok, detail))
 
     def sign_head(self) -> tuple[int, str]:
+        """Sign the newest entry that can be published: nothing past a challenge still open."""
         seq, h = self.ledger.head()
+        opened = self.store.one(OPEN_SEQ_SQL, (time.time_ns() - SEAL_MARGIN_NS,))["seq"]
+        if opened is not None and opened < seq:
+            seq, h = opened, self.ledger.get(opened).hash
         sig = "0x" + bytes(self.wallet.hotkey.sign(head_message(seq, h))).hex()
         self.store.put("head", {"seq": seq, "hash": h, "signature": sig, "validator": self.hotkey, "at_ns": time.time_ns()})
         return seq, h

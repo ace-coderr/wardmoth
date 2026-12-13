@@ -26,7 +26,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from subnet.protocol.ledger import GENESIS, head_message
+from subnet.protocol.ledger import GENESIS, OPEN_SEQ_SQL, SEAL_MARGIN_NS, head_message
 from subnet.scoring.engine import MinerState, Params, combine
 
 DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
@@ -288,9 +288,13 @@ def ledger(start: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000)):
     c = db()
     head = kv(c, "head")
     lc = db("ledger.sqlite")
-    rows = lc.execute("SELECT seq, kind, ts_ns, prev, hash, body FROM ledger WHERE seq >= ? ORDER BY seq LIMIT ?",
-                      (start, limit)).fetchall()
     live = lc.execute("SELECT seq, hash FROM ledger ORDER BY seq DESC LIMIT 1").fetchone()
+    # read the head first: any answer up to it belongs to a challenge the next query can see
+    opened = c.execute(OPEN_SEQ_SQL, (time.time_ns() - SEAL_MARGIN_NS,)).fetchone()[0]
+    public = live["seq"] if live and opened is None else min(live["seq"], opened) if live else -1
+    rows = lc.execute("SELECT seq, kind, ts_ns, prev, hash, body FROM ledger WHERE seq >= ? AND seq <= ? "
+                      "ORDER BY seq LIMIT ?", (start, public, limit)).fetchall()
+    live = lc.execute("SELECT seq, hash FROM ledger WHERE seq = ?", (public,)).fetchone()
     anchors = [dict(a) for a in c.execute("SELECT * FROM anchors ORDER BY at_ns DESC LIMIT 20")]
     return {"genesis": GENESIS, "signed_head": head,
             "head_message": head_message(head["seq"], head["hash"]).decode() if head else None,

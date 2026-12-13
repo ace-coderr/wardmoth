@@ -29,7 +29,7 @@ declare -A MARK=([api]="uvicorn" [miners]="subnet.miner.host" [validator]="subne
 
 alive() {  # name: the recorded pid is running and is still that program (pids are reused after a reboot)
   local f="$PIDS/$1"
-  [ -f "$f" ] && tr '\0' ' ' < "/proc/$(cat "$f")/cmdline" 2>/dev/null | grep -q -- "${MARK[$1]}"
+  [ -f "$f" ] && tr '\0' ' ' 2>/dev/null < "/proc/$(cat "$f")/cmdline" | grep -q -- "${MARK[$1]}"
 }
 
 launch() {  # name, command...

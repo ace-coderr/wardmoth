@@ -26,7 +26,11 @@ A subnet suits this problem because detection is a **race with a verifiable answ
 4. **Score.** A strictly proper rule, weighted so a miss costs four times a false alarm, measured against the best constant guess. Earlier stages count more. Answers that merely follow earlier ones earn nothing, across stages and across hotkeys.
 5. **Pay.** An exponential moving average of skill sets weights (`weight ∝ EMA²`), but **only after a miner has at least 3 scored rounds** and a positive average. Rounds that are still provisional count toward those 3. A new hotkey earns nothing until then. Spammers, lazy miners and copiers score zero or below, so they carry no weight.
 
-### Provisional and final scores
+### Two sources, scored apart
+
+**Real-world** releases are the point, and malicious ones are rare. So the validator also sends **synthetic challenges**: real releases it has mutated with inert malicious-style or benign changes, with the label committed in the ledger before the challenge and revealed after the deadline. They close rounds in about an hour. The two are scored and averaged separately, real-world weighs 70% once both exist (until then synthetic is all there is), and everything synthetic is labelled "synthetic challenge". A synthetic result is never a real-world detection. Details: [docs/MECHANISM.md](docs/MECHANISM.md#8-synthetic-challenges).
+
+### Provisional and final scores (real-world)
 
 | | Provisional | Final |
 | --- | --- | --- |
@@ -131,7 +135,8 @@ Every downloaded package is treated as hostile. Packages are fetched and read, n
 ## Honest limits
 
 - Ground truth lags: advisories appear hours to weeks after a release (in a sample, about half of them within 24 hours). So provisional scores label some malicious releases as benign until the day-7 settlement, an advisory published after day 7 never counts, and some releases are never labelled.
-- Positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so rounds can take days to close.
+- Real-world positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so real-world rounds can take days to close.
+- Synthetic challenges test a narrower thing than the real world does: telling injected behaviour from harmless edits. A miner can be good at one and poor at the other, and the validator that writes them knows the answers ([docs/AUDIT.md](docs/AUDIT.md)).
 - The detector is a small npm-trained model on a modest set of real labelled releases. Its held-out numbers, and what they do not show, are in [docs/DETECTOR.md](docs/DETECTOR.md). It is a baseline for miners to beat.
 - Only npm is scored; PyPI detection is not measured anywhere in this repository.
 - A malicious release that is never reported is indistinguishable from a benign one to the validator.

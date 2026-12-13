@@ -53,7 +53,7 @@ def suitable_base(rel: Release) -> bool:
 
 class Source:
     def __init__(self, store: Store, ledger: Ledger, data_dir: Path, *, private_catalog: Optional[Path] = None,
-                 private_share: float = 0.7, rng: Optional[random.Random] = None,
+                 private_share: float = 1.0, rng: Optional[random.Random] = None,
                  client: Optional[httpx.Client] = None):
         self.store, self.ledger = store, ledger
         self.dir = Path(data_dir) / "artifacts"

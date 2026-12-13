@@ -15,6 +15,7 @@ from .model import DEFAULT_PATH, Model
 from .server import Decision
 
 SYNTHETIC_PRIOR = 0.5
+SYNTHETIC_PATH = DEFAULT_PATH.with_name("model_synthetic.json")
 
 LABELS = {
     "n_typo": "name is one edit away from a popular package",
@@ -38,6 +39,9 @@ class HonestStrategy:
 
     def __init__(self, model_path: Optional[str] = None, prior: Optional[str] = None):
         self.model = Model.load(Path(model_path) if model_path else DEFAULT_PATH)
+        # synthetic challenges are a different population (half malicious, origin fields blanked), so
+        # they get their own weights, trained on variants of the public templates only
+        self.synthetic_model = Model.load(SYNTHETIC_PATH) if SYNTHETIC_PATH.exists() else self.model
         self.prior = float(prior) if prior else None
         self.client = httpx.Client(follow_redirects=False)
         self._cache: OrderedDict[str, Decision] = OrderedDict()
@@ -48,10 +52,11 @@ class HonestStrategy:
 
     def assess(self, release, artifact: Optional[tuple[str, str]] = None) -> Decision:
         a = analyse(release, self.client, artifact)
+        model = self.synthetic_model if artifact else self.model
         # synthetic challenges are half malicious by construction; the live feed is nearly all benign
-        p = self.model.predict(a.features, SYNTHETIC_PRIOR if artifact else self.prior)
+        p = model.predict(a.features, SYNTHETIC_PRIOR if artifact else self.prior)
         ev: list[Evidence] = []
-        for k, c in self.model.explain(a.features, top=5):
+        for k, c in model.explain(a.features, top=5):
             ev.append(Evidence(signal=k, detail=LABELS.get(k, k.replace("_", " "))[:240], weight=round(max(-50.0, min(50.0, c)), 3)))
         if a.squat_target:
             ev.append(Evidence(signal="lookalike_of", detail=a.squat_target[:240]))
