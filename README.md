@@ -114,6 +114,8 @@ Endpoints: `/v1/check`, `/v1/feed`, `/v1/miners`, `/v1/rounds`, `/v1/ledger`, `/
 
 ### MCP server
 
+Works with any MCP client, over stdio or HTTP.
+
 ```bash
 python -m mcp_server --api http://127.0.0.1:8000                       # stdio
 python -m mcp_server --transport http --port 8765 --api http://127.0.0.1:8000
