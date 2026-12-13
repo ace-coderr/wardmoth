@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Run the testnet validator, API and miners from this machine (WSL 2 or Linux).
-#   bash scripts/testnet.sh start|stop|status|validator|miners|api
+# Run the testnet validator, API and miners on one machine (WSL 2 or Linux).
+#   bash scripts/testnet.sh start     supervisor, which keeps the three services running
+#   bash scripts/testnet.sh status    what is running, with memory use
+#   bash scripts/testnet.sh stop
+#   bash scripts/testnet.sh restart [validator|miners|api]
 # The netuid, settlement windows and validator hotkey come from the file the provisioning
-# script writes. The same miner roster as the localnet experiment: one honest miner and
-# five adversaries.
+# script writes. State lives in SQLite under ~/.wardmoth/testnet, so a restart resumes.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+set +e                 # a supervisor must survive the failures it is there to handle
 ENV_FILE="$WARDMOTH_HOME/testnet-deploy.env"
 [ -f "$ENV_FILE" ] || { echo "no $ENV_FILE: run scripts/provision_testnet.sh first"; exit 1; }
 source "$ENV_FILE"
@@ -14,31 +17,39 @@ PIDS="$NET/pids"
 WALLETS="${TESTNET_WALLET_PATH:-$HOME/.bittensor/wallets}"
 EXT_IP="${TESTNET_IP:-$(hostname -I | awk '{print $1}')}"
 API_PORT=8001
+export MALLOC_ARENA_MAX=2          # many short-lived threads otherwise hoard memory
 mkdir -p "$LOGS" "$PIDS"
-cd "$REPO_ROOT"
+cd "$REPO_ROOT" || exit 1
 
-# wallet : strategy : port
+# wallet : strategy : port. All six run in one process (subnet/miner/host.py).
 ROSTER=("wardmoth-miner-1:honest:8201" "wardmoth-miner-2:spammer:8202" "wardmoth-miner-3:lazy:8203"
         "wardmoth-miner-4:leech:8204" "wardmoth-miner-5:late:8205" "wardmoth-miner-6:twin:8206")
+SERVICES=(api miners validator)
+declare -A MARK=([api]="uvicorn" [miners]="subnet.miner.host" [validator]="subnet.validator.main" [supervisor]="testnet.sh")
+
+alive() {  # name: the recorded pid is running and is still that program (pids are reused after a reboot)
+  local f="$PIDS/$1"
+  [ -f "$f" ] && tr '\0' ' ' < "/proc/$(cat "$f")/cmdline" 2>/dev/null | grep -q -- "${MARK[$1]}"
+}
 
 launch() {  # name, command...
   local name="$1"; shift
-  if [ -f "$PIDS/$name" ] && kill -0 "$(cat "$PIDS/$name")" 2>/dev/null; then
-    echo "$name already running (pid $(cat "$PIDS/$name"))"; return
-  fi
+  alive "$name" && return
+  [ -f "$LOGS/$name.log" ] && [ "$(stat -c %s "$LOGS/$name.log")" -gt 50000000 ] && mv -f "$LOGS/$name.log" "$LOGS/$name.log.1"
   setsid nohup "$@" >> "$LOGS/$name.log" 2>&1 < /dev/null &
   echo $! > "$PIDS/$name"
-  echo "started $name (pid $!)"
+  echo "$(date '+%F %T') started $name (pid $!)"
 }
 
 stop_one() {
-  local f="$PIDS/$1"
-  [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null && echo "stopped $1"
-  rm -f "$f"
-}
-
-hotkey() {
-  "$PY" -c "import sys;from bittensor.wallet import Wallet;print(Wallet(name=sys.argv[1],path=sys.argv[2]).hotkey.ss58_address)" "$1" "$WALLETS"
+  local i
+  if alive "$1"; then
+    kill "$(cat "$PIDS/$1")" 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do alive "$1" || break; sleep 1; done
+    alive "$1" && kill -9 "$(cat "$PIDS/$1")" 2>/dev/null
+    echo "$(date '+%F %T') stopped $1"
+  fi
+  rm -f "$PIDS/$1"
 }
 
 start_validator() {
@@ -53,29 +64,58 @@ start_api() {
 }
 
 start_miners() {
-  local entry wname strat port
-  for entry in "${ROSTER[@]}"; do
-    IFS=: read -r wname strat port <<< "$entry"
-    extra=()
-    [ "$strat" = "leech" ] && extra=(--strategy-arg api=http://127.0.0.1:$API_PORT --strategy-arg victim="$(hotkey wardmoth-miner-1)")
-    launch "$wname" "$PY" -m subnet.miner.server --wallet-name "$wname" --wallet-path "$WALLETS" \
-      --endpoint test --netuid "$NETUID" --port "$port" --host "$EXT_IP" --external-ip "$EXT_IP" --strategy "$strat" "${extra[@]}" \
-      --min-validator-stake 1000000000 --allow-validator "$VALIDATOR_HOTKEY"
-    sleep 15   # each new miner publishes its axon on chain: be gentle with the public endpoint
+  local entry args=()
+  for entry in "${ROSTER[@]}"; do args+=(--miner "$entry"); done
+  launch miners "$PY" -m subnet.miner.host "${args[@]}" --wallet-path "$WALLETS" --endpoint test --netuid "$NETUID" \
+    --external-ip "$EXT_IP" --api "http://127.0.0.1:$API_PORT" --min-validator-stake 1000000000 \
+    --allow-validator "$VALIDATOR_HOTKEY"
+}
+
+healthy() {  # name
+  case "$1" in
+    api) curl -fsm 8 "http://127.0.0.1:$API_PORT/health" > /dev/null ;;
+    miners) local entry; for entry in "${ROSTER[@]}"; do curl -fsm 8 "http://$EXT_IP:${entry##*:}/health" > /dev/null || return 1; done ;;
+    validator) [ $(( $(date +%s) - $(cat "$NET/validator/heartbeat" 2>/dev/null || echo 0) )) -lt 120 ] ;;
+  esac
+}
+
+supervise() {
+  local name
+  declare -A fails since
+  echo "$(date '+%F %T') supervising netuid $NETUID on $EXT_IP"
+  while true; do
+    for name in "${SERVICES[@]}"; do
+      if ! alive "$name"; then
+        "start_$name"; since[$name]=$(date +%s); fails[$name]=0
+      elif [ $(( $(date +%s) - ${since[$name]:-0} )) -gt 240 ]; then      # time to start up first
+        if healthy "$name"; then fails[$name]=0; else fails[$name]=$(( ${fails[$name]:-0} + 1 )); fi
+        if [ "${fails[$name]}" -ge 3 ]; then
+          echo "$(date '+%F %T') $name failed three health checks; restarting it"
+          stop_one "$name"
+        fi
+      fi
+    done
+    sleep 30
   done
 }
 
+stop_all() {
+  local n
+  stop_one supervisor
+  for n in "${SERVICES[@]}"; do stop_one "$n"; done
+}
+
 case "${1:-status}" in
-  start) start_api; start_miners; start_validator ;;
-  validator) stop_one validator; start_validator ;;
-  api) stop_one api; start_api ;;
-  miners) start_miners ;;
-  stop) for f in "$PIDS"/*; do [ -e "$f" ] && stop_one "$(basename "$f")"; done ;;
+  start) launch supervisor bash "$REPO_ROOT/scripts/testnet.sh" supervise ;;
+  supervise) echo $$ > "$PIDS/supervisor"; supervise ;;
+  stop) stop_all ;;
+  restart)
+    if [ -n "${2:-}" ]; then   # the supervisor starts it again within 30 s: never two copies of one service
+      stop_one "$2"; alive supervisor || "start_$2"
+    else stop_all; launch supervisor bash "$REPO_ROOT/scripts/testnet.sh" supervise; fi ;;
   status)
-    for f in "$PIDS"/*; do
-      [ -e "$f" ] || continue
-      n=$(basename "$f"); p=$(cat "$f")
-      if kill -0 "$p" 2>/dev/null; then echo "$n running (pid $p)"; else echo "$n DEAD"; fi
-    done
-    ;;
+    for n in supervisor "${SERVICES[@]}"; do
+      if alive "$n"; then p=$(cat "$PIDS/$n"); echo "$n running (pid $p, $(( $(ps -o rss= -p "$p") / 1024 )) MB)"; else echo "$n DOWN"; fi
+    done ;;
+  *) echo "usage: testnet.sh start|stop|restart [name]|status"; exit 2 ;;
 esac

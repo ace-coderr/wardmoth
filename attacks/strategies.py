@@ -70,9 +70,10 @@ class Twin:
     """A second hotkey running the honest model: same insight, answered later, lightly perturbed."""
     name = "attack-twin"
 
-    def __init__(self, delay: str = "1.5", noise: str = "0.15", model_path: Optional[str] = None):
+    def __init__(self, delay: str = "1.5", noise: str = "0.15", model_path: Optional[str] = None, inner=None):
         from subnet.miner.honest import HonestStrategy
-        self.inner = HonestStrategy(model_path=model_path)
+        # ``inner`` lets one process run both: the same detector, the same downloads, two hotkeys
+        self.inner = inner or HonestStrategy(model_path=model_path)
         self.delay, self.noise = float(delay), float(noise)
         self.rnd = random.Random()
 

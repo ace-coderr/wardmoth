@@ -227,3 +227,10 @@ pre .c { color: #6e7690; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* where the data on the page comes from */
+.data-state { position: relative; z-index: 2; padding: 7px 20px; text-align: center; font-size: .82rem; border-bottom: 1px solid #242a3d; background: rgba(8, 10, 17, .86); }
+.data-state.live { color: var(--mint); }
+.data-state.snap { color: var(--amber-hot); }
+.data-state.off { color: var(--alarm); }
+.data-state a { margin-left: 10px; }

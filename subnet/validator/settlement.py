@@ -62,7 +62,7 @@ def _score(store: Store, ledger: Ledger, params: Params, labelled: list[dict]):
     for i in range(0, len(keys), 500):
         part = keys[i:i + 500]
         challenges += store.rows("SELECT challenge_id, item_key, stage, issued_ns, ledger_seq FROM challenges "
-                                 f"WHERE item_key IN ({','.join('?' * len(part))})", tuple(part))
+                                 f"WHERE answers >= 0 AND item_key IN ({','.join('?' * len(part))})", tuple(part))
     challenges.sort(key=lambda c: (c["issued_ns"], c["challenge_id"]))
 
     def asked_of(seq: int) -> frozenset:

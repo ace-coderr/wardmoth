@@ -6,7 +6,8 @@
   const isLocal = ["localhost", "127.0.0.1", "", "[::1]"].includes(loc.hostname);
   const API = (cfg.api !== undefined ? cfg.api : (isLocal ? "http://127.0.0.1:8000" : "")).replace(/\/$/, "");
 
-  const WM = (window.WM = { API, cfg });
+  const SNAP = cfg.snapshot || null;          // a static copy of the data (GitHub Pages), never "live"
+  const WM = (window.WM = { API, cfg, SNAP });
 
   /* ---------- tiny DOM helper ---------- */
   WM.el = function (tag, attrs, ...kids) {
@@ -25,8 +26,45 @@
   WM.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   WM.qs = (s, r) => (r || document).querySelector(s);
 
+  /* ---------- snapshot: the same calls answered from exported files ---------- */
+  const apiError = (status, message) => Object.assign(new Error(message), { status });
+  async function snapshotFile(name) {
+    let r;
+    try { r = await fetch(SNAP + "/" + name, { cache: "no-cache" }); } catch (e) { throw apiError(0, "Could not read the snapshot."); }
+    if (!r.ok) throw apiError(r.status, "Not in this snapshot.");
+    return r.text();
+  }
+  const RAW = "~n" + Math.random().toString(36).slice(2) + ":";      // unguessable, so no data can pose as a number
+  const toText = (o) => JSON.stringify(o, (k, v) => (typeof v === "bigint" ? RAW + v : v)).replace(new RegExp('"' + RAW + '(-?\\d+)"', "g"), "$1");
+  async function fromSnapshot(path, p) {
+    if (path === "/v1/network") return snapshotFile("network.json");
+    if (path === "/v1/miners") return snapshotFile("miners.json");
+    if (path === "/v1/replay") return snapshotFile("replay.json");
+    const round = path.match(/^\/v1\/rounds\/(\d+)$/);
+    if (round) return snapshotFile("rounds/" + round[1] + ".json");
+    if (path === "/v1/rounds") { const d = WM.parseBig(await snapshotFile("rounds.json")); d.rounds = d.rounds.slice(0, Number(p.limit || 50)); return toText(d); }
+    if (path === "/v1/feed") {
+      const d = WM.parseBig(await snapshotFile("feed.json"));
+      d.items = d.items.filter((i) => (!p.ecosystem || i.ecosystem === p.ecosystem) && (!Number(p.min_p) || (i.verdict.probability_malicious ?? -1) >= Number(p.min_p))).slice(0, Number(p.limit || 50));
+      return toText(d);
+    }
+    if (path === "/v1/check") {
+      const all = WM.parseBig(await snapshotFile("check.json"));
+      const hit = p.version ? all[p.ecosystem + ":" + p.name + "@" + p.version] : Object.values(all).find((i) => i.ecosystem === p.ecosystem && i.name === p.name);
+      return toText(hit || { known: false, ecosystem: p.ecosystem, name: p.name, version: p.version || null, queued: null, predictions: [], message: "not in this snapshot, which holds the most recent releases only; on-demand checks need the live API" });
+    }
+    if (path === "/v1/ledger" || path === "/v1/ledger/prediction") {
+      const d = WM.parseBig(await snapshotFile("ledger.json"));
+      if (path === "/v1/ledger") { d.entries = d.entries.filter((e) => e.seq >= Number(p.start || 0)).slice(0, Number(p.limit || 100)); return toText(d); }
+      const e = d.entries.find((x) => x.kind === "prediction" && x.body.challenge_id === p.challenge_id && x.body.miner_hotkey === p.miner_hotkey);
+      if (e) return toText(e);
+    }
+    throw apiError(404, "Not in this snapshot.");
+  }
+
   /* ---------- API ---------- */
   WM.fetchText = async function (path, params, timeout = 20000) {
+    if (SNAP) return fromSnapshot(path, params || {});
     const url = new URL(API + path, loc.href);
     for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
     const ctl = new AbortController();
@@ -106,7 +144,8 @@
   };
 
   /* ---------- big-integer safe JSON (ledger nanosecond stamps exceed 2^53) ---------- */
-  WM.parseBig = (text) => JSON.parse(text.replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"__big:$2"'), (k, v) => (typeof v === "string" && v.startsWith("__big:") ? BigInt(v.slice(6)) : v));
+  // strings are matched first and left alone: a miner's model name must not be able to look like a number
+  WM.parseBig = (text) => JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g, (m) => (m[0] === '"' ? m : '"' + RAW + m + '"')), (k, v) => (typeof v === "string" && v.startsWith(RAW) ? BigInt(v.slice(RAW.length)) : v));
   WM.canonical = function canon(v) {
     if (v === null) return "null";
     if (typeof v === "bigint") return v.toString();
@@ -138,7 +177,8 @@
     }, { passive: true });
     WM.observeReveal();
     const chip = WM.qs("#net-chip");
-    if (chip) {
+    dataState(chip);
+    if (chip && !SNAP) {
       const dot = WM.qs(".dot", chip), label = WM.qs(".lbl", chip);
       WM.poll(async () => {
         try {
@@ -151,6 +191,36 @@
     }
     startMoths();
   });
+
+  /* ---------- where the numbers come from: live, or a snapshot and how old ---------- */
+  const age = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days"; };
+  const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  function dataState(chip) {
+    const nav = WM.qs("header.nav");
+    if (!nav) return;
+    const bar = WM.el("div", { id: "data-state", class: "data-state", role: "status" });
+    nav.after(bar);
+    const show = (kind, text, short) => {
+      bar.className = "data-state " + kind;
+      bar.replaceChildren(WM.el("span", {}, text));
+      if (chip && SNAP) { WM.qs(".dot", chip).className = "dot" + (kind === "off" ? " down" : ""); WM.qs(".lbl", chip).textContent = short; chip.title = text; }
+    };
+    WM.poll(async () => {
+      try {
+        if (SNAP) {
+          const m = JSON.parse(await snapshotFile("meta.json"));
+          const late = Date.now() - m.last_live_ms > 2 * 3600 * 1000;      // snapshots are hourly
+          show(late ? "off" : "snap", (late ? "Offline. The machine running the subnet has not published for " + age(m.last_live_ms) + " (off or asleep). " : "Snapshot, not a live feed. ") + "Last live: " + utc(m.last_live_ms) + " (" + age(m.last_live_ms) + " ago).",
+            (late ? "offline · " : "snapshot · ") + age(m.last_live_ms) + " old");
+        } else {
+          const n = await WM.api("/v1/network", {}, 8000);
+          const seen = n.network && n.network.updated_ns ? n.network.updated_ns / 1e6 : null;
+          if (seen && Date.now() - seen < 5 * 60000) show("live", "Live data from the running validator.", "live");
+          else show("off", seen ? "The API answers, but the validator last reported " + age(seen) + " ago (" + utc(seen) + ")." : "The validator has not reported yet.", "stale");
+        }
+      } catch (e) { show("off", "Offline: no live API and no snapshot could be read.", "offline"); }
+    }, 60000);
+  }
 
   /* ---------- the moth field: a lamp, and things that cannot leave it alone ---------- */
   function startMoths() {

@@ -40,6 +40,8 @@ class HonestStrategy:
         self.client = httpx.Client(follow_redirects=False)
         self._cache: OrderedDict[str, Decision] = OrderedDict()
         self._lock = threading.Lock()
+        self._busy: dict[str, threading.Lock] = {}      # one analysis per release, however many ask
+        self._slots = threading.Semaphore(2)            # archives in memory at once: keeps RAM bounded
         self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}"
 
     def assess(self, release) -> Decision:
@@ -61,9 +63,16 @@ class HonestStrategy:
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
-        d = self.assess(challenge.release)
-        with self._lock:
-            self._cache[key] = d
-            while len(self._cache) > 5000:
-                self._cache.popitem(last=False)
+            busy = self._busy.setdefault(key, threading.Lock())
+        with busy:
+            with self._lock:
+                if key in self._cache:
+                    return self._cache[key]
+            with self._slots:
+                d = self.assess(challenge.release)
+            with self._lock:
+                self._cache[key] = d
+                while len(self._cache) > 5000:
+                    self._cache.popitem(last=False)
+                self._busy.pop(key, None)
         return d

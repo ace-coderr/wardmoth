@@ -1,0 +1,44 @@
+"""Running on a laptop: one process for the miners, and a validator that survives stops, sleep and hangs."""
+from types import SimpleNamespace
+
+from subnet.miner import host
+from subnet.protocol.ledger import Ledger, verify_chain
+from subnet.validator.main import STUCK_AFTER_S, Validator
+from subnet.validator.store import Store
+
+
+def validator(tmp_path) -> Validator:
+    v = object.__new__(Validator)          # no chain: only the state these methods use
+    v.store, v.ledger, v.busy = Store(tmp_path / "validator.sqlite"), Ledger(tmp_path / "ledger.sqlite"), {}
+    return v
+
+
+def test_a_challenge_cut_short_by_a_stop_is_voided_on_restart(tmp_path):
+    v = validator(tmp_path)
+    for cid, answers in (("a" * 64, -1), ("b" * 64, 5)):
+        v.store.x("INSERT INTO challenges VALUES (?,?,?,?,?,?,?,?)", (cid, "npm:x@1", 0, 1, 2, 0, 6, answers))
+    v.store.x("INSERT INTO schedule(item_key, stage, due_ns, done) VALUES ('npm:y@1', 0, 1, 2)")
+    v.resume()
+    left = {r["challenge_id"][0]: r["answers"] for r in v.store.rows("SELECT * FROM challenges")}
+    assert left == {"a": -2, "b": 5}                       # the finished one is untouched
+    assert v.store.one("SELECT done FROM schedule")["done"] == 0       # the unsent one is requeued
+    entries = list(v.ledger.entries())
+    assert [(e.kind, e.body["challenge_id"][0]) for e in entries] == [("void", "a")]     # said so, publicly
+    assert verify_chain(iter(entries), check_signatures=False).ok
+
+
+def test_only_a_loop_past_its_limit_counts_as_stuck(tmp_path):
+    v = validator(tmp_path)
+    assert v.stuck(10_000.0) is None
+    v.busy["weights"] = 10_000.0 - STUCK_AFTER_S["weights"] + 1
+    assert v.stuck(10_000.0) is None
+    v.busy["anchor"] = 10_000.0 - STUCK_AFTER_S["anchor"] - 1
+    assert v.stuck(10_000.0) == "anchor"
+
+
+def test_the_twin_runs_on_the_honest_miners_detector():
+    roster = [("w6", "twin", 8206), ("w1", "honest", 8201), ("w4", "leech", 8204)]
+    wallets = {n: SimpleNamespace(hotkey=SimpleNamespace(ss58_address=f"hk-{n}")) for n, _, _ in roster}
+    built = host.strategies_for(roster, wallets, "http://api")
+    assert built["w6"].inner is built["w1"]                 # one detector, one cache
+    assert built["w4"].victim == "hk-w1" and built["w4"].api == "http://api"
