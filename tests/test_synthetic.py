@@ -63,6 +63,8 @@ def test_every_variant_is_inert_scrubbed_and_reproducible(tmp_path, monkeypatch,
             assert subprocess.run(["node", "--check", str(p)], capture_output=True).returncode != 0
     assert v.label == int(template["kind"] == "malicious") and v.release.tarball_url is None
     assert v.release.metadata["synthetic"] is True and v.release.metadata["repository"] is None
+    assert "2.3.4" not in json.dumps(v.release.model_dump()) and "2020-01-01" not in json.dumps(v.release.metadata)
+    assert not any("left-thing" in body for body in files.values())      # nothing names the original
     again = build.mutate(BASE, tarball(), template, random.Random(7))
     assert again.release.name == v.release.name and members(again.data) == files
 
@@ -148,13 +150,17 @@ def test_the_deck_is_balanced_and_a_base_is_used_once(tmp_path, monkeypatch):
     store = Store(tmp_path / "v.sqlite")
     source = Source(store, Ledger(tmp_path / "l.sqlite"), tmp_path, rng=random.Random(3))
     monkeypatch.setattr("subnet.validator.synthetic.fetch", lambda *a, **k: tarball())
-    for i in range(20):
+    for i in range(40):
         source.offer(BASE.model_copy(update={"version": f"2.3.{i}"}))
-    keys = [source.make() for _ in range(20)]
-    assert all(keys) and len(set(keys)) == 20
+    keys = [source.make()]
+    size = len(source.deck) + 1
+    keys += [source.make() for _ in range(size - 1)]                  # exactly one deck
+    assert size in range(16, 33, 2) and all(keys) and len(set(keys)) == size
     labels = [r["label"] for r in store.rows("SELECT label FROM sealed")]
-    assert sum(labels) == 10 == len(labels) - sum(labels)
-    source.offer(BASE.model_copy(update={"version": "2.3.0"}))
+    assert sum(labels) == size // 2 == len(labels) - sum(labels)
+    source.bases.clear()
+    used = store.one("SELECT base_key FROM sealed")["base_key"].rsplit("@", 1)[1]
+    source.offer(BASE.model_copy(update={"version": used}))
     assert source.make() is None                                     # already used
 
 

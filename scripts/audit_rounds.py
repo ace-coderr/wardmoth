@@ -11,7 +11,9 @@ For each round, from the validator's own database and ledger:
 * every counted answer matches its ledger entry;
 * replaying each round's scores, then each settlement's correction of
   ``ema_alpha * (final - provisional)``, gives the moving averages the validator holds;
-* the ledger chain is intact and carries each round's scores;
+* the ledger chain is intact and carries each round's scores, and every answer in it is signed
+  by the miner it is credited to, over the challenge id (which includes a synthetic challenge's
+  label commitment);
 * synthetic challenges: the label commitment was appended before the challenge and is the one
   inside the challenge id the miners signed; the revealed label and salt hash back to it; the
   reveal comes after the deadline and after every counted answer; every commitment was either
@@ -98,6 +100,8 @@ def audit_seals(store: Store, ledger: Ledger, data_dir: Path, *, say=print, now_
         if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != c.body["artifact_sha256"]:
             bad.append(f"{key}: the stored artifact is not the committed one")
     void_synth = sum(1 for cid in challenges if cid in voids)
+    if void_synth > max(3, 0.05 * len(challenges)):    # a validator that knows the labels could drop what hurts it
+        bad.append(f"{void_synth} of {len(challenges)} synthetic challenges were voided: too many to be interruptions")
     say(f"sealed labels: {len(commits)} committed, {len(reveals)} revealed ({positives} malicious), "
         f"{void_synth} synthetic challenges voided")
     return bad
@@ -108,7 +112,7 @@ def params_of(store: Store) -> Params:
     return Params(**{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
 
 
-def audit(data_dir: Path, *, say=print) -> list[str]:
+def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
     """Returns the violations found (empty when the audit passes)."""
     store = Store(data_dir / "validator.sqlite")
     ledger = Ledger(data_dir / "ledger.sqlite")
@@ -123,7 +127,7 @@ def audit(data_dir: Path, *, say=print) -> list[str]:
     if not rounds:
         say("no closed round yet; nothing else to audit")
         return bad
-    chain = verify_chain(ledger.entries(), check_signatures=False)
+    chain = verify_chain(ledger.entries(), check_signatures=signatures)
     if not chain.ok:
         bad.append(f"ledger chain: {chain.error} at seq {chain.bad_seq}")
 
@@ -209,7 +213,7 @@ def main() -> int:
     if not (data / "validator.sqlite").exists():
         print(f"no validator database in {data}")
         return 2
-    bad = audit(data)
+    bad = audit(data, signatures=True)        # every answer must carry its miner's signature
     print("\nOK: all checks hold" if not bad else "\nVIOLATIONS:\n  " + "\n  ".join(bad))
     return 1 if bad else 0
 
