@@ -97,7 +97,7 @@ This starts a local Bittensor chain, creates throwaway wallets, registers a subn
 
 ```bash
 bash scripts/attack_experiment.sh start
-curl -s http://127.0.0.1:8000/v1/rounds          # LOCAL_ROUND_TIME
+curl -s http://127.0.0.1:8000/v1/rounds          # empty until the first round closes: 17 minutes after start in the measured run
 python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 ```
 
