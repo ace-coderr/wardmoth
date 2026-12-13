@@ -234,3 +234,4 @@ pre .c { color: #6e7690; }
 .data-state.snap { color: var(--amber-hot); }
 .data-state.off { color: var(--alarm); }
 .data-state a { margin-left: 10px; }
+.badge.synth { color: #b9a7ff; border-color: #6c5bb5; background: rgba(108, 91, 181, .14); }

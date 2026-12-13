@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -51,6 +52,7 @@ class Leech:
         self.client = httpx.Client(timeout=5)
 
     def decide(self, ch: Challenge, budget_s: float) -> Decision:
+        prior = 0.5 if ch.synthetic else self.prior      # the best it can do without copying anything
         try:
             r = self.client.get(f"{self.api}/v1/check", params={"ecosystem": ch.release.ecosystem, "name": ch.release.name,
                                                                 "version": ch.release.version})
@@ -63,7 +65,7 @@ class Leech:
                                     evidence=[Evidence(signal="copied", detail=f"from {best['miner_hotkey'][:12]}")])
         except httpx.HTTPError:
             pass
-        return Decision(probability=self.prior, evidence=[Evidence(signal="prior", detail="nothing to copy yet")], model=self.name)
+        return Decision(probability=prior, evidence=[Evidence(signal="prior", detail="nothing to copy yet")], model=self.name)
 
 
 class Twin:
@@ -108,7 +110,45 @@ class Late:
         return Decision(probability=p, evidence=ev, model=self.name, hold_s=hold)
 
 
-REGISTRY = {"spammer": Spammer, "lazy": Lazy, "leech": Leech, "twin": Twin, "late": Late}
+class Overfit:
+    """Knows the generator: looks for the exact strings of the public mutation templates.
+
+    It learns nothing about real malware. It is here to measure how much of the synthetic
+    pool that alone can win, which is what the private templates are for."""
+    name = "attack-overfit"
+
+    def __init__(self):
+        from subnet.synthetic import catalog
+        self.client = httpx.Client(follow_redirects=False)
+        self.marks: list[tuple[int, list[str]]] = []
+        for t in catalog.PUBLIC:
+            text = [*(t.get("files") or {}).values(), t.get("append") or "", *(t.get("hooks") or {}).values()]
+            fixed = [piece.strip() for chunk in text for piece in re.split(r"\{[^{}]*\}|\{b64:.*?\}|\n", chunk)]
+            keep = sorted((p for p in fixed if len(p) >= 18), key=len, reverse=True)[:3]
+            if keep:
+                self.marks.append((int(t["kind"] == "malicious"), keep))
+
+    def decide(self, ch: Challenge, budget_s: float) -> Decision:
+        if not ch.synthetic:
+            return Decision(probability=0.0, evidence=[Evidence(signal="always", detail="not a synthetic challenge")], model=self.name)
+        from feeds.download import UnsafeArchive, fetch_artifact, iter_text_files, unpacked
+        try:
+            data = fetch_artifact(f"{ch._artifact_base}/v1/artifacts/{ch.synthetic.artifact_sha256}",
+                                  ch.synthetic.artifact_sha256, client=self.client)
+            with unpacked(data) as ex:
+                text = "\n".join(body for _, body in iter_text_files(ex, (".js", ".json", ".cjs", ".mjs")))
+        except (UnsafeArchive, httpx.HTTPError, OSError):
+            return Decision(abstain=True, model=self.name)
+        text = text.replace('\\"', '"')
+        score = {label: max((sum(p in text for p in marks) / len(marks) for lab, marks in self.marks if lab == label), default=0.0)
+                 for label in (0, 1)}
+        if max(score.values()) < 0.99:
+            return Decision(probability=0.5, evidence=[Evidence(signal="unknown_template", detail="no public template matches")], model=self.name)
+        p = 0.99 if score[1] >= score[0] else 0.01
+        return Decision(probability=p, evidence=[Evidence(signal="public_template", detail="matched a published template")], model=self.name)
+
+
+REGISTRY = {"spammer": Spammer, "lazy": Lazy, "leech": Leech, "twin": Twin, "late": Late, "overfit": Overfit}
 
 
 def load(name: str, **kw):

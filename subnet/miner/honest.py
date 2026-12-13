@@ -14,6 +14,8 @@ from .analyze import analyse
 from .model import DEFAULT_PATH, Model
 from .server import Decision
 
+SYNTHETIC_PRIOR = 0.5
+
 LABELS = {
     "n_typo": "name is one edit away from a popular package",
     "n_impersonate": "name extends a popular package name",
@@ -44,9 +46,10 @@ class HonestStrategy:
         self._slots = threading.Semaphore(2)            # archives in memory at once: keeps RAM bounded
         self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}"
 
-    def assess(self, release) -> Decision:
-        a = analyse(release, self.client)
-        p = self.model.predict(a.features, self.prior)
+    def assess(self, release, artifact: Optional[tuple[str, str]] = None) -> Decision:
+        a = analyse(release, self.client, artifact)
+        # synthetic challenges are half malicious by construction; the live feed is nearly all benign
+        p = self.model.predict(a.features, SYNTHETIC_PRIOR if artifact else self.prior)
         ev: list[Evidence] = []
         for k, c in self.model.explain(a.features, top=5):
             ev.append(Evidence(signal=k, detail=LABELS.get(k, k.replace("_", " "))[:240], weight=round(max(-50.0, min(50.0, c)), 3)))
@@ -60,6 +63,11 @@ class HonestStrategy:
 
     def decide(self, challenge: Challenge, budget_s: float) -> Decision:
         key = challenge.release.key()
+        artifact = None
+        if challenge.synthetic:
+            artifact = (f"{challenge._artifact_base}/v1/artifacts/{challenge.synthetic.artifact_sha256}",
+                        challenge.synthetic.artifact_sha256)
+            key = f"{key}#{challenge.synthetic.artifact_sha256}"
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
@@ -69,7 +77,7 @@ class HonestStrategy:
                 if key in self._cache:
                     return self._cache[key]
             with self._slots:
-                d = self.assess(challenge.release)
+                d = self.assess(challenge.release, artifact)
             with self._lock:
                 self._cache[key] = d
                 while len(self._cache) > 5000:

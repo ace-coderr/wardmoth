@@ -27,6 +27,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from subnet.protocol.ledger import GENESIS, head_message
+from subnet.scoring.engine import MinerState, Params, combine
 
 DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
 REPO = Path(__file__).resolve().parents[1]
@@ -53,11 +54,29 @@ def kv(c: sqlite3.Connection, k: str, default=None):
 
 
 def miner_weights(c) -> dict[str, dict]:
+    """Each miner's two pool averages and the combined one that sets its weight."""
+    pools: dict[str, dict[str, MinerState]] = {"real": {}, "synthetic": {}}
+    uid: dict[str, int] = {}
+    for pool, table in (("real", "miner_state"), ("synthetic", "miner_state_synthetic")):
+        for r in c.execute(f"SELECT * FROM {table}"):
+            pools[pool][r["hotkey"]] = MinerState(r["ema"], r["rounds"])
+            uid[r["hotkey"]] = r["uid"]
     out = {}
-    for r in c.execute("SELECT * FROM miner_state"):
-        out[r["hotkey"]] = {"ema": r["ema"], "rounds": r["rounds"], "uid": r["uid"],
-                            "eligible": r["rounds"] >= MIN_ROUNDS and r["ema"] > 0}
+    for hk, s in combine(pools["real"], pools["synthetic"], params_of(c)).items():
+        real, syn = pools["real"].get(hk), pools["synthetic"].get(hk)
+        out[hk] = {"ema": s.ema, "rounds": s.rounds, "uid": uid[hk], "eligible": s.rounds >= MIN_ROUNDS and s.ema > 0,
+                   "real": {"ema": real.ema, "rounds": real.rounds} if real else None,
+                   "synthetic": {"ema": syn.ema, "rounds": syn.rounds} if syn else None}
     return out
+
+
+def params_of(c) -> Params:
+    saved = (kv(c, "config", {}) or {}).get("params") or {}
+    return Params(**{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+
+
+def source_of(r) -> str:
+    return "synthetic" if r["source"] == "synthetic" else "real"
 
 
 def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
@@ -91,6 +110,7 @@ def item_view(c, r, now_ns, states, full=False) -> dict:
     settled = r["final_label"] is not None     # past the 7-day settlement
     sources = r["final_sources"] if settled else r["label_sources"]
     out = {"key": r["key"], "ecosystem": r["ecosystem"], "name": r["name"], "version": r["version"],
+           "source": source_of(r),          # "synthetic" = a validator-made mutation, never a registry release
            "published_ns": r["published_ns"], "first_seen_ns": r["first_seen_ns"], "first_publish": bool(r["first_publish"]),
            "label": r["final_label"] if settled else r["label"],
            "label_ns": r["final_label_ns"] if settled else r["label_ns"],
@@ -158,7 +178,8 @@ def enqueue(ecosystem: str, name: str, version: Optional[str]) -> dict:
 
 @app.get("/v1/feed")
 def feed(limit: int = Query(50, ge=1, le=200), before_ns: Optional[int] = None, min_p: float = Query(0.0, ge=0, le=1),
-         ecosystem: Optional[str] = Query(default=None, pattern="^(npm|PyPI)$")):
+         ecosystem: Optional[str] = Query(default=None, pattern="^(npm|PyPI)$"),
+         source: Optional[str] = Query(default=None, pattern="^(real|synthetic)$")):
     c = db()
     now = time.time_ns()
     states = miner_weights(c)
@@ -167,6 +188,8 @@ def feed(limit: int = Query(50, ge=1, le=200), before_ns: Optional[int] = None, 
     if ecosystem:
         q += " AND ecosystem=?"
         args.append(ecosystem)
+    if source:
+        q += " AND source = 'synthetic'" if source == "synthetic" else " AND source != 'synthetic'"
     q += " ORDER BY first_seen_ns DESC LIMIT ?"
     args.append(limit * 4 if min_p > 0 else limit)
     out = []
@@ -178,7 +201,8 @@ def feed(limit: int = Query(50, ge=1, le=200), before_ns: Optional[int] = None, 
         out.append(v)
         if len(out) >= limit:
             break
-    stats = c.execute("SELECT COUNT(*) n, SUM(COALESCE(final_label, label)=1) pos, SUM(label IS NOT NULL) labelled "
+    stats = c.execute("SELECT SUM(source != 'synthetic') n, SUM(source != 'synthetic' AND COALESCE(final_label, label)=1) pos, "
+                      "SUM(source != 'synthetic' AND label IS NOT NULL) labelled, SUM(source = 'synthetic') synthetic "
                       "FROM items").fetchone()
     return {"items": out, "totals": dict(stats), "now_ns": now}
 
@@ -189,6 +213,10 @@ def miners():
     states = miner_weights(c)
     net = kv(c, "network", {}) or {}
     last = c.execute("SELECT round_id, result FROM rounds ORDER BY round_id DESC LIMIT 1").fetchone()
+    latest, per_pool = {}, {}
+    for pool in ("real", "synthetic"):
+        r = c.execute("SELECT result FROM rounds WHERE pool=? ORDER BY round_id DESC LIMIT 1", (pool,)).fetchone()
+        per_pool[pool] = json.loads(r["result"]) if r else {}
     latest = json.loads(last["result"]) if last else {}
     done = c.execute("SELECT round_id, final_result FROM rounds WHERE final_ns IS NOT NULL ORDER BY final_ns DESC, "
                      "round_id DESC LIMIT 1").fetchone()
@@ -203,6 +231,8 @@ def miners():
         hk = n["hotkey"]
         s = states.get(hk, {})
         out.append({**n, "ema": s.get("ema"), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
+                    "real": s.get("real"), "synthetic": s.get("synthetic"),
+                    "latest_real": per_pool["real"].get(hk), "latest_synthetic": per_pool["synthetic"].get(hk),
                     "latest_round": latest.get(hk),
                     "latest_settled": ({"round_id": done["round_id"], "provisional_skill": settled[hk]["provisional_skill"],
                                         "final_skill": settled[hk]["skill"]} if hk in settled else None),
@@ -215,7 +245,7 @@ def miners():
 @app.get("/v1/rounds")
 def rounds(limit: int = Query(50, ge=1, le=500)):
     c = db()
-    rows = c.execute("SELECT round_id, closed_ns, n_items, n_releases, n_positives, base_rate, weights, ledger_head, result, "
+    rows = c.execute("SELECT round_id, pool, closed_ns, n_items, n_releases, n_positives, base_rate, weights, ledger_head, result, "
                      "final_ns, final_n_items, final_n_positives, final_base_rate, final_changed, final_result "
                      "FROM rounds ORDER BY round_id DESC LIMIT ?", (limit,)).fetchall()
     final_s = (kv(c, "config", {}) or {}).get("final_s")
@@ -229,8 +259,10 @@ def round_summary(c, r, final_s) -> dict:
     newest = c.execute("SELECT MAX(published_ns) p FROM items WHERE round_id=?", (r["round_id"],)).fetchone()["p"]
     out = {k: r[k] for k in ("round_id", "closed_ns", "n_items", "n_releases", "n_positives", "base_rate", "ledger_head",
                              "final_ns", "final_n_items", "final_n_positives", "final_base_rate", "final_changed")}
-    out.update(status="final" if r["final_ns"] else "provisional", weights=json.loads(r["weights"]),
-               final_due_ns=newest + int(final_s * 1e9) if newest and final_s else None,
+    synthetic = r["pool"] == "synthetic"
+    out.update(pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
+               weights=json.loads(r["weights"]),
+               final_due_ns=newest + int(final_s * 1e9) if newest and final_s and not synthetic else None,
                miners=[{"hotkey": hk, "uid": (provisional.get(hk) or final.get(hk) or {}).get("uid"),
                         "provisional_skill": (provisional.get(hk) or {}).get("skill"),
                         "final_skill": (final.get(hk) or {}).get("skill")} for hk in sorted(set(provisional) | set(final))])
@@ -245,7 +277,8 @@ def round_detail(round_id: int):
         raise HTTPException(404, "no such round")
     items = [dict(x) for x in c.execute("SELECT key, label, label_ns, label_sources, final_label, final_label_ns, "
                                         "final_sources FROM items WHERE round_id=?", (round_id,))]
-    return {**dict(r), "status": "final" if r["final_ns"] else "provisional", "result": json.loads(r["result"]),
+    status = "sealed" if r["pool"] == "synthetic" else "final" if r["final_ns"] else "provisional"
+    return {**dict(r), "status": status, "result": json.loads(r["result"]),
             "final_result": json.loads(r["final_result"]) if r["final_result"] else None,
             "weights": json.loads(r["weights"]), "releases": items}
 

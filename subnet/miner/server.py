@@ -100,6 +100,8 @@ def build_app(wallet, strategy: Strategy, allowed: Callable[[], set[str]]) -> Fa
         if ch.validator_hotkey != caller or ch.expected_id() != ch.challenge_id:
             stats["rejected"] += 1
             raise HTTPException(400, "challenge not bound to caller")
+        if ch.synthetic and request.client:      # only ever the address the signed challenge came from
+            ch._artifact_base = f"http://{request.client.host}:{ch.synthetic.artifact_port}"
         budget = (ch.deadline_ns - time.time_ns()) / NS - SAFETY_MS / 1000
         if budget <= 0:
             raise HTTPException(408, "deadline passed")

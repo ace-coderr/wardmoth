@@ -21,11 +21,12 @@ import json
 import logging
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Optional
 
 from groundtruth.labeler import Labeler
 from subnet.protocol.ledger import Ledger
-from subnet.scoring.engine import Answer, MinerState, Params, score_round, update_states, weights_from_states
+from subnet.scoring.engine import Answer, MinerState, Params, combine, score_round, update_states, weights_from_states
 from subnet.scoring.rounds import build_items
 
 from .store import Store
@@ -51,8 +52,22 @@ def transaction(store: Store):
         store.db.execute("COMMIT")
 
 
-def miner_states(store: Store) -> dict[str, MinerState]:
-    return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in store.rows("SELECT * FROM miner_state")}
+# each pool keeps its own moving average; rounds are numbered across both
+POOLS = {"real": ("feed", "miner_state"), "synthetic": ("synthetic", "miner_state_synthetic")}
+
+
+def pool_params(params: Params, pool: str) -> Params:
+    """Synthetic names are invented and each base release is used once: there are no families to cap."""
+    return replace(params, family_cap=10**9) if pool == "synthetic" else params
+
+
+def miner_states(store: Store, pool: str = "real") -> dict[str, MinerState]:
+    return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in store.rows(f"SELECT * FROM {POOLS[pool][1]}")}
+
+
+def combined_states(store: Store, params: Params) -> dict[str, MinerState]:
+    """What weights are set from."""
+    return combine(miner_states(store, "real"), miner_states(store, "synthetic"), params)
 
 
 def _score(store: Store, ledger: Ledger, params: Params, labelled: list[dict]):
@@ -83,14 +98,16 @@ def _score(store: Store, ledger: Ledger, params: Params, labelled: list[dict]):
 
 
 def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[str, int], owner_uid: int,
-                provisional_s: float, now_ns: Optional[int] = None) -> Optional[int]:
+                provisional_s: float, now_ns: Optional[int] = None, pool: str = "real") -> Optional[int]:
     """Provisional close. A release joins only once its whole provisional window has passed,
     malicious or not, so every round is an unbiased time slice. Returns the round id, or None
     while the open releases do not yet make a round."""
     now_ns = now_ns or time.time_ns()
+    source, table = POOLS[pool]
+    params = pool_params(params, pool)
     horizon = now_ns - int(provisional_s * NS)
     labelled = store.rows("SELECT key, label, label_ns FROM items WHERE label IS NOT NULL AND round_id IS NULL "
-                          "AND source='feed' AND published_ns <= ?", (horizon,))
+                          "AND source=? AND published_ns <= ?", (source, horizon))
     # cheap test first: the waiting pool can grow to many thousands before it holds enough positives
     scored = tuple(f"{eco}:" for eco in params.scored_ecosystems)
     if sum(1 for r in labelled if r["label"] == 1 and r["key"].startswith(scored)) < params.min_positives:
@@ -99,23 +116,25 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
     if len(items) < params.min_items or positives < params.min_positives:
         return None
     with transaction(store):
-        states = update_states(miner_states(store), res, params)
-        weights = weights_from_states(states, uid_of, owner_uid, params)
+        states = update_states(miner_states(store, pool), res, params)
+        both = {p: (states if p == pool else miner_states(store, p)) for p in POOLS}
+        weights = weights_from_states(combine(both["real"], both["synthetic"], params), uid_of, owner_uid, params)
         seq, head = ledger.head()
         result = {m: {**r.metrics(), "ema": states[m].ema, "rounds": states[m].rounds, "uid": uid_of.get(m)}
                   for m, r in res.miners.items()}
         rid = store.db.execute(
-            "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head) "
-            "VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head, pool) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             (now_ns, len(items), len({i.release for i in items}), positives, res.base_rate, json.dumps(result),
-             json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}")).lastrowid
+             json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}", pool)).lastrowid
         for hk, s in states.items():
-            store.db.execute("INSERT OR REPLACE INTO miner_state VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
+            store.db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
         for r in labelled:
             store.db.execute("UPDATE items SET round_id=? WHERE key=?", (rid, r["key"]))
     publish_pending(store, ledger)
-    log.info("round %d closed (provisional): %d items, %d malicious releases, base rate %.3f; left out: %s",
-             rid, len(items), positives, res.base_rate, dict(skipped))
+    log.info("round %d closed (%s): %d items, %d malicious releases, base rate %.3f; left out: %s", rid,
+             "synthetic, sealed labels" if pool == "synthetic" else "provisional", len(items), positives, res.base_rate,
+             dict(skipped))
     for m, r in sorted(res.miners.items(), key=lambda t: -t[1].skill):
         log.info("  %s skill %+.3f ema %+.3f rounds %d", m[:10], r.skill, states[m].ema, states[m].rounds)
     return rid
@@ -177,7 +196,8 @@ def settle_rounds(store: Store, ledger: Ledger, labeler: Labeler, params: Params
     until that is after its final window, so a broken sync cannot freeze late labels out."""
     now_ns = now_ns or time.time_ns()
     settled = []
-    for r in store.rows("SELECT round_id, result FROM rounds WHERE final_ns IS NULL ORDER BY round_id"):
+    # synthetic labels are sealed at creation and never change, so only real-world rounds settle again
+    for r in store.rows("SELECT round_id, result FROM rounds WHERE final_ns IS NULL AND pool='real' ORDER BY round_id"):
         rid = r["round_id"]
         releases = store.rows("SELECT key, ecosystem, name, version, published_ns, label, label_ns, label_sources, "
                               "final_label, final_label_ns FROM items WHERE round_id=? ORDER BY key", (rid,))
@@ -222,7 +242,7 @@ def publish_pending(store: Store, ledger: Ledger) -> None:
     for r in store.rows("SELECT * FROM rounds WHERE ledger_seq IS NULL ORDER BY round_id"):
         miners = {m: {"score_ppm": _ppm(v["skill"]), "ema_ppm": _ppm(v["ema"]), "rounds": v["rounds"]}
                   for m, v in json.loads(r["result"]).items()}
-        e = ledger.append("round", {"round_id": r["round_id"], "n_items": r["n_items"], "n_releases": r["n_releases"],
+        e = ledger.append("round", {"round_id": r["round_id"], "pool": r["pool"], "n_items": r["n_items"], "n_releases": r["n_releases"],
                                     "n_positives": r["n_positives"], "base_rate_ppm": _ppm(r["base_rate"]),
                                     "miners": miners})
         store.x("UPDATE rounds SET ledger_seq=? WHERE round_id=?", (e.seq, r["round_id"]))

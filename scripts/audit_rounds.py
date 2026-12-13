@@ -11,23 +11,96 @@ For each round, from the validator's own database and ledger:
 * every counted answer matches its ledger entry;
 * replaying each round's scores, then each settlement's correction of
   ``ema_alpha * (final - provisional)``, gives the moving averages the validator holds;
-* the ledger chain is intact and carries each round's scores.
+* the ledger chain is intact and carries each round's scores;
+* synthetic challenges: the label commitment was appended before the challenge and is the one
+  inside the challenge id the miners signed; the revealed label and salt hash back to it; the
+  reveal comes after the deadline and after every counted answer; every commitment was either
+  revealed or voided in the open; and any artifact still on disk has the committed hash.
 
 Exit code 1 if anything does not hold.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 from subnet.protocol.ledger import Ledger, verify_chain
+from subnet.protocol.models import Challenge, sealed_commitment
 from subnet.scoring.engine import Params
 from subnet.validator import settlement
 from subnet.validator.store import Store
 
 TOLERANCE = 1e-9
+REVEAL_WITHIN_NS = 3600 * 1_000_000_000      # an unrevealed commitment older than this looks like cherry-picking
+
+
+def audit_seals(store: Store, ledger: Ledger, data_dir: Path, *, say=print, now_ns=None) -> list[str]:
+    bad: list[str] = []
+    now_ns = now_ns or time.time_ns()
+    commits, challenges, predictions, reveals, voids = {}, {}, {}, {}, set()
+    for e in ledger.entries():
+        b = e.body
+        if e.kind == "commit":
+            if b["key"] in commits:
+                bad.append(f"{b['key']}: committed twice")
+            commits.setdefault(b["key"], e)
+        elif e.kind == "challenge" and b["challenge"].get("synthetic"):
+            ch = Challenge.model_validate(b["challenge"])
+            challenges[ch.challenge_id] = (e, ch)
+        elif e.kind == "prediction":
+            predictions.setdefault(b["challenge_id"], []).append(e)
+        elif e.kind == "reveal":
+            if b["key"] in reveals:
+                bad.append(f"{b['key']}: revealed twice")
+            reveals.setdefault(b["key"], e)
+        elif e.kind == "void":
+            voids.add(b["challenge_id"])
+    if not commits and not challenges:
+        return bad
+    voided_keys = set()
+    for cid, (e, ch) in challenges.items():
+        key = ch.release.key()
+        c = commits.get(key)
+        if cid in voids:
+            voided_keys.add(key)
+        if ch.expected_id() != cid:
+            bad.append(f"{key}: the challenge id does not cover its contents")
+        if not c or c.seq >= e.seq:
+            bad.append(f"{key}: challenged without an earlier commitment")
+        elif (c.body["commitment"], c.body["artifact_sha256"]) != (ch.synthetic.commitment, ch.synthetic.artifact_sha256):
+            bad.append(f"{key}: the challenge carries a different commitment from the ledger's")
+        r = reveals.get(key)
+        if not r:
+            continue
+        if r.ts_ns <= ch.deadline_ns:
+            bad.append(f"{key}: label revealed before the deadline")
+        if any(p.seq > r.seq for p in predictions.get(cid, [])):
+            bad.append(f"{key}: an answer was recorded after the label was revealed")
+    positives = 0
+    for key, r in reveals.items():
+        c = commits.get(key)
+        b = r.body
+        positives += b["label"]
+        if not c or sealed_commitment(key=key, label=b["label"], artifact_sha256=b["artifact_sha256"],
+                                      template=b["template"], salt=b["salt"]) != c.body["commitment"]:
+            bad.append(f"{key}: the revealed label does not match its commitment")
+        row = store.one("SELECT label FROM items WHERE key=?", (key,))
+        if not row or row["label"] != b["label"]:
+            bad.append(f"{key}: the label used for scoring is not the revealed one")
+    for key, c in commits.items():
+        if key not in reveals and key not in voided_keys and now_ns - c.ts_ns > REVEAL_WITHIN_NS:
+            bad.append(f"{key}: committed over an hour ago and never revealed")
+        path = data_dir / "artifacts" / f"{c.body['artifact_sha256']}.tgz"
+        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != c.body["artifact_sha256"]:
+            bad.append(f"{key}: the stored artifact is not the committed one")
+    void_synth = sum(1 for cid in challenges if cid in voids)
+    say(f"sealed labels: {len(commits)} committed, {len(reveals)} revealed ({positives} malicious), "
+        f"{void_synth} synthetic challenges voided")
+    return bad
 
 
 def params_of(store: Store) -> Params:
@@ -41,16 +114,21 @@ def audit(data_dir: Path, *, say=print) -> list[str]:
     ledger = Ledger(data_dir / "ledger.sqlite")
     params = params_of(store)
     bad: list[str] = []
+    bad += audit_seals(store, ledger, data_dir, say=say)
+    voided = {r["challenge_id"] for r in store.rows("SELECT challenge_id FROM challenges WHERE answers=-2")}
+    logged = {e.body["challenge_id"] for e in ledger.entries() if e.kind == "void"}
+    if voided != logged:
+        bad.append(f"{len(voided ^ logged)} challenges are voided in the database or the ledger but not both")
     rounds = store.rows("SELECT * FROM rounds ORDER BY round_id")
     if not rounds:
-        say("no closed round yet; nothing to audit")
+        say("no closed round yet; nothing else to audit")
         return bad
     chain = verify_chain(ledger.entries(), check_signatures=False)
     if not chain.ok:
         bad.append(f"ledger chain: {chain.error} at seq {chain.bad_seq}")
 
-    def check_stage(rid, stage, releases, stored, n_positives):
-        items, res, positives, skipped = settlement._score(store, ledger, params, releases)
+    def check_stage(rid, stage, releases, stored, n_positives, pool):
+        items, res, positives, skipped = settlement._score(store, ledger, settlement.pool_params(params, pool), releases)
         issued = {r["challenge_id"]: r["issued_ns"] for r in store.rows("SELECT challenge_id, issued_ns FROM challenges")}
         late = [i for i in items if issued[i.challenge_id] >= i.label_ns]
         if late:
@@ -80,13 +158,15 @@ def audit(data_dir: Path, *, say=print) -> list[str]:
     events = []
     for r in rounds:
         rid = r["round_id"]
-        say(f"\nround {rid}: {'settled' if r['final_ns'] else 'provisional, not yet settled'}")
+        pool = r["pool"] or "real"
+        say(f"\nround {rid} ({pool}): " + ("sealed labels" if pool == "synthetic"
+                                            else "settled" if r["final_ns"] else "provisional, not yet settled"))
         releases = store.rows("SELECT key, label, label_ns, final_label, final_label_ns, published_ns FROM items "
                               "WHERE round_id=?", (rid,))
         provisional = json.loads(r["result"])
         check_stage(rid, "provisional", [{"key": x["key"], "label": x["label"], "label_ns": x["label_ns"]} for x in releases],
-                    provisional, r["n_positives"])
-        events.append((r["closed_ns"], 0, rid, "close", provisional))
+                    provisional, r["n_positives"], pool)
+        events.append((r["closed_ns"], 0, rid, "close", provisional, pool))
         entry = ledger.get(r["ledger_seq"]) if r["ledger_seq"] is not None else None
         if not entry or entry.kind != "round" or entry.body["round_id"] != rid:
             bad.append(f"round {rid}: provisional scores are not in the ledger")
@@ -94,29 +174,30 @@ def audit(data_dir: Path, *, say=print) -> list[str]:
             continue
         final = json.loads(r["final_result"])
         check_stage(rid, "final", [{"key": x["key"], "label": x["final_label"], "label_ns": x["final_label_ns"]}
-                                   for x in releases], final, r["final_n_positives"])
+                                   for x in releases], final, r["final_n_positives"], pool)
         for x in releases:
             if x["label"] == 1 and x["final_label"] == 1 and x["final_label_ns"] > x["label_ns"]:
                 bad.append(f"round {rid}: {x['key']} got a later label time at day 7")
             if x["label"] != x["final_label"]:
                 say(f"  label changed: {x['key']} {x['label']} -> {x['final_label']} "
                     f"({(x['final_label_ns'] - x['published_ns']) / 3.6e12:.1f} h after publication)")
-        events.append((r["final_ns"], 1, rid, "settle", final))
+        events.append((r["final_ns"], 1, rid, "settle", final, pool))
         entry = ledger.get(r["final_ledger_seq"]) if r["final_ledger_seq"] is not None else None
         if not entry or entry.kind != "settlement" or entry.body["round_id"] != rid:
             bad.append(f"round {rid}: final scores are not in the ledger")
 
-    ema: dict[str, float] = {}
-    for _, _, _, kind, result in sorted(events, key=lambda e: e[:3]):
+    ema: dict[tuple[str, str], float] = {}
+    for _, _, _, kind, result, pool in sorted(events, key=lambda e: e[:3]):
         for m, v in result.items():
             if kind == "close":
-                ema[m] = (1 - params.ema_alpha) * ema.get(m, 0.0) + params.ema_alpha * v["skill"]
-            elif m in ema:
-                ema[m] += params.ema_alpha * (v["skill"] - v["provisional_skill"])
-    held = settlement.miner_states(store)
-    for m, value in ema.items():
-        if m not in held or abs(held[m].ema - value) > TOLERANCE:
-            bad.append(f"{m[:10]}: moving average {held[m].ema if m in held else None} held, {value:+.9f} replayed")
+                ema[pool, m] = (1 - params.ema_alpha) * ema.get((pool, m), 0.0) + params.ema_alpha * v["skill"]
+            elif (pool, m) in ema:
+                ema[pool, m] += params.ema_alpha * (v["skill"] - v["provisional_skill"])
+    held = {pool: settlement.miner_states(store, pool) for pool in settlement.POOLS}
+    for (pool, m), value in ema.items():
+        if m not in held[pool] or abs(held[pool][m].ema - value) > TOLERANCE:
+            bad.append(f"{m[:10]}: {pool} moving average {held[pool][m].ema if m in held[pool] else None} held, "
+                       f"{value:+.9f} replayed")
     return bad
 
 
