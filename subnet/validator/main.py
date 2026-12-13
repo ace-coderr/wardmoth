@@ -9,6 +9,9 @@ Loops (all in one process):
   weights   set weights on chain (v11 SetWeights: commit-reveal handled by the SDK)
   anchor    publish the signed ledger head and commit it on chain
 
+With --synthetic-per-hour it also runs the second source (synthetic.py): mutation challenges
+with sealed labels, scored in their own rounds and their own moving average.
+
 Everything a weight depends on is in the hash-chained ledger, so anyone can
 recompute it (see scripts/audit_rounds.py and the /v1/ledger API).
 """
@@ -22,7 +25,7 @@ import os
 import random
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -34,13 +37,13 @@ from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
 from subnet.chain import Peer, execute, load_wallet, peers, tao
 from subnet.protocol.ledger import Ledger, head_message, prediction_body
-from subnet.protocol.models import Challenge, Prediction, Release
+from subnet.protocol.models import Challenge, Prediction, Release, Sealed
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
 from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
 from subnet.scoring.engine import MinerState, Params, weights_from_states
 
-from . import settlement
+from . import settlement, synthetic
 from .store import Store
 
 log = logging.getLogger("wardmoth.validator")
@@ -73,6 +76,12 @@ class Config:
     round_min_items: int = 50
     round_min_positives: int = 3
     seed_osv_hours: float = 48
+    synthetic_per_hour: float = 0            # 0 switches the synthetic source off
+    synthetic_round_items: int = 40
+    synthetic_round_positives: int = 10
+    artifact_host: str = "0.0.0.0"
+    artifact_port: int = 8300
+    private_catalog: Optional[Path] = None
 
 
 def _ns(iso: str) -> int:
@@ -108,10 +117,17 @@ class Validator:
                                       limits=httpx.Limits(max_connections=None, max_keepalive_connections=64))
         self.slots: dict[str, asyncio.Semaphore] = {}
         self.busy: dict[str, float] = {}      # loop name -> monotonic start of the pass now running
+        self.synthetic = None
+        if cfg.synthetic_per_hour > 0:
+            self.synthetic = synthetic.Source(self.store, self.ledger, cfg.data_dir, private_catalog=cfg.private_catalog)
+        self.synthetic_params = replace(self.params, min_items=cfg.synthetic_round_items,
+                                        min_positives=cfg.synthetic_round_positives)
         self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s, "final_s": cfg.final_s,
                                   "window_s": cfg.window_s, "stages_s": list(cfg.stages_s),
                                   "max_per_min": cfg.max_per_min, "update_sample": cfg.update_sample,
-                                  "params": self.params.__dict__})
+                                  "params": self.params.__dict__,
+                                  "synthetic": {"per_hour": cfg.synthetic_per_hour, "round_items": cfg.synthetic_round_items,
+                                                "round_positives": cfg.synthetic_round_positives}})
 
     # ---------- metagraph ----------
     def refresh_peers(self) -> None:
@@ -146,6 +162,8 @@ class Validator:
             return False     # npm's own holding package is a takedown notice, not a release
         first = bool(rel.metadata.get("first_publish_of_name"))
         if not forced and not first and self.rng.random() >= self.cfg.update_sample:
+            if self.synthetic:
+                self.synthetic.offer(rel)     # never challenged, so usable as a synthetic base
             return False
         if not rel.tarball_url or (not forced and not self._take_token()):
             return False
@@ -277,13 +295,18 @@ class Validator:
         self.store.x("UPDATE schedule SET done=0 WHERE done=2")
 
     async def issue(self, item_key: str, stage: int) -> None:
-        row = self.store.one("SELECT release, label FROM items WHERE key=?", (item_key,))
+        row = self.store.one("SELECT release, label, source FROM items WHERE key=?", (item_key,))
         self.store.x("UPDATE schedule SET done=1 WHERE item_key=? AND stage=?", (item_key, stage))
         if not row or row["label"] is not None:
             return
         rel = Release.model_validate_json(row["release"])
+        sealed = None
+        if row["source"] == "synthetic":
+            s = self.store.one("SELECT commitment, artifact_sha256 FROM sealed WHERE item_key=?", (item_key,))
+            sealed = Sealed(commitment=s["commitment"], artifact_sha256=s["artifact_sha256"],
+                            artifact_port=self.cfg.artifact_port)
         ch = Challenge.make(netuid=self.cfg.netuid, validator_hotkey=self.hotkey, release=rel, stage=stage,
-                            window_s=self.cfg.window_s)
+                            window_s=self.cfg.window_s, synthetic=sealed)
         targets = self.miners()
         e = self.ledger.append("challenge", {"challenge": json.loads(ch.model_dump_json()),
                                              "asked": sorted(t.hotkey for t in targets)}, ts_ns=ch.issued_at_ns)
@@ -310,7 +333,8 @@ class Validator:
             log.warning("osv sync failed: %s", exc)
         now = time.time_ns()
         n = 0
-        for it in self.store.rows("SELECT key, ecosystem, name, version, published_ns FROM items WHERE label IS NULL"):
+        for it in self.store.rows("SELECT key, ecosystem, name, version, published_ns FROM items "
+                                  "WHERE label IS NULL AND source != 'synthetic'"):   # those are sealed, not looked up
             lab = self.labeler.label(ecosystem=it["ecosystem"], name=it["name"], version=it["version"],
                                      published_ns=it["published_ns"], now_ns=now)
             if lab.label is None:
@@ -325,13 +349,24 @@ class Validator:
 
     # ---------- rounds ----------
     def states(self) -> dict[str, MinerState]:
-        return settlement.miner_states(self.store)
+        return settlement.combined_states(self.store, self.params)
 
     def maybe_close_round(self) -> Optional[int]:
         """Provisional scoring of releases that are past the provisional window."""
-        return settlement.close_round(self.store, self.ledger, self.params,
-                                      uid_of={p.hotkey: p.uid for p in self.peers}, owner_uid=self.owner_uid,
-                                      provisional_s=self.cfg.maturity_s)
+        uid_of = {p.hotkey: p.uid for p in self.peers}
+        rid = settlement.close_round(self.store, self.ledger, self.params, uid_of=uid_of, owner_uid=self.owner_uid,
+                                     provisional_s=self.cfg.maturity_s)
+        sealed = settlement.close_round(self.store, self.ledger, self.synthetic_params, uid_of=uid_of,
+                                        owner_uid=self.owner_uid, provisional_s=0, pool="synthetic")
+        return sealed or rid
+
+    # ---------- synthetic challenges ----------
+    def make_synthetic(self) -> None:
+        if self.miners():
+            self.synthetic.make()
+
+    def reveal_synthetic(self) -> None:
+        self.synthetic.reveal()
 
     def settle_pass(self) -> list[int]:
         """Final scoring of rounds whose releases are all past the final window."""
@@ -424,7 +459,13 @@ class Validator:
         await asyncio.to_thread(self.resume)
         await asyncio.to_thread(self.refresh_peers)
         log.info("validator %s on netuid %d; %d miners serving", self.hotkey, self.cfg.netuid, len(self.miners()))
+        more = []
+        if self.synthetic:
+            synthetic.serve_artifacts(self.synthetic.dir, self.cfg.artifact_host, self.cfg.artifact_port)
+            more = [self.every(3600 / self.cfg.synthetic_per_hour, self.make_synthetic, "synthetic", 60),
+                    self.every(10, self.reveal_synthetic, "reveal", 20)]
         await asyncio.gather(
+            *more,
             beat,
             self.every(60, self.refresh_peers, "metagraph", 60),
             self.every(10, self.poll_feeds, "feed"),
@@ -459,6 +500,11 @@ def main() -> None:
     ap.add_argument("--anchor-every", type=float, default=3600)
     ap.add_argument("--round-min-items", type=int, default=50)
     ap.add_argument("--round-min-positives", type=int, default=3)
+    ap.add_argument("--synthetic-per-hour", type=float, default=0, help="mutation challenges per hour (0: off)")
+    ap.add_argument("--synthetic-round-items", type=int, default=40)
+    ap.add_argument("--synthetic-round-positives", type=int, default=10)
+    ap.add_argument("--artifact-port", type=int, default=8300)
+    ap.add_argument("--private-catalog", default=None, help="JSON file of templates kept out of the repository")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -467,7 +513,10 @@ def main() -> None:
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
                  update_sample=a.update_sample, ecosystems=tuple(a.ecosystems.split(",")),
                  weights_every_s=a.weights_every, anchor_every_s=a.anchor_every,
-                 round_min_items=a.round_min_items, round_min_positives=a.round_min_positives)
+                 round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
+                 synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,
+                 synthetic_round_positives=a.synthetic_round_positives, artifact_port=a.artifact_port,
+                 private_catalog=Path(a.private_catalog) if a.private_catalog else None)
     asyncio.run(Validator(cfg).run())
 
 

@@ -45,7 +45,7 @@
     if (path === "/v1/rounds") { const d = WM.parseBig(await snapshotFile("rounds.json")); d.rounds = d.rounds.slice(0, Number(p.limit || 50)); return toText(d); }
     if (path === "/v1/feed") {
       const d = WM.parseBig(await snapshotFile("feed.json"));
-      d.items = d.items.filter((i) => (!p.ecosystem || i.ecosystem === p.ecosystem) && (!Number(p.min_p) || (i.verdict.probability_malicious ?? -1) >= Number(p.min_p))).slice(0, Number(p.limit || 50));
+      d.items = d.items.filter((i) => (!p.source || (i.source === "synthetic") === (p.source === "synthetic")) && (!p.ecosystem || i.ecosystem === p.ecosystem) && (!Number(p.min_p) || (i.verdict.probability_malicious ?? -1) >= Number(p.min_p))).slice(0, Number(p.limit || 50));
       return toText(d);
     }
     if (path === "/v1/check") {
@@ -131,6 +131,7 @@
       if (k < 1) requestAnimationFrame(tick);
     })(t0);
   };
+  WM.synthBadge = () => el("span", { class: "badge synth", title: "A test package the validator built by mutating a real release. Its label was sealed in advance. It is not on any registry, and it is not a detection." }, "synthetic challenge");
   WM.copyable = function (text) {
     const btn = el("button", { class: "btn copy", onclick: () => { navigator.clipboard.writeText(text).then(() => { btn.textContent = "copied"; setTimeout(() => (btn.textContent = "copy"), 1400); }); } }, "copy");
     return el("pre", {}, btn, el("code", {}, text));

@@ -68,7 +68,8 @@ def check_package(ecosystem: str, name: str, version: Optional[str] = None, wait
     p = v["probability_malicious"]
     return {
         "status": "answered" if p is not None else "pending",
-        "release": res["key"], "probability_malicious": p, "assessment": _band(p), "miners_answered": v["answers"],
+        "release": res["key"], "probability_malicious": p,
+        "source": res.get("source", "real"),     # "synthetic" is a validator-made test package, not a registry release "assessment": _band(p), "miners_answered": v["answers"],
         "how_combined": v["method"], "label": {1: "malicious (confirmed by an advisory or takedown)", 0: "no advisory within the window"}.get(res["label"]),
         "label_stage": res.get("label_stage"),   # "provisional" (12 h) can still change; "final" is the 7-day settlement
         "note": "Probability is the network's calibrated estimate; it is not a guarantee in either direction.",
@@ -109,7 +110,8 @@ def explain_risk(ecosystem: str, name: str, version: Optional[str] = None) -> di
 @mcp.tool()
 def recent_alerts(min_probability: float = 0.8, limit: int = 20, ecosystem: Optional[str] = None) -> dict:
     """Latest releases the network rates at or above min_probability (newest first)."""
-    res = _get("/v1/feed", min_p=max(0.0, min(1.0, min_probability)), limit=max(1, min(limit, 100)), ecosystem=ecosystem)
+    res = _get("/v1/feed", min_p=max(0.0, min(1.0, min_probability)), limit=max(1, min(limit, 100)), ecosystem=ecosystem,
+               source="real")          # synthetic challenges are never reported as alerts
     return {"alerts": [{"release": i["key"], "probability_malicious": i["verdict"]["probability_malicious"],
                         "first_publish": i["first_publish"], "confirmed": i["label"] == 1,
                         "first_seen_ns": i["first_seen_ns"]} for i in res["items"]],

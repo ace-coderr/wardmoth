@@ -7,7 +7,7 @@ from typing import Optional
 
 import httpx
 
-from feeds.download import UnsafeArchive, fetch, iter_text_files, unpacked
+from feeds.download import UnsafeArchive, fetch, fetch_artifact, iter_text_files, unpacked
 from subnet.protocol.models import Release
 
 from .features import CODE_EXTS, code_features, install_entry_file, vector
@@ -24,11 +24,14 @@ class Analysis:
     files: int = 0
 
 
-def analyse(release: Release, client: Optional[httpx.Client] = None) -> Analysis:
+def analyse(release: Release, client: Optional[httpx.Client] = None,
+            artifact: Optional[tuple[str, str]] = None) -> Analysis:
+    """``artifact`` is (url, sha256) for a synthetic challenge, whose bytes are not on a registry."""
     code, hits, err, nfiles = None, [], None, 0
-    if release.tarball_url:
+    if release.tarball_url or artifact:
         try:
-            data = fetch(release.tarball_url, release.tarball_integrity, client=client)
+            data = (fetch_artifact(*artifact, client=client) if artifact
+                    else fetch(release.tarball_url, release.tarball_integrity, client=client))
             with unpacked(data) as ex:
                 nfiles = len(ex.files)
                 code, hits = code_features(iter_text_files(ex, CODE_EXTS), ex.files, ex.total_bytes,

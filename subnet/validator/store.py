@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS miner_state (hotkey TEXT PRIMARY KEY, ema REAL, round
 CREATE TABLE IF NOT EXISTS weight_sets (at_ns INTEGER, block INTEGER, weights TEXT, ok INTEGER, detail TEXT);
 CREATE TABLE IF NOT EXISTS anchors (at_ns INTEGER, seq INTEGER, hash TEXT, ok INTEGER, detail TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS miner_state_synthetic (hotkey TEXT PRIMARY KEY, ema REAL, rounds INTEGER, uid INTEGER);
+-- labels of synthetic challenges, private until the challenge deadline has passed
+CREATE TABLE IF NOT EXISTS sealed (
+  item_key TEXT PRIMARY KEY, label INTEGER, template TEXT, salt TEXT, artifact_sha256 TEXT, commitment TEXT,
+  base_key TEXT, created_ns INTEGER, revealed_ns INTEGER);
 """
 
 
@@ -51,7 +56,7 @@ class Store:
         for table, added in (("items", ("final_label INTEGER", "final_label_ns INTEGER", "final_sources TEXT")),
                              ("rounds", ("ledger_seq INTEGER", "final_ns INTEGER", "final_n_items INTEGER",
                                          "final_n_positives INTEGER", "final_base_rate REAL", "final_changed INTEGER",
-                                         "final_result TEXT", "final_ledger_seq INTEGER"))):
+                                         "final_result TEXT", "final_ledger_seq INTEGER", "pool TEXT DEFAULT 'real'"))):
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             for column in added:
                 if column.split()[0] not in have:

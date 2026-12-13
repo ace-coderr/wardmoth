@@ -90,6 +90,27 @@ def fetch(url: str, integrity: Optional[str], caps: Caps = DEFAULT_CAPS,
     return data
 
 
+def fetch_artifact(url: str, sha256: str, caps: Caps = DEFAULT_CAPS, client: Optional[httpx.Client] = None) -> bytes:
+    """A synthetic artifact from the validator that challenged us: plain HTTP to its own address,
+    no redirects, a small cap, and the hash the signed challenge names."""
+    own = client is None
+    client = client or httpx.Client(follow_redirects=False)
+    try:
+        with client.stream("GET", url, timeout=caps.timeout_s) as r:
+            if r.status_code != 200:
+                raise UnsafeArchive(f"HTTP {r.status_code}")
+            buf = bytearray()
+            for chunk in r.iter_bytes():
+                buf += chunk
+                if len(buf) > min(caps.max_download, 2 * 1024 * 1024):
+                    raise UnsafeArchive("artifact too large")
+    finally:
+        if own:
+            client.close()
+    check_integrity(bytes(buf), "sha256:" + sha256)
+    return bytes(buf)
+
+
 def check_integrity(data: bytes, integrity: Optional[str]) -> None:
     if not integrity:
         raise UnsafeArchive("no integrity hash from registry")

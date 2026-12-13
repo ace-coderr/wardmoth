@@ -8,9 +8,12 @@
     const hot = p !== null && p >= 0.8;
     const [e, rest] = [i.ecosystem, i.name + "@" + i.version];
     const chips = [];
+    const synthetic = i.source === "synthetic";
+    if (synthetic) chips.push(WM.synthBadge());
     if (e === "PyPI") chips.push(el("span", { class: "badge", title: "PyPI answers are shown but not part of any scoring round" }, "monitored, not scored"));
     if (i.first_publish) chips.push(el("span", { class: "badge amber" }, "first release"));
-    if (i.label === 1) chips.push(el("span", { class: "badge bad" }, "confirmed malicious"));
+    if (synthetic) chips.push(el("span", { class: "badge" }, i.label === 1 ? "sealed label: malicious" : i.label === 0 ? "sealed label: benign" : "label still sealed"));
+    else if (i.label === 1) chips.push(el("span", { class: "badge bad" }, "confirmed malicious"));
     else if (i.label === 0) chips.push(el("span", { class: "badge ok" }, i.label_stage === "final" ? "no advisory (final)" : "no advisory yet"));
     const a = el("a", { class: "item" + (hot ? " hot" : ""), href: "check.html?ecosystem=" + encodeURIComponent(e) + "&name=" + encodeURIComponent(i.name) + "&version=" + encodeURIComponent(i.version), style: "animation-delay:" + Math.min(idx, 12) * 40 + "ms" },
       el("div", {}, el("div", { class: "nm" }, rest), el("div", { class: "sub" }, WM.ecoBadge(e), el("span", {}, "seen " + WM.agoNs(i.first_seen_ns)), el("span", {}, i.verdict.answers ? i.verdict.answers + " miners answered" : "waiting for answers"), ...chips)),
@@ -26,6 +29,7 @@
         api("/v1/feed", { limit: 40, ecosystem: eco, min_p: minP }),
         api("/v1/miners").catch(() => null), api("/v1/network").catch(() => null)]);
       WM.countUp(document.getElementById("s-items"), feed.totals.n || 0);
+      document.getElementById("s-synth").textContent = feed.totals.synthetic ? "Counts above are real registry releases only. " + WM.num(feed.totals.synthetic) + " synthetic challenges are listed and scored separately." : "";
       WM.countUp(document.getElementById("s-pos"), feed.totals.pos || 0);
       WM.countUp(document.getElementById("s-miners"), miners ? miners.miners.filter((m) => m.axon).length : 0);
       WM.countUp(document.getElementById("s-rounds"), net ? net.counts.rounds : 0);

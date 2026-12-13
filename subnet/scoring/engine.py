@@ -27,6 +27,7 @@ class Params:
     threshold: float = 0.5            # decision threshold for reported precision / recall
     scored_ecosystems: tuple[str, ...] = ("npm",)   # PyPI is monitored and answered but not scored
     family_cap: int = 5               # releases per name family kept in one round (campaign and monorepo bursts)
+    real_share: float = 0.7           # weight of the real-world average once both pools have rounds
 
 
 @dataclass(frozen=True)
@@ -210,6 +211,23 @@ def update_states(states: dict[str, MinerState], result: RoundResult, params: Pa
         s = new.get(m, MinerState())
         new[m] = MinerState(ema=(1 - params.ema_alpha) * s.ema + params.ema_alpha * r.skill, rounds=s.rounds + 1)
     return new
+
+
+def combine(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params()) -> dict[str, MinerState]:
+    """One state per miner from the two pools, which are scored and averaged separately.
+
+    While only one pool has ever closed a round, it counts alone. Once both have, real-world
+    labels weigh ``real_share`` and synthetic challenges the rest, for every miner: a miner
+    with no average in one pool has zero there."""
+    share = {True: params.real_share, False: 1 - params.real_share}
+    pools = [(share[True], real), (share[False], synthetic)]
+    live = [(w, states) for w, states in pools if states]
+    total = sum(w for w, _ in live) or 1.0
+    out = {}
+    for m in sorted(set(real) | set(synthetic)):
+        out[m] = MinerState(ema=sum(w * states.get(m, MinerState()).ema for w, states in live) / total,
+                            rounds=sum(states.get(m, MinerState()).rounds for _, states in live))
+    return out
 
 
 def weights_from_states(states: dict[str, MinerState], uid_of: dict[str, int], burn_uid: int,

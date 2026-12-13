@@ -11,7 +11,7 @@ import secrets
 import time
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from . import PROTOCOL
 from .canonical import digest, sha256_hex, to_ppm, canonical_json
@@ -65,6 +65,15 @@ def _strip_floats(o):
     return o
 
 
+class Sealed(BaseModel):
+    """What a synthetic challenge adds: the sealed label and where its artifact is."""
+    model_config = ConfigDict(extra="forbid")
+
+    commitment: str = Field(pattern=r"^[0-9a-f]{64}$", description="sha256 over key, label, artifact, template and a salt")
+    artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    artifact_port: int = Field(ge=1, le=65535, description="on the validator's own address")
+
+
 class Challenge(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -77,27 +86,38 @@ class Challenge(BaseModel):
     issued_at_ns: int
     deadline_ns: int
     nonce: str = Field(pattern=r"^[0-9a-f]{32}$")
+    synthetic: Optional[Sealed] = None
+    _artifact_base: str = PrivateAttr(default="")    # set by the miner from the caller's address, never sent
 
     @staticmethod
     def make(*, netuid: int, validator_hotkey: str, release: Release, stage: int,
-             window_s: float, now_ns: Optional[int] = None) -> "Challenge":
+             window_s: float, now_ns: Optional[int] = None, synthetic: Optional[Sealed] = None) -> "Challenge":
         now_ns = now_ns or time.time_ns()
         nonce = secrets.token_hex(16)
-        body = {
-            "netuid": netuid, "validator": validator_hotkey, "release": release.key(),
-            "stage": stage, "issued_at_ns": now_ns, "nonce": nonce,
-        }
+        body = _identity(netuid, validator_hotkey, release.key(), stage, now_ns, nonce, synthetic)
         return Challenge(
             challenge_id=digest(body), netuid=netuid, validator_hotkey=validator_hotkey,
             release=release, stage=stage, issued_at_ns=now_ns,
-            deadline_ns=now_ns + int(window_s * 1e9), nonce=nonce,
+            deadline_ns=now_ns + int(window_s * 1e9), nonce=nonce, synthetic=synthetic,
         )
 
     def expected_id(self) -> str:
-        return digest({
-            "netuid": self.netuid, "validator": self.validator_hotkey, "release": self.release.key(),
-            "stage": self.stage, "issued_at_ns": self.issued_at_ns, "nonce": self.nonce,
-        })
+        return digest(_identity(self.netuid, self.validator_hotkey, self.release.key(), self.stage,
+                                self.issued_at_ns, self.nonce, self.synthetic))
+
+
+def _identity(netuid, validator, release, stage, issued_at_ns, nonce, synthetic: Optional[Sealed]) -> dict:
+    """What the challenge id hashes. Miners sign the id, so for a synthetic challenge their
+    signatures also fix the label commitment: it cannot be swapped after answers are in."""
+    body = {"netuid": netuid, "validator": validator, "release": release, "stage": stage,
+            "issued_at_ns": issued_at_ns, "nonce": nonce}
+    if synthetic:
+        body.update(commitment=synthetic.commitment, artifact_sha256=synthetic.artifact_sha256)
+    return body
+
+
+def sealed_commitment(*, key: str, label: int, artifact_sha256: str, template: str, salt: str) -> str:
+    return digest({"key": key, "label": label, "artifact_sha256": artifact_sha256, "template": template, "salt": salt})
 
 
 class Evidence(BaseModel):
