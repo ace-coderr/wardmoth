@@ -22,7 +22,7 @@ SYNTHETIC_PATH = DEFAULT_PATH.with_name("model_synthetic.json")
 # is chosen: on real held-out releases the capability model scored below it (docs/DETECTOR.md).
 DETECTORS = {"v1": (SYNTHETIC_PATH, "wardmoth-static-lr"),
              "v2": (DEFAULT_PATH.with_name("model_synthetic_v2.json"), "wardmoth-capability-v2")}
-DEFAULT_DETECTOR = "v1"
+DEFAULT_DETECTOR = "v2"
 
 LABELS = {
     "n_typo": "name is one edit away from a popular package",

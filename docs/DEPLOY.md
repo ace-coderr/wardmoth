@@ -15,6 +15,7 @@ The miners advertise a private address, so only the validator on the same machin
 - `scripts/autostart.ps1` runs at logon: it starts the stack, checks it every five minutes and publishes a snapshot every hour.
 - `scripts/testnet.sh` supervises the three processes (the six miners share one) and restarts any that dies or stops answering. The validator also exits on a chain call that never returns, so the supervisor can restart it.
 - State is in SQLite and the ledger continues its hash chain. Challenges cut off mid-window are voided for everyone, and the void is written to the ledger.
+- After a pause (sleep or outage) the validator opens at most 8 challenges at a time and drops registry re-checks more than 30 minutes overdue. Without that, hours of them fired at once and the miners could not answer (seen 2026-12-13 after a 10-hour sleep).
 - **Seen in practice:** the laptop rebooted on 2026-12-13 at 11:18 local time. The stack was running again 44 seconds after boot, six unfinished challenges were voided, and a snapshot was published at 11:24.
 - Memory: about 0.4 to 0.6 GB for supervisor, API, miners and validator together.
 

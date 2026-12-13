@@ -83,6 +83,7 @@ def detector_of(model: Optional[str]) -> Optional[str]:
     """Which version of the reference detector produced an answer, from the model tag the miner signed."""
     if not model:
         return None
+    model = model.split(":", 1)[-1]        # the twin signs "attack-twin:<detector tag>"
     return "v2" if model.startswith("wardmoth-capability-v2") else "v1" if model.startswith("wardmoth-static-lr") else None
 
 

@@ -9,6 +9,7 @@
     "attack-overfit": ["Generator overfit", "Knows the public mutation templates and matches their exact strings. It learns nothing about real malware. Private templates limit what it can win, and real-world rounds weigh more.", "overfit"],
   };
   const honestName = (m) => /^wardmoth-(static|capability)/.test(m || "");
+  const strategy = (m) => (m || "").split(":")[0];        // the twin appends the detector it copies
   const cards = document.getElementById("attack-cards");
   Object.entries(ATTACKS).forEach(([k, [t, d]]) => cards.append(el("div", { class: "card lift reveal" }, el("span", { class: "badge amber" }, k.replace("attack-", "")), el("h3", { style: "margin-top:10px" }, t), el("p", {}, d))));
   WM.observeReveal(cards);
@@ -18,7 +19,7 @@
     try {
       const [miners, net, rounds, snap] = await Promise.all([api("/v1/miners"), api("/v1/network"), api("/v1/rounds", { limit: 1 }), fetch("data/attack-run.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
       const live = miners.miners.filter((m) => m.axon && m.uid !== miners.owner_uid);
-      const strat = (model) => (honestName(model) ? "honest (static analysis + model)" : (model || "").replace("attack-", "") || "–");
+      const strat = (model) => (honestName(model) ? "honest (static analysis + model)" : strategy(model).replace("attack-", "") || "–");
       const rows = (snap && snap.miners) ? snap.miners : live.map((m) => ({ uid: m.uid, strategy: strat(m.model), ema: m.ema, rounds: m.rounds, incentive: m.incentive, eligible: m.eligible, answers: m.answers, failures: m.failures, skill: m.latest_round ? m.latest_round.skill : null, real: m.real, synthetic: m.synthetic }));
       document.getElementById("attack-meta").textContent = snap ? "recorded run · " + snap.note : "live · " + (rounds.rounds.length ? "round " + rounds.rounds[0].round_id : "no round closed yet");
       tbl.replaceChildren(); sum.replaceChildren();
