@@ -139,7 +139,7 @@ Every downloaded package is treated as hostile. Packages are fetched and read, n
 - Ground truth lags: advisories appear hours to weeks after a release (in a sample, about half of them within 24 hours). So provisional scores label some malicious releases as benign until the day-7 settlement, an advisory published after day 7 never counts, and some releases are never labelled.
 - Real-world positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so real-world rounds can take days to close.
 - Synthetic challenges test a narrower thing than the real world does: telling injected behaviour from harmless edits. A miner can be good at one and poor at the other, and the validator that writes them knows the answers ([docs/AUDIT.md](docs/AUDIT.md)).
-- The detector is a small npm-trained model on a modest set of real labelled releases. Its held-out numbers, and what they do not show, are in [docs/DETECTOR.md](docs/DETECTOR.md). It is a baseline for miners to beat.
+- The detector is a baseline for miners to beat. Synthetic challenges are read by v2, which analyses the JavaScript syntax tree; registry releases by v1, a small model over pattern counts, because v2 scored below it on real held-out releases. v2 is still weak on templates it has not seen. Numbers for both, and what they do not show, are in [docs/DETECTOR.md](docs/DETECTOR.md).
 - Only npm is scored; PyPI detection is not measured anywhere in this repository.
 - A malicious release that is never reported is indistinguishable from a benign one to the validator.
 
