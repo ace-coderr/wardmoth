@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Start here · Wardmoth</title>
+<meta name="description" content="Wardmoth in five minutes: what to open, what to check and what the limits are.">
+<meta name="theme-color" content="#080a11">
+<meta property="og:title" content="Start here · Wardmoth">
+<meta property="og:description" content="Wardmoth in five minutes: what to open, what to check and what the limits are.">
+<meta property="og:image" content="icon-512.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon-16.png" sizes="16x16" type="image/png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..700,0..100,0..1;1,9..144,500..600,0..100,0..1&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/wardmoth.css">
+</head>
+<body>
+<canvas id="moths" aria-hidden="true"></canvas>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="">Wardmoth</a>
+    <nav class="links" id="primary-nav" aria-label="Primary">
+      <a href="start.html" title="Start here">Start here</a>
+      <a href="index.html" title="Live Feed">Live Feed</a>
+      <a href="check.html" title="Package Check">Package Check</a>
+      <a href="miners.html" title="Miner Board">Miner Board</a>
+      <a href="replay.html" title="Replay Lab">Replay Lab</a>
+      <a href="attacks.html" title="Attack Lab">Attack Lab</a>
+      <a href="ledger.html" title="Ledger">Ledger</a>
+      <a href="network.html" title="Network">Network</a>
+      <a href="build.html" title="Build with Wardmoth">Build</a>
+    </nav>
+    <span class="chip" id="net-chip" title="Live status of the Wardmoth API"><span class="dot"></span><span class="lbl">connecting</span></span>
+    <button class="burger" aria-expanded="false" aria-controls="primary-nav">menu</button>
+  </div>
+</header>
+<main>
+<section class="hero">
+  <span class="eyebrow">Start here</span>
+  <h1>Five minutes, <em>everything checkable</em>.</h1>
+  <p class="lede">Wardmoth is a Bittensor subnet where miners race to say how likely a fresh npm release is to be malicious. Truth arrives later from third parties. Because real malware is rare, clearly labelled synthetic challenges with sealed labels close rounds in between.</p>
+  <p class="mono muted">Testnet netuid <strong>705</strong>. The banner above says whether this copy is live or a snapshot, and how old it is.</p>
+</section>
+<section class="sec"><div class="sec-head"><h2>Walkthrough</h2></div>
+  <div class="grid cols-2">
+    <a class="card lift" href="attacks.html"><span class="badge amber">1</span><h3 style="margin-top:10px">Attack Lab</h3><p>What each cheating miner earned. Read real-world and synthetic separately.</p></a>
+    <a class="card lift" href="miners.html"><span class="badge amber">2</span><h3 style="margin-top:10px">Miner Board</h3><p>Skill, false alarms, misses and calibration per miner.</p></a>
+    <a class="card lift" href="index.html"><span class="badge amber">3</span><h3 style="margin-top:10px">Live Feed</h3><p>Items marked synthetic challenge are tests made by the validator. The rest are real registry releases.</p></a>
+    <a class="card lift" href="ledger.html"><span class="badge amber">4</span><h3 style="margin-top:10px">Ledger</h3><p>Press Verify: your browser recomputes the hash chain.</p></a>
+    <a class="card lift" href="network.html"><span class="badge amber">5</span><h3 style="margin-top:10px">Network</h3><p>Neurons, weights and ledger anchors as the chain has them.</p></a>
+    <a class="card lift" href="https://github.com/ace-coderr/wardmoth/blob/main/docs/JUDGES.md" rel="noopener"><span class="badge">guide</span><h3 style="margin-top:10px">The full judge's guide</h3><p>Every criterion mapped to evidence, on-chain checks, local reproduction and the limits.</p></a>
+  </div>
+</section>
+<section class="sec"><div class="sec-head"><h2>Check it without trusting us</h2></div>
+  <div class="card">
+    <p><strong>On chain:</strong> open <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/chainstate" rel="noopener">polkadot.js on the test chain</a>, choose <code>subtensorModule</code>, and query <code>weights(705, 1)</code> and <code>incentive(705)</code>.</p>
+    <p style="margin-top:8px"><strong>The ledger, signatures and on-chain anchor, one command:</strong> <code>python -m scripts.verify_ledger</code></p>
+    <p style="margin-top:8px"><strong>Run it yourself:</strong> <code>bash scripts/localnet_up.sh</code> then <code>bash scripts/attack_experiment.sh start</code></p>
+  </div>
+</section>
+<section class="sec"><div class="sec-head"><h2>Honest limits</h2></div>
+  <div class="card">
+    <p>npm is scored; PyPI is only monitored. Real-world scores are provisional at 12 hours and settled at day 7. Synthetic results are tests, not detections, and the validator that writes them knows the answers. The detector is a baseline. The one validator and all six miners on netuid 705 are ours, on one laptop.</p>
+  </div>
+</section>
+
+</main>
+<footer class="foot">
+  <div class="foot-in">
+    <div class="about">
+      <a class="brand" href="index.html"><img src="favicon.svg" alt="">Wardmoth</a>
+      <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
+      <span class="chip"><span class="dot live"></span>testnet only</span>
+    </div>
+    <div><h4>Watch</h4><a href="start.html">Start here</a><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
+    <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
+    <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
+  </div>
+  <div class="foot-base"><span>MIT licensed. Runs on the Bittensor test network; no real TAO is involved.</span><span>Probabilities are estimates, not guarantees.</span></div>
+</footer>
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+
+</body>
+</html>
