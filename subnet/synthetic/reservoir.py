@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import random
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -47,9 +48,11 @@ def sample(n: int, client: Optional[httpx.Client] = None, rnd: Optional[random.R
             break
         try:
             feed.since = rnd.randrange(1, max(2, head - 100_000))
-            for rel in feed.poll(limit=PAGE):
-                if len(out) < n and rel.name not in names and established(rel, now) and not query_api(
-                        rel.ecosystem, rel.name, rel.version, client):
+            found = {rel.name: rel for rel in feed.poll(limit=PAGE) if rel.name not in names and established(rel, now)}
+            with ThreadPoolExecutor(8) as threads:       # one advisory lookup each is the slow part
+                flagged = list(threads.map(lambda r: query_api(r.ecosystem, r.name, r.version, client), found.values()))
+            for rel, advisories in zip(found.values(), flagged):
+                if len(out) < n and not advisories:
                     names.add(rel.name)
                     out.append(rel)
         except (httpx.HTTPError, ValueError, KeyError) as exc:

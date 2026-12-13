@@ -16,14 +16,17 @@ Every package is treated as malware:
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import io
+import lzma
 import os
 import shutil
 import stat
 import tarfile
 import tempfile
 import zipfile
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -172,7 +175,20 @@ def _write_member(root: Path, rel: PurePosixPath, src, size_hint: int, caps: Cap
     out.files.append(str(rel))
 
 
+# what a broken or crafted archive can raise from inside the standard library; every caller
+# handles one refusal, UnsafeArchive, so none of these may escape
+MALFORMED = (zipfile.BadZipFile, zipfile.LargeZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, lzma.LZMAError,
+             EOFError, NotImplementedError, RuntimeError, ValueError, FileExistsError, NotADirectoryError, IsADirectoryError)
+
+
 def extract(data: bytes, root: Path, caps: Caps = DEFAULT_CAPS) -> Extracted:
+    try:
+        return _extract(data, root, caps)
+    except MALFORMED as exc:
+        raise UnsafeArchive(f"malformed archive: {type(exc).__name__}: {str(exc)[:120]}") from exc
+
+
+def _extract(data: bytes, root: Path, caps: Caps) -> Extracted:
     out = Extracted(root=root, archive_sha256=hashlib.sha256(data).hexdigest(), archive_bytes=len(data))
     bio = io.BytesIO(data)
     if zipfile.is_zipfile(bio):

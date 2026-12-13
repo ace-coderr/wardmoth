@@ -88,3 +88,22 @@ def test_fetch_refuses_other_hosts():
                 "file:///etc/passwd"]:
         with pytest.raises(UnsafeArchive):
             fetch(url, "sha256:" + "0" * 64)
+
+
+@pytest.mark.parametrize("data", [b"PK\x03\x04" + b"junk" * 20 + b"PK\x05\x06" + b"\x00\x00\x00\x00\x05\x00\x05\x00\xff\x00\x00\x00\xff\xff\x00\x00\x00\x00",
+                                  b"\x1f\x8b\x08\x00" + b"not gzip at all" * 5, b"plain text"],
+                         ids=["broken zip", "broken gzip", "neither"])
+def test_a_malformed_archive_is_refused_like_any_unsafe_one(tmp_path, data):
+    with pytest.raises(UnsafeArchive):
+        extract(data, tmp_path)
+
+
+def test_a_member_under_a_file_is_refused(tmp_path):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for name in ("package/a", "package/a/b"):
+            info = tarfile.TarInfo(name)
+            info.size = 1
+            t.addfile(info, io.BytesIO(b"x"))
+    with pytest.raises(UnsafeArchive):
+        extract(buf.getvalue(), tmp_path)
