@@ -13,7 +13,7 @@
       else {
         const tb = el("tbody");
         net.neurons.forEach((x) => tb.append(el("tr", {}, el("td", { class: "mono" }, x.uid), el("td", { class: "mono muted" }, WM.short(x.hotkey, 8, 6)), el("td", {}, x.uid === net.owner_uid ? el("span", { class: "badge amber" }, "owner") : x.validator_permit ? el("span", { class: "badge ok" }, "validator") : x.axon ? el("span", { class: "badge" }, "miner") : el("span", { class: "badge" }, "idle")), el("td", { class: "mono muted" }, x.axon || "–"), el("td", { class: "n" }, WM.num(x.stake, 2)), el("td", { class: "n" }, WM.pct(x.incentive, 1)), el("td", { class: "n" }, WM.pct(x.dividends, 1)))));
-        ids[0].append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["UID", "Hotkey", "Role", "Axon", "Stake", "Incentive", "Dividends"].map((h, i) => el("th", { class: i > 3 ? "n" : "" }, h)))), tb)));
+        ids[0].append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["UID", "Hotkey", "Role", "Axon", "Stake (alpha)", "Incentive", "Dividends"].map((h, i) => el("th", { class: i > 3 ? "n" : "" }, h)))), tb)));
       }
       ids[1].replaceChildren();
       if (!n.weight_sets.length) ids[1].append(WM.empty("No weights yet", "The validator sets weights every few minutes once it is registered."));
