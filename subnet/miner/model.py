@@ -82,13 +82,22 @@ class Model:
 
 
 def fit(X: list[dict], y: list[int], *, l2: float = 1.0, epochs: int = 400, lr: float = 0.1,
-        live_prior: float = 0.01, seed: int = 0, class_balance: bool = True) -> Model:
-    """Full-batch gradient descent with Nesterov momentum on standardised features."""
-    feats = list(FEATURES)
+        live_prior: float = 0.01, seed: int = 0, class_balance: bool = True, features: Optional[list] = None,
+        toward: Optional[dict] = None, binary: tuple = (), nonneg: tuple = ()) -> Model:
+    """Full-batch gradient descent with Nesterov momentum on standardised features.
+
+    ``binary`` features are left as 0/1, so their weight is the log-odds their presence adds.
+    ``toward`` gives starting weights the L2 penalty pulls back to (zero otherwise), and ``nonneg``
+    features can never lower the score."""
+    feats = list(features or FEATURES)
+    anchor = [(toward or {}).get(k, 0.0) for k in feats]
     n, d = len(X), len(feats)
     cols = [[x.get(k, 0.0) for x in X] for k in feats]
     mean = [sum(c) / n for c in cols]
     std = [max(1e-3, math.sqrt(sum((v - m) ** 2 for v in c) / n)) for c, m in zip(cols, mean)]
+    mean = [0.0 if k in binary else m for k, m in zip(feats, mean)]
+    std = [1.0 if k in binary else s for k, s in zip(feats, std)]
+    floor = [0.0 if k in nonneg else -math.inf for k in feats]
     Z = [[_clip((cols[j][i] - mean[j]) / std[j]) for j in range(d)] for i in range(n)]
     pos = sum(y)
     sw = [1.0] * n
@@ -97,7 +106,7 @@ def fit(X: list[dict], y: list[int], *, l2: float = 1.0, epochs: int = 400, lr: 
         sw = [wp if t else wn for t in y]
     train_prior = 0.5 if class_balance else pos / n
     rnd = random.Random(seed)
-    w = [rnd.gauss(0, 0.01) for _ in range(d)]
+    w = [a + rnd.gauss(0, 0.01) for a in anchor]
     b = _logit(train_prior)
     vw, vb = [0.0] * d, 0.0
     mu = 0.9
@@ -112,10 +121,10 @@ def fit(X: list[dict], y: list[int], *, l2: float = 1.0, epochs: int = 400, lr: 
             gb += e
             for j in range(d):
                 gw[j] += e * zi[j]
-        gw = [g / total_w + l2 * wj / n for g, wj in zip(gw, lw)]
+        gw = [g / total_w + l2 * (wj - a) / n for g, wj, a in zip(gw, lw, anchor)]
         gb /= total_w
         vw = [mu * v - lr * g for v, g in zip(vw, gw)]
         vb = mu * vb - lr * gb
-        w = [wi + v for wi, v in zip(w, vw)]
+        w = [max(low, wi + v) for wi, v, low in zip(w, vw, floor)]
         b += vb
     return Model(feats, mean, std, w, b, train_prior, live_prior, {})

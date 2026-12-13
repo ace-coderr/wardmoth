@@ -15,6 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
+from .capability import CAPABILITIES
+
 DATA = Path(__file__).parent / "data"
 
 CODE_EXTS = (".js", ".cjs", ".mjs", ".ts", ".jsx", ".py", ".pyw", ".pth", ".sh", ".bat", ".cmd", ".ps1",
@@ -246,14 +248,18 @@ FEATURES = ["n_popular", "n_typo", "n_impersonate", "n_len",
             "m_log_deps", "m_no_description", "m_sdist_only", "eco_pypi"] + CODE_KEYS
 
 
+# detector v2: the same name and registry features, with capabilities in place of pattern counts
+FEATURES_V2 = [k for k in FEATURES if k[0] in "nm" or k == "eco_pypi"] + CAPABILITIES + ["c_binaries", "c_log_files", "c_unanalysed"]
+
+
 def vector(eco: str, name: str, version: str, published_at: str, meta: dict,
-           code: Optional[dict]) -> tuple[dict, Optional[str]]:
+           code: Optional[dict], features: list = FEATURES) -> tuple[dict, Optional[str]]:
     nf, target = name_features(eco, name)
     f = {**nf, **meta_features(eco, version, published_at, meta), "eco_pypi": float(eco == "PyPI")}
     f["n_len"] = math.log1p(f["n_len"])
     if code is None:
-        f.update({k: 0.0 for k in CODE_KEYS})
+        f.update({k: 0.0 for k in CODE_KEYS + CAPABILITIES})
         f["c_unanalysed"] = 1.0
     else:
         f.update(code)
-    return {k: float(f.get(k, 0.0)) for k in FEATURES}, target
+    return {k: float(f.get(k, 0.0)) for k in features}, target

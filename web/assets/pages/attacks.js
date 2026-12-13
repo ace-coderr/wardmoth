@@ -8,7 +8,7 @@
     "attack-late": ["Late lookup", "Looks each release up in OSV, back-dates its claimed analysis time, and sometimes answers past the deadline. Answers committed after the label time score nothing, and the validator stamps arrival time itself.", "late"],
     "attack-overfit": ["Generator overfit", "Knows the public mutation templates and matches their exact strings. It learns nothing about real malware. Private templates limit what it can win, and real-world rounds weigh more.", "overfit"],
   };
-  const honestName = (m) => (m || "").startsWith("wardmoth-static");
+  const honestName = (m) => /^wardmoth-(static|capability)/.test(m || "");
   const cards = document.getElementById("attack-cards");
   Object.entries(ATTACKS).forEach(([k, [t, d]]) => cards.append(el("div", { class: "card lift reveal" }, el("span", { class: "badge amber" }, k.replace("attack-", "")), el("h3", { style: "margin-top:10px" }, t), el("p", {}, d))));
   WM.observeReveal(cards);

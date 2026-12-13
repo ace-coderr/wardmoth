@@ -79,6 +79,28 @@ def source_of(r) -> str:
     return "synthetic" if r["source"] == "synthetic" else "real"
 
 
+def detector_of(model: Optional[str]) -> Optional[str]:
+    """Which version of the reference detector produced an answer, from the model tag the miner signed."""
+    if not model:
+        return None
+    return "v2" if model.startswith("wardmoth-capability-v2") else "v1" if model.startswith("wardmoth-static-lr") else None
+
+
+def round_detectors(c, round_id: int) -> dict:
+    """hotkey -> the detector version(s) behind that miner's answers in one round, "v1+v2" if both."""
+    seen: dict[str, set] = {}
+    for r in c.execute("SELECT DISTINCT a.miner_hotkey, a.model FROM answers a JOIN challenges ch ON ch.challenge_id=a.challenge_id "
+                       "JOIN items i ON i.key=ch.item_key WHERE i.round_id=?", (round_id,)):
+        v = detector_of(r["model"])
+        if v:
+            seen.setdefault(r["miner_hotkey"], set()).add(v)
+    return {hk: "+".join(sorted(v)) for hk, v in seen.items()}
+
+
+def round_detector(by_miner: dict) -> Optional[str]:
+    return "+".join(sorted({v for tag in by_miner.values() for v in tag.split("+")})) or None
+
+
 def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
     """Combine the published (past-deadline) answers of the latest stage that has any."""
     rows = c.execute(
@@ -100,7 +122,8 @@ def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
         p, method = None, "all miners abstained"
     preds = [{"miner_hotkey": r["miner_hotkey"], "uid": r["uid"], "stage": r["stage"],
               "probability_malicious": r["p"], "abstain": bool(r["abstain"]), "latency_ms": r["latency_ms"],
-              "model": r["model"], "evidence": json.loads(r["evidence"] or "[]"), "ledger_seq": r["ledger_seq"],
+              "model": r["model"], "detector": detector_of(r["model"]), "evidence": json.loads(r["evidence"] or "[]"),
+              "ledger_seq": r["ledger_seq"],
               "miner_ema": states.get(r["miner_hotkey"], {}).get("ema")} for r in rows]
     return {"probability_malicious": p, "stage": top, "answers": len(latest), "method": method, "predictions": preds}
 
@@ -226,6 +249,7 @@ def miners():
     fails = {r["miner_hotkey"]: r["n"] for r in c.execute("SELECT miner_hotkey, COUNT(*) n FROM failures GROUP BY miner_hotkey")}
     models = {r["miner_hotkey"]: r["model"] for r in c.execute(
         "SELECT miner_hotkey, model FROM answers WHERE rowid IN (SELECT MAX(rowid) FROM answers GROUP BY miner_hotkey)")}
+    last_round = round_detectors(c, last["round_id"]) if last else {}
     out = []
     for n in net.get("neurons", []):
         hk = n["hotkey"]
@@ -236,7 +260,8 @@ def miners():
                     "latest_round": latest.get(hk),
                     "latest_settled": ({"round_id": done["round_id"], "provisional_skill": settled[hk]["provisional_skill"],
                                         "final_skill": settled[hk]["skill"]} if hk in settled else None),
-                    "model": models.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
+                    "model": models.get(hk), "detector": detector_of(models.get(hk)),
+                    "latest_round_detector": last_round.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
                     "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
     return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}
@@ -260,10 +285,12 @@ def round_summary(c, r, final_s) -> dict:
     out = {k: r[k] for k in ("round_id", "closed_ns", "n_items", "n_releases", "n_positives", "base_rate", "ledger_head",
                              "final_ns", "final_n_items", "final_n_positives", "final_base_rate", "final_changed")}
     synthetic = r["pool"] == "synthetic"
-    out.update(pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
+    detectors = round_detectors(c, r["round_id"])
+    out.update(detector=round_detector(detectors), pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
                weights=json.loads(r["weights"]),
                final_due_ns=newest + int(final_s * 1e9) if newest and final_s and not synthetic else None,
                miners=[{"hotkey": hk, "uid": (provisional.get(hk) or final.get(hk) or {}).get("uid"),
+                        "detector": detectors.get(hk),
                         "provisional_skill": (provisional.get(hk) or {}).get("skill"),
                         "final_skill": (final.get(hk) or {}).get("skill")} for hk in sorted(set(provisional) | set(final))])
     return out
@@ -278,7 +305,8 @@ def round_detail(round_id: int):
     items = [dict(x) for x in c.execute("SELECT key, label, label_ns, label_sources, final_label, final_label_ns, "
                                         "final_sources FROM items WHERE round_id=?", (round_id,))]
     status = "sealed" if r["pool"] == "synthetic" else "final" if r["final_ns"] else "provisional"
-    return {**dict(r), "status": status, "result": json.loads(r["result"]),
+    detectors = round_detectors(c, round_id)
+    return {**dict(r), "status": status, "detector": round_detector(detectors), "detectors": detectors, "result": json.loads(r["result"]),
             "final_result": json.loads(r["final_result"]) if r["final_result"] else None,
             "weights": json.loads(r["weights"]), "releases": items}
 
