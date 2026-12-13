@@ -156,3 +156,20 @@ def test_late_joiner_judged_only_on_items_it_was_sent():
     res = score_round(old + new, ans, ["a", "b"])
     assert res.miners["b"].missing == 0 and res.miners["b"].penalised_abstains == 0
     assert res.miners["b"].answered == 100
+
+
+def test_early_constants_cannot_take_the_credit_of_a_skilled_miner():
+    """Constant miners answer the instant they are asked. They have no skill, so they claim nothing."""
+    items = [Item(f"c{i}", 0, int(i % 2 == 0), 10**18, release=f"r{i}") for i in range(20)]
+    answers = []
+    for i, it in enumerate(items):
+        answers.append(Answer(it.challenge_id, "low", 0.35, 1))
+        answers.append(Answer(it.challenge_id, "high", 0.65, 2))
+        answers.append(Answer(it.challenge_id, "skilled", 0.65 if it.label else 0.35, 100))
+        answers.append(Answer(it.challenge_id, "copier", 0.65 if it.label else 0.35, 200))
+    miners = ["low", "high", "skilled", "copier"]
+    new = score_round(items, answers, miners, Params()).miners
+    old = score_round(items, answers, miners, Params(originality_against="all")).miners
+    assert old["skilled"].skill <= 0 < new["skilled"].skill          # the old rule: two constants take everything
+    assert new["low"].skill <= 1e-9 and new["high"].skill <= 1e-9
+    assert new["copier"].skill <= 1e-9 < new["skilled"].skill        # copying a skilled miner still earns nothing

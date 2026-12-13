@@ -56,6 +56,11 @@ def transaction(store: Store):
 POOLS = {"real": ("feed", "miner_state"), "synthetic": ("synthetic", "miner_state_synthetic")}
 
 
+def rule_params(params: Params, rule: str) -> Params:
+    """A round is recomputed under the originality rule it was closed with."""
+    return replace(params, originality_against=rule or "all")
+
+
 def pool_params(params: Params, pool: str) -> Params:
     """Synthetic names are invented and each base release is used once: there are no families to cap."""
     return replace(params, family_cap=10**9) if pool == "synthetic" else params
@@ -123,10 +128,10 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
         result = {m: {**r.metrics(), "ema": states[m].ema, "rounds": states[m].rounds, "uid": uid_of.get(m)}
                   for m, r in res.miners.items()}
         rid = store.db.execute(
-            "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head, pool) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head, pool, rule) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (now_ns, len(items), len({i.release for i in items}), positives, res.base_rate, json.dumps(result),
-             json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}", pool)).lastrowid
+             json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}", pool, params.originality_against)).lastrowid
         for hk, s in states.items():
             store.db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
         for r in labelled:
@@ -197,7 +202,7 @@ def settle_rounds(store: Store, ledger: Ledger, labeler: Labeler, params: Params
     now_ns = now_ns or time.time_ns()
     settled = []
     # synthetic labels are sealed at creation and never change, so only real-world rounds settle again
-    for r in store.rows("SELECT round_id, result FROM rounds WHERE final_ns IS NULL AND pool='real' ORDER BY round_id"):
+    for r in store.rows("SELECT round_id, result, rule FROM rounds WHERE final_ns IS NULL AND pool='real' ORDER BY round_id"):
         rid = r["round_id"]
         releases = store.rows("SELECT key, ecosystem, name, version, published_ns, label, label_ns, label_sources, "
                               "final_label, final_label_ns FROM items WHERE round_id=? ORDER BY key", (rid,))
@@ -209,7 +214,7 @@ def settle_rounds(store: Store, ledger: Ledger, labeler: Labeler, params: Params
         if not _final_labels(store, ledger, labeler, releases, now_ns):
             continue
         labelled = [{"key": x["key"], "label": x["final_label"], "label_ns": x["final_label_ns"]} for x in releases]
-        items, res, positives, _ = _score(store, ledger, params, labelled)
+        items, res, positives, _ = _score(store, ledger, rule_params(params, r["rule"]), labelled)
         provisional = json.loads(r["result"])
         changed = sum(1 for x in releases if x["final_label"] != x["label"])
         with transaction(store):

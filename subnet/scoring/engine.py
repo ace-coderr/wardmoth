@@ -19,6 +19,7 @@ class Params:
     stage_weights: tuple[float, ...] = (1.0, 0.5, 0.25, 0.125)   # earliness: first look counts most
     abstain_cap: float = 0.2          # share of a round's items a miner may abstain on for free
     originality_delta: float = 1.0    # logit distance at which a later answer earns full credit
+    originality_against: str = "skilled"   # whose earlier answers count: "skilled" miners, or "all" (rounds closed before)
     ema_alpha: float = 0.25           # weight of the newest round in the moving average
     min_rounds: int = 3               # scored rounds before a miner can earn weight
     min_items: int = 50               # items needed to close a round
@@ -108,7 +109,7 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
     base = clip(sum(w(it.stage) * it.label for it in items) / total_w)
     base_loss = {it.challenge_id: loss(base, it.label, params.beta) for it in items}
     denom = sum(w(it.stage) * base_loss[it.challenge_id] for it in items) or 1e-12
-    out = {m: MinerRound(m) for m in miners}
+    late = {m: 0 for m in miners}
 
     def was_asked(it: Item, m: str) -> bool:
         return it.asked is None or m in it.asked
@@ -119,17 +120,16 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
                for m in miners}
     free_abstains = {m: int(math.floor(params.abstain_cap * sum(1 for it in items if was_asked(it, m))))
                      for m in miners}
-    used_abstains = {m: 0 for m in miners}
 
     valid_by_item: dict[str, dict[str, Answer]] = {}
     by_release: dict[str, list[Answer]] = {}
     for it in items:
         valid: dict[str, Answer] = {}
         for a in by_item.get(it.challenge_id, []):
-            if a.miner not in out:
+            if a.miner not in late:
                 continue
             if a.commit_ns >= it.label_ns:
-                out[a.miner].late += 1          # after the answer was public: worthless
+                late[a.miner] += 1              # after the answer was public: worthless
                 continue
             prev = valid.get(a.miner)
             if prev is None or a.commit_ns < prev.commit_ns:
@@ -137,8 +137,8 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
         valid_by_item[it.challenge_id] = valid
         by_release.setdefault(it.release or it.challenge_id, []).extend(a for a in valid.values() if a.p is not None)
 
-    def originality(a: Answer, rel: str) -> float:
-        """1 unless another miner committed a near-identical answer on this release first.
+    def originality(a: Answer, rel: str, sources: set) -> float:
+        """1 unless a miner in ``sources`` committed a near-identical answer on this release first.
 
         "First" uses the miner's claim time: the earliest commit, at any stage, of an
         answer of its own within delta of this one. Restating your own earlier answer at a
@@ -150,53 +150,65 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
         claim = min(claim, a.commit_ns)
         o = 1.0
         for b in same:
-            if b.miner != a.miner and b.commit_ns < claim:
+            if b.miner != a.miner and b.miner in sources and b.commit_ns < claim:
                 o = min(o, min(1.0, abs(lp - logit(b.p)) / params.originality_delta))
         return o
 
-    for it in sorted(items, key=lambda x: x.challenge_id):
-        lb = base_loss[it.challenge_id]
-        wi = w(it.stage)
-        valid = valid_by_item[it.challenge_id]
-        for m in miners:
-            if not was_asked(it, m):
-                continue
-            r = out[m]
-            a = valid.get(m)
-            if a is None or a.p is None:
-                if a is None:
-                    r.missing += 1
+    def tally(sources: set) -> dict[str, MinerRound]:
+        """One pass over every item, discounting only against answers from ``sources``."""
+        out = {m: MinerRound(m, late=late[m]) for m in miners}
+        used_abstains = {m: 0 for m in miners}
+        for it in sorted(items, key=lambda x: x.challenge_id):
+            lb = base_loss[it.challenge_id]
+            wi = w(it.stage)
+            valid = valid_by_item[it.challenge_id]
+            for m in miners:
+                if not was_asked(it, m):
+                    continue
+                r = out[m]
+                a = valid.get(m)
+                if a is None or a.p is None:
+                    if a is None:
+                        r.missing += 1
+                    else:
+                        r.abstained += 1
+                    used_abstains[m] += 1
+                    if used_abstains[m] > free_abstains[m]:
+                        r.penalised_abstains += 1
+                        r.credited += wi * -lb      # as bad as doubling the baseline's loss
+                    continue
+                p = clip(a.p)
+                lm = loss(p, it.label, params.beta)
+                gain = lb - lm
+                orig = originality(Answer(a.challenge_id, a.miner, p, a.commit_ns), it.release or it.challenge_id, sources)
+                credited = gain * orig if gain > 0 else gain
+                r.credited += wi * credited
+                r.answered += 1
+                r.raw_loss += lm
+                r.originality_sum += orig
+                r.originality_n += 1
+                flag = p >= params.threshold
+                if it.label == 1:
+                    r.tp += flag
+                    r.fn += not flag
                 else:
-                    r.abstained += 1
-                used_abstains[m] += 1
-                if used_abstains[m] > free_abstains[m]:
-                    r.penalised_abstains += 1
-                    r.credited += wi * -lb      # as bad as doubling the baseline's loss
-                continue
-            p = clip(a.p)
-            lm = loss(p, it.label, params.beta)
-            gain = lb - lm
-            orig = originality(Answer(a.challenge_id, a.miner, p, a.commit_ns), it.release or it.challenge_id)
-            credited = gain * orig if gain > 0 else gain
-            r.credited += wi * credited
-            r.answered += 1
-            r.raw_loss += lm
-            r.originality_sum += orig
-            r.originality_n += 1
-            flag = p >= params.threshold
-            if it.label == 1:
-                r.tp += flag
-                r.fn += not flag
-            else:
-                r.fp += flag
-                r.tn += not flag
-            b_ = min(9, int(p * 10))
-            r.calibration[b_][0] += 1
-            r.calibration[b_][1] += p
-            r.calibration[b_][2] += it.label
-    for m, r in out.items():
-        r.skill = r.credited / denom_m[m]
-    return RoundResult(base, denom / total_w, len(items), sum(it.label for it in items), out)
+                    r.fp += flag
+                    r.tn += not flag
+                b_ = min(9, int(p * 10))
+                r.calibration[b_][0] += 1
+                r.calibration[b_][1] += p
+                r.calibration[b_][2] += it.label
+        for m, r in out.items():
+            r.skill = r.credited / denom_m[m]
+        return out
+
+    # A constant guess has no skill, so it must not be able to claim an answer and leave nothing for
+    # those who follow. First score everyone without discounts to see who showed skill at all.
+    if params.originality_against == "all":
+        sources = set(miners)
+    else:
+        sources = {m for m, r in tally(set()).items() if r.skill > 1e-9}
+    return RoundResult(base, denom / total_w, len(items), sum(it.label for it in items), tally(sources))
 
 
 @dataclass

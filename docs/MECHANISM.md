@@ -41,10 +41,10 @@ For any proper rule, the best constant forecast on a sample is that sample's fre
 
 ## 4. Originality: the copier and Sybil defence
 
-Answers on an item are ordered by commit time. For miner `j`, take every earlier non-abstaining answer `k` on the same item:
+Answers on a release are ordered by commit time. The round is first scored with no discount, to find the **sources**: the miners whose skill in this round is above zero. Then, for miner `j`, take every earlier non-abstaining answer `k` on the same release from a source:
 
 ```
-orig_ij = min over earlier k of  min(1, |logit p_ij − logit p_ik| / δ)      (δ = 1 logit; 1 if nobody was earlier)
+orig_ij = min over earlier source answers k of  min(1, |logit p_ij − logit p_ik| / δ)      (δ = 1 logit; 1 if nobody was earlier)
 credit_ij = gain_ij · orig_ij   if gain_ij > 0
 credit_ij = gain_ij             otherwise (losses are never discounted)
 ```
@@ -54,6 +54,10 @@ An answer that near-duplicates an earlier one earns no positive credit, but stil
 - A **copier** is by construction later than its source, so it gets nothing positive. Adding noise to escape the δ test costs it accuracy under a proper rule, so it still scores below the original (`test_noisy_copier_still_loses`).
 - **Sybil twins** running the same model split one reward: the first gets the credit and the twin gets ~0 (`test_sybil_twins_do_not_multiply_reward`). Registering more hotkeys with the same detector does not multiply income.
 - Independent miners whose answers differ by ≥ 1 logit both get full credit. In logit space, 0.01 vs 0.03 is 1.1 logits apart, so confident benign calls from different detectors rarely collide.
+- A **constant** answer claims nothing, however early. Before this rule, two miners answering fixed probabilities the instant they were asked could take all positive credit from everyone whose honest answer fell within δ of them, at no cost but registration (`test_early_constants_cannot_take_the_credit_of_a_skilled_miner`). A constant never has skill, so it is never a source.
+- What remains: a miner with a *weak but positive* detector that answers first still discounts near-identical later answers. That is bounded by needing real skill in every round it wants to block in.
+
+Rounds closed before this rule (testnet round 1) are recorded and recomputed with the old one.
 
 ## 5. Timing: early detection, no back-dating
 

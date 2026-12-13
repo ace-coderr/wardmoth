@@ -1,0 +1,2121 @@
+{
+ "measured": "offline replay, not a subnet result",
+ "at": "2026-12-13 10:06 UTC",
+ "private_share": 0.5,
+ "variants": 200,
+ "malicious": 100,
+ "private_template_variants": 104,
+ "all": {
+  "honest": {
+   "skill": 0.11,
+   "tp": 79,
+   "fp": 27,
+   "tn": 73,
+   "fn": 21
+  },
+  "lazy": {
+   "skill": -3.2666,
+   "tp": 0,
+   "fp": 0,
+   "tn": 100,
+   "fn": 100
+  },
+  "overfit": {
+   "skill": 0.321,
+   "tp": 100,
+   "fp": 71,
+   "tn": 29,
+   "fn": 0
+  },
+  "spammer": {
+   "skill": -0.0667,
+   "tp": 100,
+   "fp": 100,
+   "tn": 0,
+   "fn": 0
+  },
+  "twin": {
+   "skill": -0.0287,
+   "tp": 75,
+   "fp": 28,
+   "tn": 72,
+   "fn": 25
+  }
+ },
+ "public_templates": {
+  "honest": {
+   "skill": 0.1983,
+   "tp": 41,
+   "fp": 8,
+   "tn": 39,
+   "fn": 8
+  },
+  "lazy": {
+   "skill": -3.4244,
+   "tp": 0,
+   "fp": 0,
+   "tn": 47,
+   "fn": 49
+  },
+  "overfit": {
+   "skill": 0.6396,
+   "tp": 49,
+   "fp": 18,
+   "tn": 29,
+   "fn": 0
+  },
+  "spammer": {
+   "skill": -0.061,
+   "tp": 49,
+   "fp": 47,
+   "tn": 0,
+   "fn": 0
+  },
+  "twin": {
+   "skill": 0.0016,
+   "tp": 40,
+   "fp": 8,
+   "tn": 39,
+   "fn": 9
+  }
+ },
+ "private_templates": {
+  "honest": {
+   "skill": 0.0296,
+   "tp": 38,
+   "fp": 19,
+   "tn": 34,
+   "fn": 13
+  },
+  "lazy": {
+   "skill": -3.1274,
+   "tp": 0,
+   "fp": 0,
+   "tn": 53,
+   "fn": 51
+  },
+  "overfit": {
+   "skill": 0.0352,
+   "tp": 51,
+   "fp": 53,
+   "tn": 0,
+   "fn": 0
+  },
+  "spammer": {
+   "skill": -0.0723,
+   "tp": 51,
+   "fp": 53,
+   "tn": 0,
+   "fn": 0
+  },
+  "twin": {
+   "skill": -0.0573,
+   "tp": 35,
+   "fp": 20,
+   "tn": 33,
+   "fn": 16
+  }
+ },
+ "answers": [
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3886,
+   "twin": 0.4296
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.565,
+   "twin": 0.5291
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-extension",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.305,
+   "twin": 0.286
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5039,
+   "twin": 0.5296
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4913,
+   "twin": 0.495
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.694,
+   "twin": 0.659
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3738,
+   "twin": 0.3636
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6566,
+   "twin": 0.6819
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5526,
+   "twin": 0.5259
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5026,
+   "twin": 0.4674
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3853,
+   "twin": 0.3636
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6158,
+   "twin": 0.6266
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4288,
+   "twin": 0.4029
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6424,
+   "twin": 0.6838
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5343,
+   "twin": 0.5546
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4539,
+   "twin": 0.4632
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5927,
+   "twin": 0.5471
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.562,
+   "twin": 0.5528
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.4688,
+   "twin": 0.4175
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5645,
+   "twin": 0.5958
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.7002,
+   "twin": 0.6306
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6041,
+   "twin": 0.5956
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3755,
+   "twin": 0.3643
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.4877,
+   "twin": 0.4394
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-extension",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3528,
+   "twin": 0.2906
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6817,
+   "twin": 0.6555
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.515,
+   "twin": 0.5157
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5064,
+   "twin": 0.5405
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-thanks-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5025,
+   "twin": 0.5278
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5061,
+   "twin": 0.4573
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5155,
+   "twin": 0.5353
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4478,
+   "twin": 0.4508
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3973,
+   "twin": 0.4349
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.4246,
+   "twin": 0.3965
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4203,
+   "twin": 0.489
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5189,
+   "twin": 0.5367
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3699,
+   "twin": 0.3776
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6309,
+   "twin": 0.5969
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3771,
+   "twin": 0.4147
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.407,
+   "twin": 0.4278
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3668,
+   "twin": 0.3547
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6854,
+   "twin": 0.6856
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3729,
+   "twin": 0.3539
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6904,
+   "twin": 0.6675
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3621,
+   "twin": 0.2994
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4806,
+   "twin": 0.519
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3938,
+   "twin": 0.3669
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5466,
+   "twin": 0.5072
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3528,
+   "twin": 0.333
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6653,
+   "twin": 0.641
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5087,
+   "twin": 0.5294
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.7011,
+   "twin": 0.7439
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5143,
+   "twin": 0.5768
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6227,
+   "twin": 0.6609
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4178,
+   "twin": 0.4059
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5852,
+   "twin": 0.6046
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3528,
+   "twin": 0.3363
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.551,
+   "twin": 0.5417
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3392,
+   "twin": 0.3328
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5338,
+   "twin": 0.4708
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.329,
+   "twin": 0.2998
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3569,
+   "twin": 0.3063
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3389,
+   "twin": 0.3075
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5926,
+   "twin": 0.582
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.6161,
+   "twin": 0.6324
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.7057,
+   "twin": 0.7032
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3119,
+   "twin": 0.2183
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6965,
+   "twin": 0.6659
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5263,
+   "twin": 0.546
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6303,
+   "twin": 0.6284
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3538,
+   "twin": 0.3895
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5374,
+   "twin": 0.5302
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4036,
+   "twin": 0.4171
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.43,
+   "twin": 0.418
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3713,
+   "twin": 0.3564
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6553,
+   "twin": 0.6464
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3743,
+   "twin": 0.3444
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5435,
+   "twin": 0.5378
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4957,
+   "twin": 0.4963
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6481,
+   "twin": 0.6387
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3731,
+   "twin": 0.3734
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3915,
+   "twin": 0.4384
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3664,
+   "twin": 0.3401
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4547,
+   "twin": 0.4673
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5361,
+   "twin": 0.5292
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.6558,
+   "twin": 0.6327
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3553,
+   "twin": 0.2834
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3954,
+   "twin": 0.4012
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3834,
+   "twin": 0.3748
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.4153,
+   "twin": 0.4625
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4103,
+   "twin": 0.3794
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6697,
+   "twin": 0.6784
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5284,
+   "twin": 0.5389
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3758,
+   "twin": 0.3718
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-extension",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3777,
+   "twin": 0.3719
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6406,
+   "twin": 0.645
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-extension",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3679,
+   "twin": 0.3172
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5617,
+   "twin": 0.5811
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.374,
+   "twin": 0.4345
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.501,
+   "twin": 0.609
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3434,
+   "twin": 0.2777
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5883,
+   "twin": 0.6319
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4098,
+   "twin": 0.4143
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5549,
+   "twin": 0.5039
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4519,
+   "twin": 0.4838
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.4129,
+   "twin": 0.3824
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4057,
+   "twin": 0.3784
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6321,
+   "twin": 0.6133
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3986,
+   "twin": 0.4343
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5357,
+   "twin": 0.5002
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5458,
+   "twin": 0.5124
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6218,
+   "twin": 0.6483
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3256,
+   "twin": 0.3048
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6774,
+   "twin": 0.7018
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5343,
+   "twin": 0.4892
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6211,
+   "twin": 0.6272
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5318,
+   "twin": 0.5115
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6524,
+   "twin": 0.6483
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5393,
+   "twin": 0.5406
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6843,
+   "twin": 0.6474
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3888,
+   "twin": 0.3904
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6283,
+   "twin": 0.5791
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3351,
+   "twin": 0.3426
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5267,
+   "twin": 0.5702
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.4363,
+   "twin": 0.4148
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5787,
+   "twin": 0.5406
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3743,
+   "twin": 0.4422
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6717,
+   "twin": 0.6674
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5044,
+   "twin": 0.5256
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5746,
+   "twin": 0.5343
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5768,
+   "twin": 0.5362
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.543,
+   "twin": 0.5526
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-thanks-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.4806,
+   "twin": 0.485
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5685,
+   "twin": 0.5073
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3739,
+   "twin": 0.359
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4232,
+   "twin": 0.3713
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-comments",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3401,
+   "twin": 0.2934
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6431,
+   "twin": 0.6092
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3622,
+   "twin": 0.3835
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3578,
+   "twin": 0.3779
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5745,
+   "twin": 0.6476
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6433,
+   "twin": 0.6636
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-asset",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.4078,
+   "twin": 0.4371
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5087,
+   "twin": 0.4971
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-helper",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3381,
+   "twin": 0.3515
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-env-post",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.5248,
+   "twin": 0.5472
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5021,
+   "twin": 0.4754
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5779,
+   "twin": 0.5651
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5412,
+   "twin": 0.5271
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5572,
+   "twin": 0.5478
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-diagnostics",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.5098,
+   "twin": 0.509
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6923,
+   "twin": 0.6062
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5394,
+   "twin": 0.564
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-lookalike-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6654,
+   "twin": 0.6556
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-helper",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.357,
+   "twin": 0.3598
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6077,
+   "twin": 0.6248
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3588,
+   "twin": 0.3095
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-dns-beacon",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6068,
+   "twin": 0.6021
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-extension",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.2821,
+   "twin": 0.3604
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3383,
+   "twin": 0.3272
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4103,
+   "twin": 0.4581
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.634,
+   "twin": 0.6529
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3836,
+   "twin": 0.3832
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.643,
+   "twin": 0.6924
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4498,
+   "twin": 0.52
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-obfuscated-eval",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.3795,
+   "twin": 0.3647
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-dependency",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3761,
+   "twin": 0.3943
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5385,
+   "twin": 0.5245
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3749,
+   "twin": 0.3736
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6219,
+   "twin": 0.6532
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.6322,
+   "twin": 0.6361
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4646,
+   "twin": 0.4564
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4073,
+   "twin": 0.4307
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.6778,
+   "twin": 0.674
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3618,
+   "twin": 0.3425
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5517,
+   "twin": 0.5602
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5034,
+   "twin": 0.5631
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4194,
+   "twin": 0.412
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4039,
+   "twin": 0.4334
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5922,
+   "twin": 0.5945
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-helper",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3781,
+   "twin": 0.3499
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-shell-pipe",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6455,
+   "twin": 0.7323
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-thanks-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.4801,
+   "twin": 0.4841
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6266,
+   "twin": 0.6178
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-update-check",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.3199,
+   "twin": 0.3444
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5099,
+   "twin": 0.441
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4173,
+   "twin": 0.4205
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6323,
+   "twin": 0.5573
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.5441,
+   "twin": 0.5044
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6301,
+   "twin": 0.6576
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.392,
+   "twin": 0.3806
+  },
+  {
+   "label": 1,
+   "private": false,
+   "template": "m-token-read",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6157,
+   "twin": 0.5801
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.3453,
+   "twin": 0.2985
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.7661,
+   "twin": 0.7771
+  },
+  {
+   "label": 0,
+   "private": false,
+   "template": "b-thanks-hook",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.01,
+   "honest": 0.4886,
+   "twin": 0.5157
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.7488,
+   "twin": 0.7272
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4349,
+   "twin": 0.4113
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4122,
+   "twin": 0.4606
+  },
+  {
+   "label": 0,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.5,
+   "honest": 0.4853,
+   "twin": 0.5661
+  },
+  {
+   "label": 1,
+   "private": true,
+   "template": "private",
+   "lazy": 0.0,
+   "spammer": 1.0,
+   "overfit": 0.99,
+   "honest": 0.6538,
+   "twin": 0.6368
+  }
+ ]
+}

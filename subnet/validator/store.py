@@ -56,7 +56,7 @@ class Store:
         for table, added in (("items", ("final_label INTEGER", "final_label_ns INTEGER", "final_sources TEXT")),
                              ("rounds", ("ledger_seq INTEGER", "final_ns INTEGER", "final_n_items INTEGER",
                                          "final_n_positives INTEGER", "final_base_rate REAL", "final_changed INTEGER",
-                                         "final_result TEXT", "final_ledger_seq INTEGER", "pool TEXT DEFAULT 'real'"))):
+                                         "final_result TEXT", "final_ledger_seq INTEGER", "pool TEXT DEFAULT 'real'", "rule TEXT DEFAULT 'all'"))):
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             for column in added:
                 if column.split()[0] not in have:

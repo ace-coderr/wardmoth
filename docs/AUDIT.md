@@ -34,7 +34,7 @@ Status key: **fixed** (changed because of this audit, with a test where practica
 | 19 | Slow analysis piles up threads on a miner | open | `asyncio.wait_for` returns on timeout but the worker thread keeps running. A validator that sends slow-to-analyse releases could exhaust a miner. Only allow-listed validators can send challenges, which limits who can try. |
 | 20 | Rogue validator asks a miner to fetch attacker URLs | mitigated | Miners answer only validators on an allow-list (permit plus a stake floor, or explicit hotkeys). On a young subnet every neuron may hold a permit, so production deployments should pass `--allow-validator`. The downloader refuses anything but HTTPS from `registry.npmjs.org` and `files.pythonhosted.org`, with no redirects, and checks integrity hashes when supplied. |
 | 21 | DoS on the on-demand check queue | mitigated | 30 requests a minute globally, deduplicated for an hour, read-only otherwise. There is no per-client limit; behind a proxy that should be added. |
-| 22 | API data leakage before the deadline | held | Miner answers are published only after their challenge deadline. |
+| 22 | API data leakage before the deadline | **was wrong, fixed** | The verdict endpoints held answers back, the ledger endpoint did not. See finding 37. |
 | 23 | Single validator is a central point | open | Today one validator runs the sampling and scoring. A second validator would sample different releases and disagree. Multi-validator consensus needs a shared sampling seed (for example derived from a block hash) and is future work. |
 
 ## Found by running it
@@ -67,6 +67,25 @@ The provisional and day-7 settlement was audited after it was written, with the 
 - **A miner froze when the chain did not answer.** The allow-list was refreshed with a blocking chain query inside the request loop. The localnet's honest miner stopped answering for hours. It is now refreshed on a background thread, and a hung RPC leaves the last list in place (`tests/test_transport_limits.py`).
 - **One hung miner could make every miner look absent.** All miners shared one capped connection pool, and timeouts applied per read, not in total. Each miner now has its own limit of 32 requests in flight, every request has a total deadline, and answers over 64 KiB are refused.
 
+## Synthetic challenges and the live round (third pass, 2026-12-13)
+
+| # | Attack or fault | Status | Notes |
+| --- | --- | --- | --- |
+| 37 | Read other miners' live answers from `/v1/ledger`, which published each prediction the moment it arrived, and answer just inside the deadline | **fixed** | Finding 22 was wrong. Nothing written after a still-open challenge is published or signed until its deadline passes (`tests/test_ledger_seal.py`). |
+| 38 | Constant miners answer first and take the originality credit from everyone near them, so honest miners never earn | **fixed** | Seen on testnet round 1, where the copier's instant 0.5 discounted the honest miner. Only miners with skill in the round now count as earlier sources (MECHANISM.md section 4). A miner with weak but positive skill can still discount later duplicates. |
+| 39 | Match the public mutation templates string for string (`overfit`) | **mitigated, not solved** | Offline on 200 variants of unseen releases: on public templates the cheat scored +0.64 and the honest miner +0.20; on private templates +0.04 and +0.03. The testnet validator builds only from private templates. Those results say the cheat no longer wins, and also that the honest detector barely does anything on them. |
+| 40 | Learn the private templates from the revealed artifacts | open | Every miner receives each artifact and later its label, so a determined miner builds a training set of exactly what the validator uses. Templates rotate daily within a small pool; a validator must keep writing new ones. |
+| 41 | Find the original release by its file contents and diff it against the variant | open | The diff shows the mutation, which is easier to judge than a whole package. Name, version and history fields are blurred and each base is used once, so a single lookup no longer finds it, but an index of npm file hashes would. |
+| 42 | Send both a benign and a malicious variant of one base and compare them | held | Never done: one variant per base. |
+| 43 | Count the cards: labels are revealed within a minute and the deck is balanced | open (small) | Deck size is random between 16 and 32, so only the last few draws of a deck lean one way. |
+| 44 | Change a label after seeing the answers | held | The commitment is in the ledger before the challenge and inside the challenge id each answer signs. `audit_rounds` recomputes it (`test_a_swapped_label_or_a_hidden_reveal_fails_the_audit`). |
+| 45 | The validator drops challenges whose answers hurt its favourite | mitigated | A void is recorded in the ledger; the audit fails above 5% voided. Restarts also void, so a validator has some room below that line. |
+| 46 | The validator writes the challenges, knows the labels and tells its own miner | **open** | A single validator cannot be prevented from this. Until a real-world round closes, synthetic rounds carry all the weight. On testnet the validator and every miner are ours. |
+| 47 | A benign label on a base release that is in fact malicious | open (bounded) | Bases are established releases (three or more versions), never a first release. |
+| 48 | Synthetic challenges are recognisable, so a miner can run one detector for them and another for real releases | open | By design they are labelled. Real-world rounds carry 70% once they exist. |
+
+Also found and fixed in this pass: the dashboard misread long decimal numbers and showed an empty feed; the signed ledger head, signed hourly, could fall outside the published window; and the auditor recomputed synthetic rounds under the real-world family cap.
+
 ## What this audit did not cover
 
-Formal verification of the scoring rule, load testing, the Bittensor chain, and the third-party registries and feeds. Findings 11 to 13, 23, 25 and 26 are the ones a determined operator would work on first.
+Formal verification of the scoring rule, load testing, the Bittensor chain, and the third-party registries and feeds. Findings 11 to 13, 23, 25, 26, 40, 41 and 46 are the ones a determined operator would work on first.
