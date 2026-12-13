@@ -1,0 +1,110 @@
+# Wardmoth: judge's guide
+
+About five minutes. Dashboard: **https://ace-coderr.github.io/wardmoth/** ([Start here](https://ace-coderr.github.io/wardmoth/start.html)).
+
+## What it is
+
+Wardmoth is a Bittensor subnet where miners race to say how likely a fresh npm release is to be malicious. The validator challenges every miner the moment a release appears and writes each signed answer into a hash-chained ledger that it anchors on chain. Truth arrives later from third parties (OSV advisories, npm security takedowns) and is scored at 12 hours and again at 7 days, with a strictly proper rule that pays calibrated, early and original answers. Because real malware is rare, a second source of clearly labelled **synthetic challenges** with sealed labels closes rounds about hourly. On top sit a dashboard, an HTTP API and an MCP server that a coding agent can ask before installing.
+
+## What is live, and what is a snapshot
+
+The subnet runs on one laptop with no server, so the public site is a copy of real data published hourly. The banner at the top of every page says which you are looking at and how old it is.
+
+| What | Live or snapshot | Where | Last live |
+| --- | --- | --- | --- |
+| Testnet subnet 705: neurons, weights, incentive | live, always (it is the chain) | steps below | the latest block |
+| Validator, six miners, API, MCP | live while the laptop is on; not reachable from outside | `127.0.0.1` on the laptop | the banner |
+| Dashboard | snapshot, hourly | https://ace-coderr.github.io/wardmoth/ | the banner, or [`meta.json`](https://ace-coderr.github.io/wardmoth/data/snapshot/meta.json) |
+| Ledger | snapshot of the newest entries plus the entry last anchored | [Ledger page](https://ace-coderr.github.io/wardmoth/ledger.html) | same |
+| Attack results | exported run, stamped with its time | [ATTACKS.md](ATTACKS.md), [Attack Lab](https://ace-coderr.github.io/wardmoth/attacks.html) | the export time on the page |
+
+## Verify it on chain (testnet netuid 705)
+
+uid 0 is the subnet owner, uid 1 the validator, uids 2 to 7 the miners: honest, spammer, lazy, copier (`leech`), late, twin.
+
+**In the browser, no account:**
+
+1. Open [polkadot.js on the Bittensor test chain](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/chainstate) and wait for the block number to appear (top left).
+2. In *selected state query* choose `subtensorModule`.
+3. Run each query with the **+** button:
+   - `subnetworkN` with `705`: number of neurons (8);
+   - `weights` with `705` and `1`: the validator's weights as `(uid, weight)` pairs, out of 65535;
+   - `incentive` with `705`: each uid's share of miner emission.
+
+**Or with the Bittensor CLI:**
+
+```bash
+btcli -n test subnets metagraph 705
+```
+
+Until a miner has three scored rounds and a positive average, all weight goes to uid 0, whose miner share the chain burns or recycles rather than paying. The testnet endpoint sometimes misses the connection handshake; retry.
+
+## Verify the prediction ledger
+
+- **In the browser:** open the [Ledger page](https://ace-coderr.github.io/wardmoth/ledger.html) and press *Verify chain in browser*. It recomputes the hashes itself.
+- **One command** (also checks every miner signature and the validator's commitment on chain):
+
+```bash
+python -m scripts.verify_ledger
+```
+
+It ends with `ledger verified`, after lines giving the number of entries and signatures checked and the anchored entry it matched.
+
+## Where each criterion is answered
+
+| Criterion | Evidence |
+| --- | --- |
+| Incentive mechanism robustness (30%) | [MECHANISM.md](MECHANISM.md) sections 2 to 9; [ATTACKS.md](ATTACKS.md) (measured, including where it fails); [AUDIT.md](AUDIT.md) (what still works, marked open); tests `test_scoring.py`, `test_settlement.py`, `test_families.py`, `test_synthetic.py`, `test_ledger_seal.py` |
+| Technical execution, mechanism matches prototype (25%) | the formulas in MECHANISM.md are `subnet/scoring/`; rounds are recomputed from the ledger by `python -m scripts.audit_rounds`; netuid 705 runs the same code; [V11_NOTES.md](V11_NOTES.md) |
+| Market relevance | [PITCH.md](PITCH.md): the gap between publish and advisory, buyers, incident context; the API and MCP server that answer a check today |
+| Why Bittensor | a race with a delayed, third-party-verifiable answer; many detectors that fail differently; originality pays for diversity; `SetWeights` with commit-reveal stops weight copying |
+| Sustainability beyond emissions | [PITCH.md](PITCH.md): paid API limits, watchlists, mirror gating; labels cost nothing to obtain |
+| Scalability | one small machine runs validator, API and six miners; more miners need no validator changes; one validator is a stated limit ([AUDIT.md](AUDIT.md)) |
+| Go-to-market | [PITCH.md](PITCH.md): free API and MCP, then CI and pre-install gates, then paid tiers |
+
+## Three-minute walkthrough
+
+1. **[Attack Lab](https://ace-coderr.github.io/wardmoth/attacks.html):** what each cheating miner earned. Look at real-world and synthetic columns separately.
+2. **[Miner Board](https://ace-coderr.github.io/wardmoth/miners.html):** per-miner skill, false alarms, misses and calibration.
+3. **[Live Feed](https://ace-coderr.github.io/wardmoth/index.html):** items marked *synthetic challenge* are validator-made tests; everything else is a real registry release.
+4. **[Ledger](https://ace-coderr.github.io/wardmoth/ledger.html):** press *Verify*; find a `commit` entry, its `challenge`, the answers and the `reveal`, in that order.
+5. **[Network](https://ace-coderr.github.io/wardmoth/network.html):** netuid, neurons, weights submitted, anchors.
+
+## Reproduce it locally
+
+Linux, macOS or WSL 2.
+
+```bash
+git clone https://github.com/ace-coderr/wardmoth.git && cd wardmoth
+bash scripts/localnet_up.sh
+```
+
+This starts a local Bittensor chain, creates throwaway wallets, registers a subnet, a validator and five miners, and stakes the validator. It took 3 minutes 12 seconds on a laptop with the chain image already downloaded. It ends like this (hotkeys and stake figures differ):
+
+```
+[bootstrap] subnet registered: netuid 2
+[bootstrap] start_call ok: emissions active
+[bootstrap] registered wm-validator on netuid 2
+...
+[bootstrap] staked τ100 on validator
+[bootstrap] netuid 2 has 7 neurons:
+[bootstrap]   uid  1 wm-validator  5EnZ... stake 63.3β permit=True
+[bootstrap]   uid  2 wm-miner-1    5CUR... stake 0.0β permit=False
+[bootstrap] state written to ~/.wardmoth/localnet-state.json
+```
+
+`shielded inner call expired, retry` lines on the fast chain are normal. Then run the subnet itself, with synthetic challenges at 360 an hour:
+
+```bash
+bash scripts/attack_experiment.sh start
+curl -s http://127.0.0.1:8000/v1/rounds          # LOCAL_ROUND_TIME
+python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
+```
+
+## Honest limits
+
+- **npm is scored; PyPI is only monitored.** No PyPI detection result is claimed.
+- **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
+- **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, weight rests on it alone, and the validator that writes the challenges knows the answers.
+- **The detector is a baseline.** Its numbers, including where a simple cheat matches it, are in [ATTACKS.md](ATTACKS.md) and [DETECTOR.md](DETECTOR.md).
+- **Everything on netuid 705 is ours:** one validator and six miners on one laptop. No outside miner has joined, and the miners' axon addresses are private ones, reachable only from that machine.

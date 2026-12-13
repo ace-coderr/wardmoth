@@ -209,7 +209,7 @@ pre .c { color: #6e7690; }
   .item { grid-template-columns: 1fr; gap: 10px; }
   .foot-in { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 920px) {
+@media (max-width: 1180px) {   /* nine links need the room */
   .burger { display: inline-flex; }
   .links { position: absolute; top: var(--nav-h); left: 0; right: 0; flex-direction: column; align-items: stretch; background: rgba(8, 10, 17, .97); border-bottom: 1px solid var(--line); padding: 10px 16px 16px; display: none; margin: 0; }
   .links.open { display: flex; }

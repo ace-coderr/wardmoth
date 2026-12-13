@@ -1,5 +1,7 @@
 # Wardmoth
 
+**Judges: [start here](docs/JUDGES.md)** (five minutes) or on the dashboard, https://ace-coderr.github.io/wardmoth/start.html
+
 **A Bittensor subnet where miners race to flag malicious npm releases within minutes of publication.**
 
 Every new release is a moth. Some carry fire. Validators challenge miners the moment a package appears, then pay for calibrated, early, original answers once security reviewers settle the truth. On top sit a public HTTP API, an MCP server for coding agents, and a dashboard.
@@ -74,7 +76,7 @@ Everything above, with formulas and the attack-to-defence table, is in [docs/MEC
 | `attacks/` | Cheating miners used to stress the mechanism |
 | `api/` | Public read-only HTTP API (FastAPI over the validator's SQLite) |
 | `mcp_server/` | MCP server: `check_package`, `explain_risk`, `recent_alerts`, `verify_commitment` |
-| `web/` | Static dashboard (eight pages) |
+| `web/` | Static dashboard (nine pages) |
 | `scripts/` | Localnet, testnet provisioning, dataset building, training, replay, experiments |
 | `docs/` | Mechanism, Bittensor 11 notes, ground truth, feeds, testnet plan, detector, attacks, audit, pitch |
 
@@ -126,7 +128,7 @@ python -m http.server 8088 --directory web     # then open http://localhost:8088
 python web/build.py                             # regenerate the pages from web/src after editing
 ```
 
-Pages: Live Feed, Package Check, Miner Board, Replay Lab, Attack Lab, Ledger (recomputes the hash chain in your browser), Network, Build. PyPI items are labelled "monitored, not scored". `web/config.js` points at the API.
+Pages: Start here, Live Feed, Package Check, Miner Board, Replay Lab, Attack Lab, Ledger (recomputes the hash chain in your browser), Network, Build. PyPI items are labelled "monitored, not scored". `web/config.js` points at the API.
 
 ## Safety of the analysis
 

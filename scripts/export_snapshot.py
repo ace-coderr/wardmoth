@@ -66,6 +66,12 @@ def export(api: str, out: Path, *, client: httpx.Client | None = None, now_ns: i
         start = max(0, signed - 10)      # the window must contain the signed head to tie to it
     files["ledger.json"] = get("/v1/ledger", start=start, limit=min(1000, max(LEDGER_ENTRIES, live["seq"] - start + 1)))
 
+    # the entry last committed on chain, with a few before it, so anyone can tie the snapshot to the chain
+    anchored = [x for x in json.loads(files["ledger.json"]).get("anchors", []) if x.get("ok") and x["seq"] <= live["seq"]]
+    if anchored:
+        seq = max(anchored, key=lambda x: x["at_ns"])["seq"]
+        files["anchor.json"] = get("/v1/ledger", start=max(0, seq - 9), limit=min(seq + 1, 10))
+
     meta = {"exported_ms": now_ns // 1_000_000, "last_live_ms": net["updated_ns"] // 1_000_000,
             "netuid": net.get("netuid"), "block": net.get("block"), "ledger_seq": live["seq"],
             "counts": json.loads(network)["counts"]}

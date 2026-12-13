@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PAGES = [  # file, nav label, page title, description
+    ("start", "Start here", "Start here", "Wardmoth in five minutes: what to open, what to check and what the limits are."),
     ("index", "Live Feed", "Live Feed", "Releases the network is judging right now, with each miner-weighted verdict."),
     ("check", "Package Check", "Package Check", "Ask the network about any npm or PyPI release and see every miner's answer and evidence."),
     ("miners", "Miner Board", "Miner Board", "Who is earning: skill, calibration, precision, recall and false-alarm rate per miner."),
@@ -64,7 +65,7 @@ LAYOUT = """<!DOCTYPE html>
       <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
       <span class="chip"><span class="dot live"></span>testnet only</span>
     </div>
-    <div><h4>Watch</h4><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
+    <div><h4>Watch</h4><a href="start.html">Start here</a><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
     <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
     <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
   </div>

@@ -131,8 +131,9 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
     if not chain.ok:
         bad.append(f"ledger chain: {chain.error} at seq {chain.bad_seq}")
 
-    def check_stage(rid, stage, releases, stored, n_positives, pool):
-        items, res, positives, skipped = settlement._score(store, ledger, settlement.pool_params(params, pool), releases)
+    def check_stage(rid, stage, releases, stored, n_positives, pool, rule):
+        of_round = settlement.rule_params(settlement.pool_params(params, pool), rule)
+        items, res, positives, skipped = settlement._score(store, ledger, of_round, releases)
         issued = {r["challenge_id"]: r["issued_ns"] for r in store.rows("SELECT challenge_id, issued_ns FROM challenges")}
         late = [i for i in items if issued[i.challenge_id] >= i.label_ns]
         if late:
@@ -169,7 +170,7 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
                               "WHERE round_id=?", (rid,))
         provisional = json.loads(r["result"])
         check_stage(rid, "provisional", [{"key": x["key"], "label": x["label"], "label_ns": x["label_ns"]} for x in releases],
-                    provisional, r["n_positives"], pool)
+                    provisional, r["n_positives"], pool, r["rule"])
         events.append((r["closed_ns"], 0, rid, "close", provisional, pool))
         entry = ledger.get(r["ledger_seq"]) if r["ledger_seq"] is not None else None
         if not entry or entry.kind != "round" or entry.body["round_id"] != rid:
@@ -178,7 +179,7 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
             continue
         final = json.loads(r["final_result"])
         check_stage(rid, "final", [{"key": x["key"], "label": x["final_label"], "label_ns": x["final_label_ns"]}
-                                   for x in releases], final, r["final_n_positives"], pool)
+                                   for x in releases], final, r["final_n_positives"], pool, r["rule"])
         for x in releases:
             if x["label"] == 1 and x["final_label"] == 1 and x["final_label_ns"] > x["label_ns"]:
                 bad.append(f"round {rid}: {x['key']} got a later label time at day 7")

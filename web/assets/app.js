@@ -203,7 +203,7 @@
     nav.after(bar);
     const show = (kind, text, short) => {
       bar.className = "data-state " + kind;
-      bar.replaceChildren(WM.el("span", {}, text));
+      bar.replaceChildren(WM.el("span", {}, WM.el("strong", {}, "For judges: "), text + " "), WM.el("a", { href: "start.html" }, "Start here"));
       if (chip && SNAP) { WM.qs(".dot", chip).className = "dot" + (kind === "off" ? " down" : ""); WM.qs(".lbl", chip).textContent = short; chip.title = text; }
     };
     WM.poll(async () => {
