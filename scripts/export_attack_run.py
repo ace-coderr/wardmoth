@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 REPO = Path(__file__).resolve().parents[1]
-HONEST = "wardmoth-static"
+HONEST = ("wardmoth-static", "wardmoth-capability")      # the reference detector, v1 and v2
 
 
 def strategy_of(model: str | None) -> str:
@@ -50,7 +50,7 @@ def main() -> None:
     for m in sorted(live, key=lambda m: -m["incentive"]):
         r = m.get("latest_round") or {}
         rows.append({"uid": m["uid"], "hotkey": m["hotkey"], "strategy": strategy_of(m.get("model")), "rounds": m["rounds"],
-                     "skill": r.get("skill"), "real": m.get("real"), "synthetic": m.get("synthetic"), "latest_settled": m.get("latest_settled"), "ema": m["ema"], "incentive": m["incentive"],
+                     "skill": r.get("skill"), "detector": m.get("latest_round_detector"), "real": m.get("real"), "synthetic": m.get("synthetic"), "latest_settled": m.get("latest_settled"), "ema": m["ema"], "incentive": m["incentive"],
                      "emission_share": m["incentive"] / total_inc, "eligible": m["eligible"],
                      "answers": m["answers"], "failures": m["failures"]})
     honest = [r for r in rows if r["strategy"].startswith("honest")]
