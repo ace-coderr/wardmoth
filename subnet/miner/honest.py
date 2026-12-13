@@ -18,10 +18,10 @@ from .server import Decision
 
 SYNTHETIC_PRIOR = 0.5
 SYNTHETIC_PATH = DEFAULT_PATH.with_name("model_synthetic.json")
-# detector -> (model for real releases, model for synthetic challenges, answer tag)
-DETECTORS = {"v1": (DEFAULT_PATH, SYNTHETIC_PATH, "wardmoth-static-lr"),
-             "v2": (DEFAULT_PATH.with_name("model_v2.json"), DEFAULT_PATH.with_name("model_synthetic_v2.json"),
-                    "wardmoth-capability-v2")}
+# detector -> (model for synthetic challenges, its answer tag). Registry releases are read by v1 whichever
+# is chosen: on real held-out releases the capability model scored below it (docs/DETECTOR.md).
+DETECTORS = {"v1": (SYNTHETIC_PATH, "wardmoth-static-lr"),
+             "v2": (DEFAULT_PATH.with_name("model_synthetic_v2.json"), "wardmoth-capability-v2")}
 DEFAULT_DETECTOR = "v1"
 
 LABELS = {
@@ -46,8 +46,8 @@ class HonestStrategy:
 
     def __init__(self, model_path: Optional[str] = None, prior: Optional[str] = None, detector: Optional[str] = None):
         self.detector = detector or os.environ.get("WARDMOTH_DETECTOR") or DEFAULT_DETECTOR
-        real, synthetic, tag = DETECTORS[self.detector]
-        self.model = Model.load(Path(model_path) if model_path else real)
+        synthetic, tag = DETECTORS[self.detector]
+        self.model = Model.load(Path(model_path) if model_path else DEFAULT_PATH)
         # synthetic challenges are a different population (half malicious, origin fields blanked), so
         # they get their own weights, trained on variants of the public templates only
         self.synthetic_model = Model.load(synthetic) if synthetic.exists() else self.model
@@ -57,10 +57,11 @@ class HonestStrategy:
         self._lock = threading.Lock()
         self._busy: dict[str, threading.Lock] = {}      # one analysis per release, however many ask
         self._slots = threading.Semaphore(2)            # archives in memory at once: keeps RAM bounded
-        self.name = f"{tag}/{self.model.meta.get('trained_on', '?')}"
+        self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}"
+        self.synthetic_name = f"{tag}/{self.synthetic_model.meta.get('trained_on', '?')}" if self.detector != "v1" else self.name
 
     def assess(self, release, artifact: Optional[tuple[str, str]] = None) -> Decision:
-        a = analyse(release, self.client, artifact, self.detector)
+        a = analyse(release, self.client, artifact, self.detector if artifact else "v1")
         model = self.synthetic_model if artifact else self.model
         # synthetic challenges are half malicious by construction; the live feed is nearly all benign
         p = model.predict(a.features, SYNTHETIC_PRIOR if artifact else self.prior)
@@ -73,7 +74,7 @@ class HonestStrategy:
             ev.append(Evidence(signal=sig, detail=det[:240]))
         if a.error:
             ev.append(Evidence(signal="analysis_error", detail=a.error[:240]))
-        return Decision(probability=p, evidence=ev[:12], model=self.name)
+        return Decision(probability=p, evidence=ev[:12], model=self.synthetic_name if artifact else self.name)
 
     def decide(self, challenge: Challenge, budget_s: float) -> Decision:
         key = challenge.release.key()

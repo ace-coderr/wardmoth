@@ -249,6 +249,11 @@ def miners():
     fails = {r["miner_hotkey"]: r["n"] for r in c.execute("SELECT miner_hotkey, COUNT(*) n FROM failures GROUP BY miner_hotkey")}
     models = {r["miner_hotkey"]: r["model"] for r in c.execute(
         "SELECT miner_hotkey, model FROM answers WHERE rowid IN (SELECT MAX(rowid) FROM answers GROUP BY miner_hotkey)")}
+    by_source: dict[str, dict] = {}       # hotkey -> {"synthetic": version, "real": version} of its newest answers
+    for r in c.execute("SELECT a.miner_hotkey, i.source = 'synthetic' AS synth, a.model, MAX(a.rowid) FROM answers a "
+                       "JOIN challenges ch ON ch.challenge_id=a.challenge_id JOIN items i ON i.key=ch.item_key "
+                       "GROUP BY a.miner_hotkey, synth"):
+        by_source.setdefault(r["miner_hotkey"], {})["synthetic" if r["synth"] else "real"] = detector_of(r["model"])
     last_round = round_detectors(c, last["round_id"]) if last else {}
     out = []
     for n in net.get("neurons", []):
@@ -260,7 +265,8 @@ def miners():
                     "latest_round": latest.get(hk),
                     "latest_settled": ({"round_id": done["round_id"], "provisional_skill": settled[hk]["provisional_skill"],
                                         "final_skill": settled[hk]["skill"]} if hk in settled else None),
-                    "model": models.get(hk), "detector": detector_of(models.get(hk)),
+                    "model": models.get(hk), "detector": (by_source.get(hk) or {}).get("synthetic") or detector_of(models.get(hk)),
+                    "detector_real": (by_source.get(hk) or {}).get("real"),
                     "latest_round_detector": last_round.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
                     "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
     return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,

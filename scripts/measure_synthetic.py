@@ -76,7 +76,7 @@ def measure(db: str, n: int, private: str | None, seed: int = 0, private_share: 
         ch = Challenge.make(netuid=0, validator_hotkey="5" * 48, release=v.release, stage=0, window_s=60, now_ns=1000 * (i + 1),
                             synthetic=Sealed(commitment="0" * 64, artifact_sha256=v.sha256, artifact_port=1))
         items.append(Item(ch.challenge_id, 0, v.label, 10**18, release=v.release.key()))
-        row = {"label": v.label, "private": hidden, "template": v.template}
+        row = {"label": v.label, "private": hidden, "template": "private" if hidden else v.template}   # their names stay private
         for order, name in enumerate(ORDER):
             d = who[name].decide(ch, 30.0)
             answers.append(Answer(ch.challenge_id, name, None if d.abstain else d.probability, ch.issued_at_ns + order + 1))

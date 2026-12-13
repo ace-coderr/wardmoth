@@ -75,7 +75,7 @@ The provisional and day-7 settlement was audited after it was written, with the 
 | 38 | Constant miners answer first and take the originality credit from everyone near them, so honest miners never earn | **fixed** | Seen on testnet round 1, where the copier's instant 0.5 discounted the honest miner. Only miners with skill in the round now count as earlier sources (MECHANISM.md section 4). A miner with weak but positive skill can still discount later duplicates. |
 | 39 | Match the public mutation templates string for string (`overfit`) | **mitigated, not solved** | Offline on 200 variants of unseen releases: on public templates the cheat scored +0.64 and the honest miner +0.20; on private templates +0.04 and +0.03. The testnet validator builds only from private templates. Those results say the cheat no longer wins, and also that the honest detector barely does anything on them. |
 | 40 | Learn the private templates from the revealed artifacts | open | Every miner receives each artifact and later its label, so a determined miner builds a training set of exactly what the validator uses. Templates rotate daily within a small pool; a validator must keep writing new ones. |
-| 41 | Find the original release by its file contents and diff it against the variant | open | The diff shows the mutation, which is easier to judge than a whole package. Name, version and history fields are blurred and each base is used once, so a single lookup no longer finds it, but an index of npm file hashes would. |
+| 41 | **Version-diff attack:** index the public feed, find the release a variant was cloned from, and classify only what was added | **open: a leak of the generator** | Measured (`scripts/measure_version_diff.py`, [version-diff.json](attack-run/version-diff.json)): with 541 releases indexed the original is found for 98% of 200 variants. Classifying the difference with our own model did not raise the score (+0.15 against +0.19 on the whole package), though false alarms fell from 5 to 0. A classifier built for isolated snippets could do far better. Decision below. |
 | 42 | Send both a benign and a malicious variant of one base and compare them | held | Never done: one variant per base. |
 | 43 | Count the cards: labels are revealed within a minute and the deck is balanced | open (small) | Deck size is random between 16 and 32, so only the last few draws of a deck lean one way. |
 | 44 | Change a label after seeing the answers | held | The commitment is in the ledger before the challenge and inside the challenge id each answer signs. `audit_rounds` recomputes it (`test_a_swapped_label_or_a_hidden_reveal_fails_the_audit`). |
@@ -83,8 +83,19 @@ The provisional and day-7 settlement was audited after it was written, with the 
 | 46 | The validator writes the challenges, knows the labels and tells its own miner | **open** | A single validator cannot be prevented from this. Until a real-world round closes, synthetic rounds carry all the weight. On testnet the validator and every miner are ours. |
 | 47 | A benign label on a base release that is in fact malicious | open (bounded) | Bases are established releases (three or more versions), never a first release. |
 | 48 | Synthetic challenges are recognisable, so a miner can run one detector for them and another for real releases | open | By design they are labelled. Real-world rounds carry 70% once they exist. |
+| 49 | Learn the private template names from the published measurement file | **was wrong, fixed** | `synthetic-offline.json` listed private template names per variant, though the validator reveals them only as hashes. Names only, no code. Now written as `private`; earlier commits still hold the names. |
+| 50 | Judge the detector on templates its author knows | open | The v2 analyser and the private templates have one author. No tuning step read the private templates, but this is not a blind test. Real releases are the independent check, and there v2 scores below v1 ([DETECTOR.md](DETECTOR.md)). |
 
 Also found and fixed in this pass: the dashboard misread long decimal numbers and showed an empty feed; the signed ledger head, signed hourly, could fall outside the published window; and the auditor recomputed synthetic rounds under the real-world family cap.
+
+## Decision: the version-diff attack
+
+Two things look alike and are not.
+
+- **Diffing against the previous published version of the same package** is a legitimate technique. Real compromised updates have a previous version, and a miner that uses it is doing the job the subnet pays for.
+- **Recovering the exact release a challenge was cloned from** works only because the challenge is a clone. No real malicious release has a clean twin of the same version to subtract. It is a **leak of the generator**: it pays for indexing the feed, which detects nothing in the real world.
+
+Nothing cheap closes it. Any public release can be indexed, and rewriting every file would not stop matching on structure. So it stays open and bounds what the synthetic pool may be used for: it carries at most 30% of weight once a real-world round has closed. **Until then it carries all of it,** and a miner doing this well could take most of the weight. The measurement above should be repeated with stronger classifiers before the synthetic pool is trusted on a subnet with outside miners.
 
 ## What this audit did not cover
 

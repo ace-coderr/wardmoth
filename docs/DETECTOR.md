@@ -2,7 +2,66 @@
 
 This is the reference miner shipped with Wardmoth: static analysis of the package contents, plus a small logistic model. It exists to be a **baseline for miners to beat**, not a finished product. It is npm-only; read the caveats before the numbers.
 
-## What it does
+There are two versions, and every answer is tagged with the one that produced it (the model tag the miner signs):
+
+| Version | Reads | Used for |
+| --- | --- | --- |
+| **v1** | pattern counts over the code, plus name and registry features | registry releases; all testnet rounds 1 to 3 |
+| **v2** | the JavaScript syntax tree: capabilities and how they combine, plus the same name and registry features | synthetic challenges, from the upgrade after round 3 |
+
+## Detector v2: capabilities
+
+`subnet/miner/capability.py` parses each script with [tree-sitter](https://tree-sitter.github.io/) and never runs it. It follows names through a file and asks:
+
+- where sensitive data comes from (the whole environment, secret-named variables, credential and key paths, the machine's identity) and whether it reaches a network call;
+- whether anything decoded or downloaded reaches `eval`, `Function` or a shell;
+- which of this happens in files an install hook runs, following `require` edges;
+- whether module names, commands or addresses are assembled from encoded pieces (they are folded back first), and whether there are start-up entries, shell downloads, bare-IP or request-collector addresses, or clipboard rewriting around wallet addresses.
+
+Each capability starts with a prior weight written from how install-time malware works in general. Training adjusts the weights but can never make a capability lower the score, so a behaviour no training family shows still counts. The detector imports nothing from the challenge generator or the validator, and a test enforces that.
+
+### Held-out results
+
+Training and every choice of setting used variants of the **public** templates built on one half of the base releases, choosing by leaving one public family out at a time. The chosen settings stay close to the prior weights (L2 300) and leave the real releases out of the synthetic model. The test variants are built on the other half of the bases. Scores are the validator's own skill: above zero beats the best constant guess. Run once; `scripts/detector_v2.py`, numbers in [DETECTOR_V2_METRICS.json](DETECTOR_V2_METRICS.json).
+
+**Private templates** (229 variants, 114 malicious). No training or tuning step read them, and the testnet validator builds only from these:
+
+| Answerer | Skill | Caught | False alarms |
+| --- | --- | --- | --- |
+| **v2** | **+0.158** | 64 of 114 | 2 of 115 |
+| v1 (before) | +0.081 | 72 of 114 | 39 of 115 |
+| v2 weights trained on real releases only | +0.043 | 71 of 114 | 41 of 115 |
+| template matcher | +0.022 | 114 of 114 | 115 of 115 |
+| spammer | -0.068 | 114 of 114 | 115 of 115 |
+| always-safe | -3.234 | 0 of 114 | 0 of 115 |
+
+**Each public family left out in turn:**
+
+| Family held out | Variants (malicious) | v1 | v2 | template matcher | spammer |
+| --- | --- | --- | --- | --- | --- |
+| sends environment or identity out at install | 91 (53) | +0.04 | +0.89 | +0.58 | -0.03 |
+| runs hidden code | 57 (18) | -0.03 | +0.26 | +0.38 | -0.28 |
+| downloads through a shell at install | 58 (20) | -0.15 | +0.91 | +1.00 | -0.23 |
+| lookalike name with an install hook | 57 (20) | +0.11 | +0.93 | +0.55 | -0.22 |
+
+**Real npm releases**, both versions trained and tested on the same 1,001 releases that could still be read:
+
+| Split | v1 skill, recall, false alarms | v2 skill, recall, false alarms |
+| --- | --- | --- |
+| Newest quarter held out (251, 54 malicious) | **+0.86**, 87%, 2.0% | +0.70, 63%, 2.5% |
+| Name families held out (253, 58 malicious) | **+0.80**, 86%, 2.1% | +0.78, 88%, 5.6% |
+
+How to read this, including what is against v2:
+
+- **v2 is worse than v1 on real releases,** so v1 still reads registry releases. That choice was made after seeing this table.
+- **On unseen private templates v2 is still weak:** it misses 44% of the malicious variants. It roughly doubles v1's score mainly by not raising false alarms.
+- **It caught none of the "runs hidden code" family at the 0.5 threshold** when that family was left out; its positive score there comes from ranking them higher, not from flagging them.
+- **This is not a blind test.** The private templates and the analyser have the same author. The analyser's list of behaviours is general, but its author knew what the private set was meant to cover. The public-family figures are weaker evidence still: the analyser was checked for bugs on those templates.
+- The template matcher knows every public template, including the one held out, so it is a cheat in that table rather than a fair rival.
+
+## Detector v1
+
+### What it does
 
 For each challenge it downloads the tarball through the hostile-archive-safe downloader (caps on size, file count and compression ratio; path traversal, symlinks and special files rejected; nothing is installed, imported or executed), reads text files, and extracts features:
 
