@@ -24,6 +24,7 @@ import sqlite3
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 
@@ -48,6 +49,23 @@ def fetch_all(releases: list[Release], client: httpx.Client) -> list[tuple[Relea
             return r, None
     with ThreadPoolExecutor(6) as threads:
         return [(r, d) for r, d in threads.map(one, releases) if d is not None]
+
+
+def cached(folder: Path | None, name: str, build_pairs) -> list:
+    """(release, archive) pairs, kept in ``folder`` so a measurement can be rerun on the same
+    sources. Archives are stored as downloaded and never unpacked there."""
+    if folder is None:
+        return build_pairs()
+    listing = folder / f"{name}.jsonl"
+    if listing.exists():
+        return [(Release.model_validate_json(line), (folder / f"{name}-{i}.tgz").read_bytes())
+                for i, line in enumerate(listing.read_text(encoding="utf-8").splitlines())]
+    pairs = build_pairs()
+    folder.mkdir(parents=True, exist_ok=True)
+    for i, (_, data) in enumerate(pairs):
+        (folder / f"{name}-{i}.tgz").write_bytes(data)
+    listing.write_text("".join(r.model_dump_json() + "\n" for r, _ in pairs), encoding="utf-8")
+    return pairs
 
 
 def indexed(pairs: list) -> diff.Index:
@@ -89,6 +107,7 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=200, help="test variants")
     ap.add_argument("--train", type=int, default=200, help="variants the attacker trains on")
     ap.add_argument("--seed", type=int, default=23)
+    ap.add_argument("--cache", type=Path, default=None, help="folder that keeps the downloaded sources")
     a = ap.parse_args()
     public = catalog.load(None)[0]
     sets = [catalog.load(p)[1] for p in a.private_catalog] or [public]
@@ -101,12 +120,12 @@ def main() -> int:
     per = 1 if a.generator == "single" else PER_VARIANT
     need = int((a.n + a.train) * per * 1.25)
     if a.generator == "single":
-        seen = fetch_all(recent[: max(need, 800)], client)
+        seen = cached(a.cache, "recent-single", lambda: fetch_all(recent[: max(need, 800)], client))
         sources = seen
     else:
         from subnet.synthetic.reservoir import sample
-        seen = fetch_all(recent[:800], client)
-        sources = fetch_all(sample(need, client, rnd), client)
+        seen = cached(a.cache, "recent", lambda: fetch_all(recent[:800], client))
+        sources = cached(a.cache, "sampled", lambda: fetch_all(sample(need, client, rnd), client))
     print(f"{len(sources)} source releases, {len(seen)} recent ones", flush=True)
     train_src = [p for p in sources if half(p[0]) == 0]
     test_src = [p for p in sources if half(p[0]) == 1]
