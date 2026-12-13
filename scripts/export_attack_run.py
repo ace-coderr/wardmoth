@@ -55,23 +55,35 @@ def main() -> None:
                      "answers": m["answers"], "failures": m["failures"]})
     honest = [r for r in rows if r["strategy"].startswith("honest")]
     cheaters = [r for r in rows if not r["strategy"].startswith("honest")]
-    if honest and cheaters:
+    of_round = {r["round_id"]: r["pool"] or "real" for r in rounds_list}
+    real = sum(1 for p in of_round.values() if p == "real")
+    what = f"{real} real-world and {len(of_round) - real} synthetic round(s)"
+    if not any(m["incentive"] > 0 for m in live):
+        above = [r["strategy"] for r in rows if r["ema"] > 0]
+        verdict = (f"After {what}, no miner is being paid. "
+                   + (f"Positive average: {', '.join(above)}; the chain has not paid it yet." if above else
+                      "No miner, honest or cheating, has a positive average, so all weight goes to the owner and is burned."))
+    elif honest and cheaters:
         best = max(cheaters, key=lambda r: r["emission_share"])
         h = max(honest, key=lambda r: r["emission_share"])
         if h["emission_share"] > best["emission_share"]:
-            verdict = (f"After {len(rounds)} scored round(s) the honest miner earned {h['emission_share']:.1%} of miner emission; "
+            verdict = (f"After {what} the honest miner earned {h['emission_share']:.1%} of miner emission; "
                        f"the best cheater ({best['strategy']}) earned {best['emission_share']:.1%}.")
         else:
-            verdict = (f"After {len(rounds)} scored round(s) the honest miner earned {h['emission_share']:.1%} of miner emission "
+            verdict = (f"After {what} the honest miner earned {h['emission_share']:.1%} of miner emission "
                        f"and {best['strategy']} earned {best['emission_share']:.1%}. The honest miner did NOT come out ahead.")
     else:
         verdict = f"{len(rounds)} scored round(s); no honest/cheater comparison available."
     cfg = net.get("config") or {}
-    pos = sum(r["n_positives"] for r in rounds_list)
-    items = sum(r["n_items"] for r in rounds_list)
+    def total(pool: str, field: str) -> int:
+        return sum(r[field] for r in rounds_list if (r["pool"] or "real") == pool)
+
     settled = sum(1 for r in rounds_list if r["status"] == "final")
-    note = (f"{len(rounds)} rounds ({settled} settled at day 7, the rest provisional), {items} scored challenges, {pos} "
-            f"malicious releases at the provisional stage, provisional at {cfg.get('maturity_s', 0) / 3600:g} h, npm only, exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
+    note = (f"netuid {(net.get('network') or {}).get('netuid')}: synthetic rounds hold {total('synthetic', 'n_items')} challenges, "
+            f"{total('synthetic', 'n_positives')} of them malicious by construction; real-world rounds hold "
+            f"{total('real', 'n_items')} challenges, {total('real', 'n_positives')} malicious releases "
+            f"({settled} settled at day 7), provisional at {cfg.get('maturity_s', 0) / 3600:g} h, npm only; "
+            f"exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
     out = {"note": note, "verdict": verdict, "miners": rows}
     (REPO / "web" / "data").mkdir(exist_ok=True)
     (REPO / "web" / "data" / "attack-run.json").write_text(json.dumps(out, indent=1))
