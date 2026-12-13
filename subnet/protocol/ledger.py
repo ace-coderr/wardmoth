@@ -52,6 +52,12 @@ def head_message(seq: int, head_hash: str) -> bytes:
     return f"wardmoth/1/ledger-head\n{seq}\n{head_hash}".encode()
 
 
+# Entries written after a challenge that is still open may hold miners' answers to it, so nothing
+# past that point is published or signed until the deadline (plus this margin) has gone by.
+SEAL_MARGIN_NS = 5 * 1_000_000_000
+OPEN_SEQ_SQL = "SELECT MIN(ledger_seq) AS seq FROM challenges WHERE deadline_ns >= ?"
+
+
 class Ledger:
     def __init__(self, path: str | Path):
         self.path = str(path)

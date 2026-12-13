@@ -91,7 +91,34 @@ The scores of both stages are written to the ledger (`round` and `settlement` en
 
 If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So when nobody has shown skill, nobody is paid, and the owner gains nothing from that case. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
 
-## 8. What each design choice stops
+## 8. Synthetic challenges
+
+Real malicious npm releases are too rare for rounds to close on any useful schedule, so the validator runs a second, separately labelled source. **A synthetic challenge is a test, never a detection.** Code: [`subnet/synthetic/`](../subnet/synthetic) and [`subnet/validator/synthetic.py`](../subnet/validator/synthetic.py).
+
+**How one is made.** The base is a small, established npm release that the feed saw and did *not* challenge. The validator adds either a malicious-style mutation (install hook, environment harvesting, obfuscated `eval`, beacon, token read, lookalike metadata) or a benign one (comments, dependency bump, helper file, rename, a harmless hook). Each base is used once, and labels come from a shuffled deck with equal numbers of both, so "this is a modified package" says nothing about which it is. We deliberately do **not** send both a malicious and a benign variant of one base: a miner holding both halves could diff them.
+
+**Nothing in it can run.** Every script file starts with a syntax error, every lifecycle script is prefixed with `exit 0`, `package.json` is `private` with an `os` no machine has, the only hosts and addresses in added code are reserved ones (`.invalid`, `.example`, TEST-NET; a template naming anything else is refused at load), binaries are dropped, and the artifact is served only by the validator, by hash. It is never published to npm.
+
+**Sealed labels.** In this order, all in the ledger:
+
+1. `commit`: `sha256(key, label, artifact hash, template, salt)`;
+2. `challenge`: the same commitment is inside the challenge id that each miner's answer signs;
+3. `reveal`, after the deadline: label, template and salt.
+
+`scripts/audit_rounds.py` recomputes every commitment, checks the order, checks that no answer after the reveal counted, and fails on a label that stays unrevealed for an hour or on more than 5% of challenges being voided. Synthetic challenges are asked once; there is no re-check after the reveal.
+
+**Public and private templates.** [`subnet/synthetic/catalog.py`](../subnet/synthetic/catalog.py) is public. A miner can match its strings exactly (we built that miner, `overfit`). So each validator adds its own private templates, kept outside the repository, and a validator that has them builds its variants from them; a reveal names a private template by hash only. The public ones serve as the fallback and as training material.
+
+**Scoring.** Same loss, same originality rule. Synthetic rounds are separate (40 challenges with at least 10 malicious, no family cap), keep their own moving average and close about once an hour at 48 challenges an hour. A miner's weight comes from
+
+```
+E_j = 0.7 · E_j,real + 0.3 · E_j,synthetic      once both pools have closed a round
+E_j = the only pool that has                    until then
+```
+
+**The consequence of that last line, stated plainly:** until the first real-world round closes, weight rests entirely on synthetic challenges. It rewards recognising injected behaviour in a package, which is related to, and not the same as, catching real campaigns.
+
+## 9. What each design choice stops
 
 | Attack | Stopped by |
 | --- | --- |
@@ -107,8 +134,11 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | Gaming the replay benchmark by lookup | Replay pays nothing; only live rounds feed weights |
 | One campaign or monorepo burst dominating a round | Per-family cap: at most 5 releases per name family (scope, or longest name token) enter a round, chosen by hash so the pick cannot depend on the label |
 | Validator weight copying | v11 timelocked commit-reveal (on by default for new subnets) |
+| Reading other miners' live answers from the public ledger | Nothing written after a still-open challenge is published or signed until its deadline has passed |
+| Guessing that a modified package is the malicious one | Equal numbers of malicious and benign mutations, one variant per base |
+| Changing a synthetic label after seeing the answers | Commitment in the ledger and inside the signed challenge id before anything is asked |
 
-## 9. Parameters
+## 10. Parameters
 
 | Name | Value | Where |
 | --- | --- | --- |
@@ -125,9 +155,12 @@ If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor do
 | final window | 7 days | `subnet/config.py`, `--final-hours` |
 | settlement correction | α × (final − provisional) | `subnet/validator/settlement.py` |
 | scored ecosystems | npm | `Params.scored_ecosystems` |
+| synthetic rate | 48 per hour on testnet | `--synthetic-per-hour` |
+| synthetic round | ≥ 40 challenges and ≥ 10 malicious | `--synthetic-round-items`, `--synthetic-round-positives` |
+| real-world share of weight | 0.7, once both pools have a round | `Params.real_share` |
 | challenge window | 60 s | validator config |
 
-## 10. Known limits (stated honestly)
+## 11. Known limits (stated honestly)
 
 - **Label lag.** In a sample of collected advisories, roughly half were published within 24 hours of the release. Provisional scores are therefore wrong for some releases until day 7, emissions paid meanwhile stay paid, and an advisory published after day 7 never counts.
 - **Rare positives.** A round needs 3 malicious releases. In the first two days of the localnet experiment no advisory had matched any challenged release, so rounds can take days to close. A release that is still waiting when its advisory arrives is scored as malicious in the round it joins.
