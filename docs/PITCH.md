@@ -50,7 +50,7 @@ Measured, not argued: five cheating miners run against the honest one on live np
 2. Integrations: a GitHub Action and pre-install hook that fail a build above a chosen probability.
 3. Paid, beyond emissions: higher rate limits and SLAs, private watchlists (alert me when any release matching my dependency graph scores above 0.5), an enterprise feed into SIEMs, and private mirrors that gate on the score. Revenue pays validators and miners in TAO through the subnet's normal mechanism, so the paid product and the incentive point the same way.
 
-**Why it is sustainable without emissions.** The expensive part, labels, is free and third-party. The cost of running is a small VPS and registry bandwidth. Demand is recurring: every new release must be judged once and every dependency graph re-watched.
+**Why it is sustainable without emissions.** The expensive part, labels, is free and third-party. The cost of running is one small machine and registry bandwidth. Demand is recurring: every new release must be judged once and every dependency graph re-watched.
 
 ## Honest weaknesses
 
