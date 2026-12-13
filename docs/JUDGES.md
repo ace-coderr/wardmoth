@@ -106,5 +106,6 @@ python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 - **npm is scored; PyPI is only monitored.** No PyPI detection result is claimed.
 - **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
 - **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, weight rests on it alone, and the validator that writes the challenges knows the answers.
-- **The detector is a baseline.** Its numbers, including where a simple cheat matches it, are in [ATTACKS.md](ATTACKS.md) and [DETECTOR.md](DETECTOR.md).
+- **The detector is a baseline.** Testnet rounds 1 to 3 ran detector v1; synthetic challenges are read by v2 from round 4, which is mixed. Held-out numbers, including where v2 is worse, are in [DETECTOR.md](DETECTOR.md); the rounds are in [ATTACKS.md](ATTACKS.md).
+- **It is a laptop.** When it sleeps, nothing runs: on 13 December it slept from 13:16 to 23:07 local time. The dashboard then shows the last snapshot and its age.
 - **Everything on netuid 705 is ours:** one validator and six miners on one laptop. No outside miner has joined, and the miners' axon addresses are private ones, reachable only from that machine.
