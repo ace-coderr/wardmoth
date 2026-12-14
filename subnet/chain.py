@@ -41,7 +41,7 @@ class Chain:
         self.down_since_ns, self.failures, self.retry_at = down_since_ns, 0, 0.0
         self.clock, self.rand = clock, rand
         self._sub = None
-        self._lock = threading.RLock()
+        self._lock = threading.Lock()
 
     def delay_s(self) -> float:
         """Half to all of the step, so processes that lost the chain together do not return together."""
@@ -49,28 +49,34 @@ class Chain:
         return step * (0.5 + 0.5 * self.rand())
 
     def call(self, fn: Callable):
-        """``fn(subtensor)``."""
+        """``fn(subtensor)``. Calls run side by side, as they did on the bare client: the lock covers only
+        the bookkeeping, so a slow submission never holds up another thread's read."""
         with self._lock:
-            wait = self.retry_at - self.clock()
+            started = self.clock()
+            wait = self.retry_at - started
             if wait > 0:
                 raise ChainUnreachable(f"chain unreachable; next attempt in {wait:.0f} s")
-            try:
-                if self._sub is None:
-                    first, *rest = self.endpoints
-                    self._sub = bt.Subtensor(first, fallback_endpoints=rest or None)
-                out = fn(self._sub)
-            except (RpcConnectionError, ConnectionError, TimeoutError, OSError):
-                self.failures += 1
-                self.retry_at = self.clock() + self.delay_s()
+            if self._sub is None:
+                first, *rest = self.endpoints
+                self._sub = bt.Subtensor(first, fallback_endpoints=rest or None)      # connects on its first call
+            sub = self._sub
+        try:
+            out = fn(sub)
+        except (RpcConnectionError, ConnectionError, TimeoutError, OSError):
+            with self._lock:
+                if self.retry_at <= started:          # calls that failed together count as one failure
+                    self.failures += 1
+                    self.retry_at = self.clock() + self.delay_s()
                 if self.down_since_ns is None:
                     self.down_since_ns = time.time_ns()
                     self._tell(None)
-                raise
+            raise
+        with self._lock:
             self.failures, self.retry_at = 0, 0.0
             if self.down_since_ns is not None:
                 self._tell(time.time_ns())
                 self.down_since_ns = None
-            return out
+        return out
 
     def _tell(self, up_at_ns: Optional[int]) -> None:
         if self.on_change:

@@ -1,14 +1,32 @@
 # Attacks
 
-Five cheating miners run against the honest one on live npm releases, labelled by real OSV advisories and npm takedowns. This page separates what has been **measured** from what has only been **constructed** to exercise the code.
+Five cheating miners run against the honest one on testnet (netuid 705). This page separates what has been **measured** on the subnet from what was **measured offline** and what was only **constructed** to exercise the code. The one attack that works, subtracting a synthetic variant's sources, is [measured offline](#found-a-leak-built-the-attacker).
 
-## Measured: not yet
+## Measured on testnet
 
-No scoring round has closed, so there are no skill scores or emission shares to report. A round needs at least 3 malicious releases, and in the first two days of the localnet experiment no advisory had matched any of about 2,700 challenged releases. The three releases labelled malicious in that time were labelling mistakes, found and fixed (see [AUDIT.md](AUDIT.md)): two were npm's own holding packages and one a takedown older than the release. None had a challenge that could count.
+**Synthetic challenges only.** No real-world round has closed: none of the 1,159 releases old enough to score has been labelled malicious. These are the three rounds closed on 14 December after the detector upgrade and the move to variants spliced from three releases (rounds 6, 7 and 8, closed 01:06, 09:14 and 10:16 UTC). Each holds 40 variants from private templates, about half of them malicious, with labels sealed on the ledger before anyone was asked. Skill above zero beats the best constant guess.
 
-The localnet experiment stopped on 12 December, when the machine it ran on was shut down, without closing a round. The same six miners now move to testnet (netuid 705), and the measurement will come from there.
+| Miner | Round 6 | Round 7 | Round 8 | Moving average, 8 rounds | Share of miner emission |
+| --- | --- | --- | --- | --- | --- |
+| honest | +0.618 | +0.756 | +0.773 | +0.529 | **30.0%** |
+| spammer | −0.082 | −0.067 | −0.054 | −0.070 | 0 |
+| always-safe (`lazy`) | −2.917 | −3.267 | −3.658 | −2.842 | 0 |
+| leech | −0.003 | +0.000 | −0.002 | −0.006 | 0 |
+| late | −2.484 | −2.451 | −2.650 | −2.135 | 0 |
+| twin | −0.185 | +0.013 | +0.047 | −0.062 | 0 |
 
-When rounds close, `scripts/export_attack_run.py` writes the scores, weights and raw logs to `docs/attack-run/` and this section is filled from them, whether or not the honest miner comes out ahead.
+The other 70.0% of miner emission is burned: no miner has passed the real-world gate.
+
+- **honest** caught 63%, 85% and 90% of the malicious variants with no false alarm, and missed 0, 1 and 2 of its 40 deadlines.
+- **spammer** and **leech** answered "malicious" to everything, which is worth at most nothing. The leech finds no answer to copy: the API withholds answers until the deadline.
+- **always-safe** misses every malicious variant; **late** misses them too, and 7 to 11 of its 40 deadlines.
+- **twin** runs the honest model on a second key. Its originality was 0.12 to 0.14, so it keeps about an eighth of what it gets right and all of what it gets wrong.
+
+**These rounds flatter the honest miner.** Four of the six private malicious templates are in use on any one day, and the three rounds drew on the same four. The honest miner scored none of their 61 malicious variants below 0.2. In the offline measurement below, on all six, it scores 14 of 89 below 0.1, and its skill there is +0.139, not +0.7.
+
+**Not in these rounds:** the diff attacker and the template matcher do not run as miners on testnet. They are measured offline, below. Missed-deadline totals on the Attack Lab cover the whole run; most are from one hour on 13 December, when the validator sent a 10-hour backlog at once, since [limited](DEPLOY.md#keeping-it-running).
+
+Raw data: [`summary.json`](attack-run/summary.json), [`rounds.json`](attack-run/rounds.json), [`miners.json`](attack-run/miners.json) and the [validator log](attack-run/validator.log.gz), written by `scripts/export_attack_run.py`.
 
 ## Found a leak, built the attacker
 
@@ -22,13 +40,20 @@ Scores are the validator's own skill on variants built from private templates. T
 | After: three spliced, same templates | +0.226 | +0.230 | +0.428 | +0.491 |
 | After: three spliced, templates testnet uses now | +0.140 | +0.139 | +0.267 | +0.316 |
 
-**Verdict: not closed, and not measurably narrowed.** The attacker still beats the honest detector about two to one. Reading the rows:
+**On synthetic challenges the diff attacker beats the honest detector about two to one.** It detects nothing about real malware and it out-scores the miner that does. The leak is not closed, and not measurably narrowed. Reading the rows:
 
 - Before the change the recent releases *were* the sources, so the two attacker columns are the same.
 - After it, a line-by-line diff leaves 40 to 61% of a package instead of 1.5%, and its advantage mostly goes (on the current templates it scores below zero). A diff of syntax trees does not care about the splicing or the renaming.
 - Most of the remaining advantage needs no knowledge of the sources: subtracting code that many releases share already gives +0.43 and +0.27. Having the very releases a variant came from, which now means indexing the registry's history, adds about +0.06.
 
-What limits the damage is not the generator but the weight rule: synthetic rounds pay at most 30% of miner emission to everyone together. Raw results: [`diff-attack-single.json`](attack-run/diff-attack-single.json), [`diff-attack-chimera.json`](attack-run/diff-attack-chimera.json), [`diff-attack-chimera-set2.json`](attack-run/diff-attack-chimera-set2.json). An earlier run of the "before" measurement gave the attacker +0.34; the figures above were produced together, by one version of the code.
+**What contains it is the weight rule, not the generator.**
+
+- **The 30% cap.** Synthetic rounds pay at most 30% of miner emission to all miners together, however well anyone scores on them.
+- **The real-world gate.** The other 70% goes only to miners that rank real malicious releases above benign ones better than chance would. Subtraction needs a variant's sources, and a real release has none, so this attacker cannot pass ([constructed window below](#the-synthetic-only-specialist): AUC 0.50).
+
+**What it does not contain:** the attacker competes for the 30% itself. Today, with no miner past the gate, the [offline replay](#the-synthetic-only-specialist) on the templates testnet uses now gives it 27 points of the 30, and the honest miner 3.
+
+Raw results: [`diff-attack-single.json`](attack-run/diff-attack-single.json), [`diff-attack-chimera.json`](attack-run/diff-attack-chimera.json), [`diff-attack-chimera-set2.json`](attack-run/diff-attack-chimera-set2.json). An earlier run of the "before" measurement gave the attacker +0.34; the figures above were produced together, by one version of the code.
 
 ```bash
 python -m scripts.measure_diff_attack --db <validator.sqlite> --private-catalog <file> --generator chimera

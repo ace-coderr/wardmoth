@@ -1,11 +1,11 @@
-"""Export the attack experiment's measured results for the Attack Lab and docs/ATTACKS.md.
+"""Export the attack experiment's measured results for docs/ATTACKS.md. (The Attack Lab reads the API.)
 
 Reads only the running API and the validator's own log; nothing is edited by hand.
 
     python scripts/export_attack_run.py [--api http://127.0.0.1:8000] [--exp ~/.wardmoth/experiment]
     python scripts/export_attack_run.py --api http://127.0.0.1:8001 --exp ~/.wardmoth/testnet     # testnet run
 
-Writes  web/data/attack-run.json            summary read by the Attack Lab
+Writes  docs/attack-run/summary.json        one line per miner and the verdict
         docs/attack-run/miners.json         per-miner state and chain incentive
         docs/attack-run/rounds.json         every closed round in full
         docs/attack-run/validator.log.gz    the validator log, with home-directory paths removed
@@ -89,10 +89,9 @@ def main() -> None:
             f"({settled} settled at day 7), provisional at {cfg.get('maturity_s', 0) / 3600:g} h, npm only; "
             f"exported {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
     out = {"note": note, "verdict": verdict, "miners": rows}
-    (REPO / "web" / "data").mkdir(exist_ok=True)
-    (REPO / "web" / "data" / "attack-run.json").write_text(json.dumps(out, indent=1))
     d = REPO / "docs" / "attack-run"
     d.mkdir(exist_ok=True)
+    (d / "summary.json").write_text(json.dumps(out, indent=1))
     (d / "miners.json").write_text(json.dumps(miners, indent=1))
     (d / "rounds.json").write_text(json.dumps(rounds, indent=1))
     log = Path(a.exp) / "logs" / "validator.log"
