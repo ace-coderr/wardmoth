@@ -1,5 +1,5 @@
 {
- "measured": "2026-12-14 00:28 UTC",
+ "measured": "2026-12-14 01:13 UTC",
  "what": "public registry and advisory metadata; no package downloaded",
  "advisory_side": {
   "window": {
@@ -9,30 +9,195 @@
   },
   "advisory_records_read": 4352,
   "names_with_no_publish_time_left": 70,
-  "releases_published_in_window_with_any_advisory": 2938,
-  "countable_positives": 662,
-  "countable_positives_that_are_first_releases": 163,
-  "expected_sampled_positives": 187.9,
-  "expected_sampled_positives_per_day": 6.26,
+  "releases_published_in_window_with_any_advisory": 2937,
+  "countable_positives": 661,
+  "countable_positives_that_are_first_releases": 162,
+  "expected_sampled_positives": 186.9,
+  "expected_sampled_positives_per_day": 6.23,
   "hours_from_publish_to_public": {
-   "median": 38.4,
-   "90th_percentile": 134.4
+   "median": 38.3,
+   "90th_percentile": 133.0
   },
-  "public_within_12h": 0.364,
+  "public_within_12h": 0.365,
+  "positives_in_a_gate_window": {
+   "7 days": {
+    "grouped_by_what_is_known": {
+     "evaluations": 30,
+     "lowest": 3,
+     "median": 21,
+     "mean": 20.3,
+     "highest": 39,
+     "daily": {
+      "2026-11-15": 14,
+      "2026-11-16": 9,
+      "2026-11-17": 15,
+      "2026-11-18": 13,
+      "2026-11-19": 14,
+      "2026-11-20": 24,
+      "2026-11-21": 28,
+      "2026-11-22": 26,
+      "2026-11-23": 27,
+      "2026-11-24": 30,
+      "2026-11-25": 32,
+      "2026-11-26": 31,
+      "2026-11-27": 29,
+      "2026-11-28": 26,
+      "2026-11-29": 22,
+      "2026-11-30": 19,
+      "2026-12-01": 17,
+      "2026-12-02": 27,
+      "2026-12-03": 39,
+      "2026-12-04": 36,
+      "2026-12-05": 30,
+      "2026-12-06": 22,
+      "2026-12-07": 20,
+      "2026-12-08": 20,
+      "2026-12-09": 16,
+      "2026-12-10": 7,
+      "2026-12-11": 4,
+      "2026-12-12": 4,
+      "2026-12-13": 4,
+      "2026-12-14": 3
+     }
+    },
+    "grouped_also_by_publish_hour": {
+     "evaluations": 30,
+     "lowest": 3,
+     "median": 18,
+     "mean": 17.3,
+     "highest": 30,
+     "daily": {
+      "2026-11-15": 11,
+      "2026-11-16": 8,
+      "2026-11-17": 13,
+      "2026-11-18": 12,
+      "2026-11-19": 13,
+      "2026-11-20": 21,
+      "2026-11-21": 24,
+      "2026-11-22": 22,
+      "2026-11-23": 23,
+      "2026-11-24": 25,
+      "2026-11-25": 28,
+      "2026-11-26": 29,
+      "2026-11-27": 28,
+      "2026-11-28": 24,
+      "2026-11-29": 20,
+      "2026-11-30": 18,
+      "2026-12-01": 16,
+      "2026-12-02": 24,
+      "2026-12-03": 30,
+      "2026-12-04": 26,
+      "2026-12-05": 22,
+      "2026-12-06": 18,
+      "2026-12-07": 17,
+      "2026-12-08": 16,
+      "2026-12-09": 11,
+      "2026-12-10": 6,
+      "2026-12-11": 4,
+      "2026-12-12": 4,
+      "2026-12-13": 4,
+      "2026-12-14": 3
+     }
+    }
+   },
+   "14 days": {
+    "grouped_by_what_is_known": {
+     "evaluations": 23,
+     "lowest": 27,
+     "median": 59,
+     "mean": 56.8,
+     "highest": 80,
+     "daily": {
+      "2026-11-22": 47,
+      "2026-11-23": 45,
+      "2026-11-24": 50,
+      "2026-11-25": 57,
+      "2026-11-26": 60,
+      "2026-11-27": 69,
+      "2026-11-28": 71,
+      "2026-11-29": 68,
+      "2026-11-30": 67,
+      "2026-12-01": 64,
+      "2026-12-02": 70,
+      "2026-12-03": 80,
+      "2026-12-04": 72,
+      "2026-12-05": 65,
+      "2026-12-06": 61,
+      "2026-12-07": 59,
+      "2026-12-08": 58,
+      "2026-12-09": 56,
+      "2026-12-10": 49,
+      "2026-12-11": 44,
+      "2026-12-12": 38,
+      "2026-12-13": 29,
+      "2026-12-14": 27
+     }
+    },
+    "grouped_also_by_publish_hour": {
+     "evaluations": 23,
+     "lowest": 22,
+     "median": 50,
+     "mean": 47.5,
+     "highest": 67,
+     "daily": {
+      "2026-11-22": 40,
+      "2026-11-23": 40,
+      "2026-11-24": 43,
+      "2026-11-25": 50,
+      "2026-11-26": 51,
+      "2026-11-27": 60,
+      "2026-11-28": 62,
+      "2026-11-29": 59,
+      "2026-11-30": 58,
+      "2026-12-01": 55,
+      "2026-12-02": 60,
+      "2026-12-03": 67,
+      "2026-12-04": 60,
+      "2026-12-05": 53,
+      "2026-12-06": 50,
+      "2026-12-07": 49,
+      "2026-12-08": 47,
+      "2026-12-09": 44,
+      "2026-12-10": 38,
+      "2026-12-11": 33,
+      "2026-12-12": 28,
+      "2026-12-13": 24,
+      "2026-12-14": 22
+     }
+    }
+   },
+   "new_validator": {
+    "10": {
+     "median_days": 5,
+     "9_in_10_days": 7,
+     "share_not_within_14_days": 0.0
+    },
+    "20": {
+     "median_days": 7,
+     "9_in_10_days": 10,
+     "share_not_within_14_days": 0.017
+    },
+    "30": {
+     "median_days": 10,
+     "9_in_10_days": null,
+     "share_not_within_14_days": 0.129
+    }
+   }
+  },
   "rounds_in_window": {
-   "mean": 62.3,
+   "mean": 62.0,
    "min": 58,
    "max": 68
   },
   "days_per_round_mean": 0.48,
   "days_between_rounds": {
-   "median": 0.26,
+   "median": 0.27,
    "90th_percentile": 1.54,
    "longest": 4.0
   }
  },
  "our_validators": {
-  "releases_challenged": 3301,
+  "releases_challenged": 3358,
   "malicious_now_and_countable": 2,
   "malicious_but_public_before_anyone_could_answer": 2,
   "median_age_days": 2.1,
@@ -41,23 +206,24 @@
    18.0
   ]
  },
- "releases_sampled_per_day": 9798,
- "share_of_sampled_releases_expected_malicious": 0.00064,
+ "releases_sampled_per_day": 9485,
+ "share_of_sampled_releases_expected_malicious": 0.00066,
  "reference_miner_on_real_releases": {
-  "releases_in_a_round": 4695,
+  "releases_in_a_round": 4568,
   "mean_loss_a_round_can_bear": 0.00013,
   "all_releases": {
-   "answers": 2245,
-   "share_said_malicious": 0.1581,
-   "mean_false_alarm_loss": 0.007664,
-   "best_possible_skill_in_a_round": -58.97
+   "answers": 2282,
+   "share_said_malicious": 0.1656,
+   "mean_false_alarm_loss": 0.008024,
+   "best_possible_skill_in_a_round": -60.09
   },
-  "placeholder_share": 0.168,
+  "placeholder_share": 0.177,
   "without_placeholders_versioned_0.0.0-stage": {
-   "answers": 1867,
+   "answers": 1879,
    "share_said_malicious": 0.0027,
-   "mean_false_alarm_loss": 0.000284,
-   "best_possible_skill_in_a_round": -1.22
+   "mean_false_alarm_loss": 0.000286,
+   "best_possible_skill_in_a_round": -1.18
   }
- }
+ },
+ "gate_window_measured": "2026-12-14 01:25 UTC"
 }

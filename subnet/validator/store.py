@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS anchors (at_ns INTEGER, seq INTEGER, hash TEXT, ok IN
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 -- releases with nothing to run (feeds/inert.py): never scored, listed in the ledger
 CREATE TABLE IF NOT EXISTS excluded (key TEXT PRIMARY KEY, reason TEXT, at_ns INTEGER);
+-- one row per miner per evaluation of the real-world gate (gating.py)
+CREATE TABLE IF NOT EXISTS gate (at_ns INTEGER, hotkey TEXT, releases INTEGER, positives INTEGER, auc REAL, p REAL,
+  passed INTEGER, originality REAL, ledger_seq INTEGER, PRIMARY KEY(at_ns, hotkey));
 CREATE TABLE IF NOT EXISTS miner_state_synthetic (hotkey TEXT PRIMARY KEY, ema REAL, rounds INTEGER, uid INTEGER);
 -- labels of synthetic challenges, private until the challenge deadline has passed
 CREATE TABLE IF NOT EXISTS sealed (

@@ -33,6 +33,7 @@ from feeds.registry import NPM_REGISTRY, UA, npm_path
 from groundtruth.osv import OSV_BUCKET, parse_advisory, parse_ts
 from groundtruth.labeler import SECURITY_HOLDING
 from subnet.scoring.families import family
+from subnet.scoring.gate import one_per_cluster
 from subnet.scoring.rules import clip, loss
 
 REPO = Path(__file__).resolve().parents[1]
@@ -70,11 +71,17 @@ def recent_advisories(client: httpx.Client, since: float) -> list:
         return [a for d in docs if d for a in parse_advisory(d) if a.ecosystem == "npm" and not a.withdrawn]
 
 
-def times_of(client: httpx.Client, names: list[str]) -> dict[str, dict]:
-    """name -> {version: publish time, "created": ...} as the registry still has it."""
+def times_of(client: httpx.Client, names: list[str], publishers: dict | None = None) -> dict[str, dict]:
+    """name -> {version: publish time, "created": ...} as the registry still has it. ``publishers``,
+    if given, collects (name, version) -> who published it, where the registry still says."""
     def one(name):
         doc = get(client, f"{NPM_REGISTRY}/{npm_path(name)}")
         out = {}
+        if publishers is not None:
+            for version, m in ((doc or {}).get("versions") or {}).items():
+                who = (m.get("_npmUser") or {}).get("name")
+                if who:
+                    publishers[name, version] = who
         for version, at in ((doc or {}).get("time") or {}).items():
             if isinstance(at, str):
                 out[version] = parse_ts(at).timestamp()
@@ -122,6 +129,57 @@ def simulate(positives: list[dict], start: float, days: float, rng: random.Rando
     return closed
 
 
+def window_positives(positives: list[dict], publishers: dict, start: float, now: float, seeds: int = 20) -> dict:
+    """What the gate would have counted: the distinct malicious releases known at a daily evaluation
+    among those published in the last W days and at least 12 h old.
+
+    Campaigns count once. The gate groups by publisher, scope and numbered name; the registry no
+    longer names a publisher for most removed malware, so two bounds are given: grouping by what is
+    still known (an upper bound), and also counting releases published within one hour as one campaign
+    (a pessimistic one). ``new_validator`` is how long a validator that starts and never stops takes
+    to hold K of them, under the pessimistic rule."""
+    def distinct(rows: list, by_hour: bool) -> int:
+        who = lambda p: publishers.get((p["name"], p["version"])) or (f"hour-{int(p['published'] // 3600)}" if by_hour else None)
+        return len(one_per_cluster([(f"{p['name']}@{p['version']}", "npm", p["name"], who(p)) for p in rows]))
+
+    def sample(seed: int, since: float = 0.0) -> list:
+        rng = random.Random(seed)
+        return [p for p in positives if (p["first"] or rng.random() < UPDATE_SAMPLE) and p["published"] >= since]
+
+    def known(rows: list, since: float, t: float) -> list:
+        return [p for p in rows if since <= p["published"] <= t - PROVISIONAL_H * 3600 and p["public"] <= t]
+
+    samples = [sample(s) for s in range(seeds)]
+    out: dict = {}
+    for days in (7, 14):
+        ts = []
+        t = start + (days + 1) * DAY
+        while t <= now:
+            ts.append(t)
+            t += DAY
+        out[f"{days} days"] = {}
+        for rule, by_hour in (("grouped_by_what_is_known", False), ("grouped_also_by_publish_hour", True)):
+            series = {time.strftime("%Y-%m-%d", time.gmtime(t)): round(statistics.fmean(
+                distinct(known(x, t - days * DAY - PROVISIONAL_H * 3600, t), by_hour) for x in samples)) for t in ts}
+            v = list(series.values())
+            out[f"{days} days"][rule] = {"evaluations": len(v), "lowest": min(v), "median": round(statistics.median(v)),
+                                         "mean": round(statistics.fmean(v), 1), "highest": max(v), "daily": series}
+    longest = 14
+    starts = [start + off * DAY for off in range(int((now - start) / DAY) - longest + 1)]
+    out["new_validator"] = {}
+    for k in (10, 20, 30):
+        took = []
+        for s in starts:
+            for seed in range(seeds // 2):
+                rows = sample(seed, s)
+                took.append(next((n for n in range(1, longest + 1)
+                                  if distinct(known(rows, s, s + n * DAY), True) >= k), longest + 1))
+        day = lambda q: quantile(took, q) if quantile(took, q) <= longest else None
+        out["new_validator"][str(k)] = {"median_days": day(0.5), "9_in_10_days": day(0.9),
+                                        "share_not_within_14_days": round(sum(n > longest for n in took) / len(took), 3)}
+    return out
+
+
 def quantile(values: list[float], q: float) -> float:
     values = sorted(values)
     return values[min(len(values) - 1, int(q * len(values)))]
@@ -131,7 +189,8 @@ def advisory_side(client: httpx.Client, now: float) -> tuple[dict, list]:
     start = now - (WINDOW_DAYS + MATURE_DAYS) * DAY
     end = now - MATURE_DAYS * DAY
     advisories = recent_advisories(client, start)
-    times = times_of(client, sorted({a.name for a in advisories}))
+    publishers: dict = {}
+    times = times_of(client, sorted({a.name for a in advisories}), publishers)
     releases, unknown = releases_of(advisories, times)
     inside = [r for r in releases if start <= r["published"] < end]
     positives = [r for r in inside if ANSWERABLE_S <= r["public"] - r["published"] <= MATURE_DAYS * DAY]
@@ -153,6 +212,9 @@ def advisory_side(client: httpx.Client, now: float) -> tuple[dict, list]:
         "hours_from_publish_to_public": {"median": round(statistics.median(delays), 1),
                                          "90th_percentile": round(quantile(delays, 0.9), 1)} if delays else None,
         "public_within_12h": round(sum(d <= 12 for d in delays) / len(delays), 3) if delays else None,
+        "positives_in_a_gate_window": window_positives([r for r in releases if r["public"] - r["published"] >= ANSWERABLE_S
+                                                        and r["public"] - r["published"] <= MATURE_DAYS * DAY],
+                                                       publishers, start, now),
         "rounds_in_window": {"mean": round(statistics.fmean(rounds), 1), "min": min(rounds), "max": max(rounds)},
         "days_per_round_mean": round(WINDOW_DAYS / statistics.fmean(rounds), 2) if statistics.fmean(rounds) else None,
         "days_between_rounds": {"median": round(statistics.median(gaps), 2),

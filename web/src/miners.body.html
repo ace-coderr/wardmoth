@@ -1,8 +1,9 @@
 <section class="hero">
   <span class="eyebrow">Miner board</span>
   <h1>Skill, not <em>volume</em>.</h1>
-  <p class="lede">Each miner is scored against the best constant guess for its round. Spamming "malicious" or "safe" scores zero or worse. Weight needs at least three scored rounds and a positive moving average. Synthetic challenges can pay at most 30% of miner emission to everyone together; the rest needs a positive average on real releases, and is burned when nobody has one.</p>
+  <p class="lede">Each miner is scored against the best constant guess for its round. Spamming "malicious" or "safe" scores zero or worse. Weight needs at least three scored rounds and a positive moving average. Miners that have not passed the real-world gate get at most 30% of miner emission between them; the rest goes only to miners that pass it, and is burned when nobody does.</p>
 </section>
 <div id="boardstats" class="grid cols-3"></div>
 <section class="sec"><div class="sec-head"><h2>Standings</h2><span class="muted mono" id="board-meta"></span></div><div id="board"></div></section>
+<section class="sec"><div class="sec-head"><h2>Real-world gate</h2></div><p class="muted">Does the miner rank malicious releases above benign ones better than chance? Only its first answer on each release counts, given before anyone else&rsquo;s is published.</p><div id="gate"></div></section>
 <section class="sec" id="detail-sec" hidden><div class="sec-head"><h2 id="detail-title">Miner</h2></div><div id="detail"></div></section>

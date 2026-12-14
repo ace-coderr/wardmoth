@@ -88,9 +88,16 @@ def miner_states(store: Store, pool: str = "real") -> dict[str, MinerState]:
     return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in store.rows(f"SELECT * FROM {POOLS[pool][1]}")}
 
 
+def passed_now(store: Store) -> dict[str, float]:
+    """The hotkeys that passed the latest evaluation of the real-world gate -> their originality."""
+    return {r["hotkey"]: r["originality"] or 0.0 for r in store.rows(
+        "SELECT hotkey, originality FROM gate WHERE passed=1 AND at_ns=(SELECT MAX(at_ns) FROM gate)")}
+
+
 def current_weights(store: Store, params: Params, uid_of: dict[str, int], owner_uid: int) -> dict[int, float]:
     """What the validator submits to the chain."""
-    return weights(miner_states(store, "real"), miner_states(store, "synthetic"), uid_of, owner_uid, params)
+    return weights(miner_states(store, "real"), miner_states(store, "synthetic"), uid_of, owner_uid, params,
+                   passed_now(store))
 
 
 def _score(store: Store, ledger: Ledger, params: Params, labelled: list[dict]):
@@ -141,7 +148,7 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
     with transaction(store):
         states = update_states(miner_states(store, pool), res, params)
         both = {p: (states if p == pool else miner_states(store, p)) for p in POOLS}
-        set_to = weights(both["real"], both["synthetic"], uid_of, owner_uid, params)
+        set_to = weights(both["real"], both["synthetic"], uid_of, owner_uid, params, passed_now(store))
         seq, head = ledger.head()
         result = {m: {**r.metrics(), "ema": states[m].ema, "rounds": states[m].rounds, "uid": uid_of.get(m)}
                   for m, r in res.miners.items()}

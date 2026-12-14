@@ -90,110 +90,120 @@ Each miner has two moving averages, one over real-world rounds (`R_j`) and one o
 E ← (1 − α) E + α SS_j                 α = 0.25, per scored round of that kind
 ```
 
-The two never mix. Miner emission is split into two parts, and a miner takes part only after 3 scored rounds of either kind (rounds count as soon as they close, before settlement).
+The two never mix. Miner emission is split into two parts, and a miner takes part only after 3 scored rounds of either kind (rounds count as soon as they close, before settlement). The synthetic part is open to every miner with a positive synthetic average. **The real-world part is open only to miners that pass the real-world gate.**
+
+### The real-world gate
+
+The gate asks one thing: does this miner put malicious releases above benign ones more often than chance would? It does not ask how much the miner should be paid; the proper score does that.
+
+Once a day ([`subnet/validator/gating.py`](../subnet/validator/gating.py), [`subnet/scoring/gate.py`](../subnet/scoring/gate.py)):
+
+- **Window.** Real npm releases published in the last 14 days and at least 12 hours old.
+- **Malicious** means an advisory or takedown is known at the time of the evaluation. Only releases the miners were asked about before that answer became public count.
+- **Answers.** Each miner's first answer on each release, and no later one. Nothing about it has been published when it is given, so there is nothing to copy. A release it was sent and did not answer ranks below every answer.
+- **Like with like.** Releases are compared only with releases that match them on four things the registry says for free: first release of the name, install script, linked repository, provenance. A rule built on those earns nothing. A malicious release with no benign release like it is not counted.
+- **One per campaign.** One release per publisher, per npm scope and per numbered name (`tool-1`, `tool-2`).
+- **Statistic.** The Mann-Whitney statistic within each group, added up. Divided by the number of pairs it is the **AUC**: the chance that a malicious release was scored above a benign one like it. 0.5 is guessing.
+- **p-value.** One-sided permutation test: the share of random reassignments of "malicious", within each group, that rank this miner's answers at least as well, counted as `(c + 1) / (B + 1)` with `B` = 40,000.
+- **Pass** if the miner was asked about at least **K = 20** malicious releases and `p ≤ 0.05 / (256 × 14)`, about 0.000014. `B` is 500,000, so a passing miner is one that at most 5 random reassignments matched.
+
+Each evaluation is a `gate` entry in the ledger naming the settings, the malicious releases and every miner's AUC, p-value and result, and `scripts/audit_rounds.py` runs it again.
+
+**Why α = 0.05 per 14 days.** 0.05 is the chance that any hotkey without skill passes at all in a window's worth of evaluations. It is shared over 256 hotkeys, the most a subnet holds, and over 14 daily evaluations (Bonferroni over both).
+
+**Why 14 days and K = 20.** Measured on the public advisory data ([results](attack-run/real-positive-rate.json)), counting distinct malicious releases known at each daily evaluation. Campaigns are counted once. The registry no longer names a publisher for most removed malware, so there are two counts: grouped by what is still known, and, pessimistically, also treating releases published within one hour as one campaign. One publisher alone accounted for 134 releases under 134 names.
+
+| Window | Lowest | Median | Highest | Evaluations |
+| --- | --- | --- | --- | --- |
+| 7 days, pessimistic | 3 | 18 | 30 | 30 |
+| 14 days, pessimistic | 22 | 50 | 67 | 23 |
+| 14 days, grouped by what is known | 27 | 59 | 80 | 23 |
+
+A 7-day window often holds fewer than 20, and in a quiet week almost none. A 14-day window never held fewer than 22. **K = 20** is below that, so in this data a validator that stayed up would always have had enough. K does not affect the false-pass bound, which the permutation test gives for any number of positives. It decides how much evidence a pass rests on: at 20, a miner needs an observed AUC of about 0.77.
+
+### From the gate to weights
 
 ```
-claim_j   = min(1, n_j / 3) · max(0,R_j)² / max( Σ_k max(0,R_k)²,  0.1² )     n_j = real-world rounds
-synthetic = 0.3 − 0.2 · Σ claim                                   (0 if nobody has S > 0)
+q_j       = 1 / (1 − min(R_j, 0.99))          the best constant guess's loss ÷ the miner's
+claim_j   = passed_j · o_j · q_j² / max( Σ_k passed_k · o_k · q_k², 1 )
+synthetic = 0.3 − 0.2 · Σ claim               (0 if nobody has S > 0)
 w_j       = synthetic · max(0,S_j)² / Σ_k max(0,S_k)²  +  (1 − synthetic) · claim_j
-burned    = 1 − Σ w_j                                             (paid to the owner UID)
+burned    = 1 − Σ w_j                          (paid to the owner UID)
 ```
+
+`R = 0` means a miner loses exactly what the best constant guess loses, so `q = 1`: a passing miner at least that good can claim the whole real-world part. One that ranks well but states its probabilities badly claims less, falling with the square of its loss. `o_j` is its originality among passing miners: on each malicious release, an answer within one logit of one a passing miner committed earlier earns less, down to nothing for a copy, so one model on two hotkeys is paid about once.
+
+A pass alone pays nothing until a real-world round has closed for that miner, because there is no score to pay it by.
 
 Code: `shares` and `weights` in [`subnet/scoring/engine.py`](../subnet/scoring/engine.py).
 
 ### The guarantee
 
-For **any set of hotkeys S**, however many, whatever they do on synthetic challenges:
+Two statements, and no more.
 
-```
-Σ_S w_j  ≤  0.3 + 0.7 · min(1, x)          x = Σ_S ( max(0,R_j) / 0.1 )²
-```
+**1. Hotkeys that have not passed get at most 30% of miner emission, all of them together**, however many they are and whatever they score on synthetic challenges or in real-world rounds. The bound is reached (a specialist alone, with nobody passing, takes the full 30%), so it cannot be stated any tighter.
 
-So **a set of hotkeys with no positive real-world average gets at most 30% of miner emission, all of them together.** The bound is reached (a specialist alone, with no real-world round closed, takes the full 30%), so it cannot be stated any tighter.
+*Proof.* The real-world part is shared only among passing hotkeys. Everyone else is paid from the synthetic part, which is at most 0.3. ∎ Checked on 20,000 random states in [`tests/test_weight_guarantee.py`](../tests/test_weight_guarantee.py).
 
-*Proof.* Let `y = Σ claim ≤ 1` and `p` the synthetic part, `0 ≤ p ≤ 0.3`. S receives at most all of `p`, plus `(1 − p)` times its own claims, which are at most `min(1, x)` because every denominator is at least `0.1²` and at least the sum itself. `p + (1 − p)·min(1,x)` grows with `p`, so it is largest at `p = 0.3`. ∎
+**2. A hotkey with no skill passes one evaluation with probability at most 0.05 / (256 × 14), and the chance that any of up to 256 such hotkeys passes any of the 14 evaluations in 14 days is at most 0.05.** "No skill" means: within each group of like releases, its answers have nothing to do with which releases are the malicious ones. Constant answers, random answers, copies of published answers and rules on the four registry facts are all of this kind, or cannot pass at all.
 
-[`tests/test_weight_guarantee.py`](../tests/test_weight_guarantee.py) checks the bound on 20,000 random states and groups, with a hundred perfect synthetic specialists, and end to end through scoring.
+*Why.* If the answers carry no information about the labels, the labels as observed are one draw among the random reassignments the test compares them with, so `P(p ≤ a) ≤ a` for every `a`, ties included. The union bound over 256 hotkeys and 14 evaluations gives 0.05. Checked by simulation in [`tests/test_gate.py`](../tests/test_gate.py): 2,000 trials for each of four answer distributions, including heavily tied ones and ones that depend on the group.
 
-**What it covers and what it does not.**
+**Repeated evaluations.** The gate is evaluated daily on overlapping windows, and a pass lasts until the next evaluation. The 0.05 is per 14 days, not for all time: the windows overlap, and the union bound needs no independence, but over `D` days one no-skill hotkey passes at least once with probability at most `D × 0.000014` (a year: 0.5%), and any of 256 with probability at most `D / 14 × 0.05`. A validator run with a shorter evaluation interval tests each miner at a correspondingly stricter level.
 
+**What these statements do not cover.**
+
+- **The bound needs releases to be exchangeable.** Grouping by publisher, scope and numbered name removes the obvious campaigns. A campaign spread over unrelated accounts and names still counts many times, and a miner that scores on whatever that campaign shares has a better chance than α.
+- **It is not proof of code analysis.** Anything that really does separate malware passes, including a metadata rule the four groups do not cover or a faster advisory feed ([ATTACKS.md](ATTACKS.md#against-the-real-world-gate)).
+- **A lucky pass is not necessarily a small one.** A miner with no skill that states probabilities close to the base rate has a score near zero, and on the rare evaluation it passed it could claim the real-world part until the next.
 - It binds the weights this validator's code submits. On chain they are rounded to 16 bits, and emission follows them only as far as other validators' weights agree; today there is one validator.
-- It is about synthetic challenges. It does not say a positive real-world average proves skill: with 3 malicious releases in 50, luck can produce one. A hotkey that flags one random release has about a 6% chance of catching one and coming out ahead for that round. The floor (`0.1²`) and the three-round ramp limit what that pays, and do not remove it; many hotkeys flagging different releases will have lucky ones. Measured in [ATTACKS.md](ATTACKS.md#the-synthetic-only-specialist).
-- A miner that answers one probability for every real release can never have `R > 0` (section 3), and a day-7 correction cannot lift an average above zero with a round whose final score is not positive.
+- **Deregistration can move shares briefly.** The chain drops a weight set before its UID was re-registered and renormalises the rest. If a UID that held real-world weight is replaced, the others' shares rise, possibly above 30%, until the validator next sets weights. A UID is only replaced when the subnet is full (256).
 
 ### Why this shape
 
-- **A cap on the synthetic part, not a gate on real skill.** Gating all pay on a non-negative real-world score would block specialists too, but real rounds need 3 malicious releases and none has closed on the subnet yet. Until one does, a gate either lets everyone through (then it guards nothing) or nobody (the honest miner starves), and one unlucky round, three missed releases, would cut off an honest miner for days.
-- **Separate parts, not one weighted average.** The earlier rule squared `0.7·R + 0.3·S`. With no real round closed, synthetic skill took 100%; "synthetic is 30%" was never true of weight.
-- **Unclaimed emission is burned**, not handed to whoever leads on synthetic. That is what makes the cap a cap.
-- **The synthetic part shrinks as real skill appears**, from 30% to 10%, so that once there is real evidence a miner with none cannot keep a large share just by being good at made-up packages.
+- **A rank test, not "beat the constant".** The rule until 14 December paid real-world work only to a positive real-world average. A real round holds thousands of benign releases for three malicious ones, so that average is dominated by the cost of false alarms, and a detector that ranked well stayed at zero with 70% burned. A rank test is not moved by how rare malware is.
+- **A proper score for the amount.** Ranking says nothing about whether "0.9" means 0.9. Paying by the proper score keeps honest probabilities the best answer, and pays a miner that shouts less than one that does not.
+- **Separate parts, and a cap.** Synthetic challenges are written by the validator and can be gamed, so they are capped at 30% for everyone together and shrink to 10% as passing miners take up the real-world part. Unclaimed emission is burned, not handed to whoever leads on synthetic.
 
 ### The honest miner when real positives are rare
 
-The real-world pool is every sampled release that has matured, mostly benign ones, so false alarms are charged from the first round. But a round only closes with 3 malicious releases, so real evidence arrives slowly. What the honest miner can count on:
+- Its synthetic pay is never gated: passed or not, it splits the synthetic part by synthetic skill.
+- Passing needs 20 malicious releases it was asked about, so a new hotkey waits for them, about a week at the measured rate. The dashboard shows each miner's count, AUC, p-value, and how long 20 takes at the measured rate.
+- The real-world part only adds.
 
-- its synthetic pay is never gated on its own real-world results: none, unlucky or negative, it still splits the synthetic part by synthetic skill;
-- the real-world part only adds. Its first real round opens a third of it, the third round all of it;
-- nobody without real skill can take the real-world part, so what it cannot claim yet is burned rather than given to someone else.
-
-The price, stated plainly: **until real-world rounds close, at most 30% of miner emission is paid and at least 70% is burned**, the honest miner's share included.
+The price, stated plainly: **until a miner passes, at most 30% of miner emission is paid and at least 70% is burned**, the honest miner's share included.
 
 ### What the burn costs
 
-**The burn is intentional.** Without real-world ground truth, performance on synthetic challenges is not paid beyond the proven 30%: the validator writes those challenges and they can be gamed ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)). The subnet gives up emission efficiency to get robustness. It does not hand the remainder to whoever leads on made-up packages.
+**The burn is intentional.** Without real-world ground truth, performance on synthetic challenges is not paid beyond the proven 30%: the validator writes those challenges and they can be gamed ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)).
 
-**How much is burned.** It depends on one thing: the best real-world average among miners (`R`, after three real rounds, one miner holding it).
+**How much is burned** depends on whether anyone passes, and then on the passing miner's real-world average (one passing miner):
 
-| Best real-world average | Synthetic part | Real-world part | Burned |
+| Passing miner's real-world average | Synthetic part | Real-world part | Burned |
 | --- | --- | --- | --- |
-| zero or below, or no real round yet | 30% | 0% | **70%** |
-| 0.03 | 28% | 7% | 65% |
-| 0.05 | 25% | 19% | 56% |
-| 0.1 or more | 10% | 90% | 0% |
+| nobody passes | 30% | 0% | **70%** |
+| −4 | 29% | 3% | 68% |
+| −0.9 | 25% | 21% | 55% |
+| −0.3 | 18% | 48% | 33% |
+| zero or above | 10% | 90% | 0% |
 
-**Expected today: 70% burned**, and it stays there in steady state unless something below changes.
+Several passing miners add their claims, so the burn can only be lower.
 
-**How often a real round can close.** From the OSV feed and the registry, 7 November to 7 December 2026 ([`scripts/measure_real_rate.py`](../scripts/measure_real_rate.py), public metadata only, [results](attack-run/real-positive-rate.json)): 662 npm releases got an advisory or takedown within 7 days of publication, late enough that a miner could have answered first. With the validator's sampling (every first release, 5% of updates) that is about **6 countable malicious releases a day**, so a round could close about **every half day** (median 6 hours between rounds, nine in ten within 37 hours, longest 4 days) if the validator never stops. A round then holds about 3,900 releases. Our own validators' record is still far thinner than that: of 3,301 releases they challenged, at a median age of two days, 2 are malicious and countable so far, and no real-world round has closed. Advisories take a while (median 38 hours from publication).
+**The gate does not by itself end the burn.** It decides who may be paid. A passing miner whose real-world average is below zero is paid for only part of what it could claim. Until 14 December the reference miner assumed a 2% share of malicious releases, 25 times the measured one, and its expected real-world score was about −1.3: 60% would have been burned with it passing. With the prior [corrected in the miner](DETECTOR.md#calibration-to-the-live-rate) the expected score is **+0.08 to +0.20**, which burns nothing once it passes. That is an estimate from held-out training rows, not from scored rounds, and the margin is small: somewhat weaker catches on live malware would put it below zero again.
 
-**Why data volume alone does not unlock the rest.** A real round holds every release since the last one, so its size is 3 divided by the share of releases that are malicious. Against the best constant guess, a miner's skill is at most `1 − N·m / 0.6`, where `N` is the releases in the round and `m` its mean false-alarm loss per benign release, even if it catches all three. So its real-world skill can be positive only if
+**When the gate can first open.** From a standing start, a validator that never stops holds 20 distinct malicious releases after a median of **7 days**, within 10 days in nine cases out of ten, and in under 2% of cases not within 14 (pessimistic grouping, simulated on the same data). The testnet validator started on 13 December, so at the measured rate the gate can open around **20 December**, and most likely by 23 December. That assumes no downtime, which this laptop has not managed, and the days before this was written were quiet, at about one malicious release a day. **It may not have opened by Checkpoint #2.** Opening is not passing: a miner still has to rank them.
 
-```
-m  <  about a fifth of the share of releases that are malicious
-```
+### An alternative for the amount, not implemented
 
-Waiting longer for more positives lets more benign releases in at the same rate. About a dozen confident false alarms for every three real catches wipe a round out. **Today the reference miner is about twice over that line.** On the benign releases that could still be checked it loses 0.00029 per release against the 0.00015 a round can bear, so even with perfect catches its real-world score would be about −0.9 ([DETECTOR.md](DETECTOR.md#releases-with-nothing-to-run)). More rounds would not change that.
+The gate settles who is paid. How much still depends on a score in which benign releases outnumber malicious ones by thousands. For the subnet owner to decide: score a passing miner over a window with the malicious releases and the benign ones counting half each (weights `1 / (2·positives)` and `1 / (2·benign)`), against the best constant under the same weights (0.5), and use that as `R`.
 
-**What would unlock it.** All of these, not any one:
+**What it gains.** How rare malware is stops mattering, so less is burned among passing miners.
 
-1. real rounds closing (three countable malicious releases each), and three of them for the full part;
-2. a miner whose false alarms on the live feed cost less than the bound above, which is a matter of detector quality and calibration, not of this rule;
-3. an average of at least 0.1 for the whole part.
+**What it costs.** A miner's best answer becomes its belief at even odds, not at live prevalence, so `probability_malicious` changes meaning and the API would have to convert it back with the measured prior. A false alarm would no longer cost in proportion to how many installs it would block. That is a real loss, and the reason this is a choice and not a fix.
 
-A very bad round also takes long to work off: the average moves a quarter of the way to each new score.
+**Proof obligations before it could replace the current score:** constants never win under the new weights, over any answered subset; no miner's answer moves a release in or out of the window; strict propriety under the new weights, with a published conversion to live probability; a late label changes the score only by scoring the window again from scratch; partial presence cannot help; and anyone can recompute it from the public ledger. The guarantee above would not change, because it rests on the gate.
 
-### An alternative, not implemented: score the real world with each side counting half
-
-For the subnet owner to decide. It keeps the guarantee's shape and removes the dependence on how rare malware is.
-
-**The change.** Replace per-round real-world scoring with a score over a window: every matured npm release of the last `D` days, once the window holds at least `M` malicious ones. Give each malicious release the weight `1 / (2·positives)` and each benign one `1 / (2·benign)`, compare with the best constant under the same weights (which is 0.5), and use that score as `R` directly, with no moving average. Ramp the claim with `M` instead of with rounds. `shares()` does not change.
-
-**What it gains.** False alarms are averaged over the benign releases instead of summed, so prevalence stops mattering; every benign release in the window counts towards the benign half; and luck shrinks as `M` grows.
-
-**What it costs.** A miner's best answer becomes its belief at even odds, not at live prevalence, so the protocol's meaning of `probability_malicious` changes and the API has to convert it back with the measured prior. A false alarm no longer costs in proportion to how many installs it would block: a detector with a 5% false-alarm rate could score well and still be wrong about almost everything it flags at live prevalence. That is a real loss, and it is the reason this is a choice and not a fix.
-
-**Proof obligations before it could replace the current rule:**
-
-1. **Constants never win.** For item weights that depend only on labels and on which items were answered, one probability for everything scores ≤ 0 over any answered subset (a proper rule's weighted loss is minimised by the weighted frequency). Extend the existing random test to weighted baselines.
-2. **No miner chooses the window.** Membership and weights are functions of the ledger and the labels alone; no miner's answer moves a release in or out.
-3. **The bound carries over unchanged**, because `shares()` only needs "no skill implies `R ≤ 0`", which is obligation 1.
-4. **Luck is bounded in numbers.** For answers independent of the package, bound `P(R > 0)` and the expected claim of `K` hotkeys as a function of `M` and `K`, and pick `M` from that bound, not by feel. Show it by simulation on the measured feed too.
-5. **Settlement is a recomputation.** Late labels change the window's score only by scoring it again from scratch; show that no correction can leave a constant above zero (the cap in settlement then goes away).
-6. **Influence is bounded.** Each release is counted for `D` days, once per window; no single one moves a score by more than its side's `1 / (2·M)`.
-7. **Partial presence.** A miner sent only part of a window cannot gain from which part: same rule as today (at least half the items, baseline over the answered ones), shown to satisfy obligation 1.
-8. **Strict propriety under the new weights**, so the best answer is the even-odds posterior, and an exact, published conversion to live probability.
-9. **Anyone can recompute it** from the public ledger, as `scripts/audit_rounds.py` does now.
-
-A bootstrap schedule that lets synthetic pay more while real data is thin was not chosen as the alternative: any schedule that raises synthetic above 30% gives up the guarantee for exactly the period in which nothing else protects it.
+A bootstrap schedule that lets synthetic pay more while real data is thin was not chosen: any schedule that raises synthetic above 30% gives up the first guarantee for exactly the period in which nothing else protects it.
 
 ### Day-7 settlement
 
@@ -241,7 +251,10 @@ Until 14 December 2026 a variant was a copy of one recent release with the addit
 | --- | --- |
 | Always-flag spammer | Proper rule + skill vs best constant: `SS < 0`, weight 0 |
 | Always-safe lazy miner | Same: a constant has `SS ≤ 0` on whatever it answers, and misses cost 4× |
-| A miner that only solves synthetic challenges | Synthetic pays at most 30% of miner emission to everyone together (section 7) |
+| A miner that only solves synthetic challenges | It never passes the real-world gate, and all miners that have not passed share at most 30% (section 7) |
+| A spammer or constant answerer drawing real-world pay | The gate: a rank test a constant cannot pass |
+| Passing the gate by copying | The gate reads first looks, given before any answer is published |
+| Passing the gate on metadata such as "first release" | Releases are compared only with releases like them on four registry facts |
 | Copying another miner's answers | Originality: later near-duplicates get no positive credit; noisy copies lose to the source under a proper rule |
 | Sybil twins / many hotkeys, one model | Originality splits one reward; `min_rounds` plus registration burn price each new identity |
 | Reading advisories, then "predicting" | `commit_ns < label_ns` at both stages, with receive time stamped by the validator and anchored on chain |
@@ -277,9 +290,11 @@ Until 14 December 2026 a variant was a copy of one recent release with the addit
 | scored ecosystems | npm | `Params.scored_ecosystems` |
 | synthetic rate | 48 per hour on testnet | `--synthetic-per-hour` |
 | synthetic round | ≥ 40 challenges and ≥ 10 malicious | `--synthetic-round-items`, `--synthetic-round-positives` |
-| synthetic part of miner emission | 0.3, falling to 0.1 as real-world skill fills the rest | `Params.synthetic_cap`, `Params.synthetic_cap_proven` |
-| real-world floor | 0.1 (average needed to claim the whole part) | `Params.real_floor` |
-| real-world ramp | 3 rounds | `Params.real_ramp` |
+| synthetic part of miner emission | 0.3, falling to 0.1 as passing miners take up the rest | `Params.synthetic_cap`, `Params.synthetic_cap_proven` |
+| real-world gate: window | 14 days, evaluated daily | `Params.gate_window_days`, `--gate-every-hours` |
+| real-world gate: malicious releases needed | 20 | `Params.gate_positives` |
+| real-world gate: α | 0.05 per 14 days, shared over 256 hotkeys and 14 evaluations | `Params.gate_alpha`, `Params.gate_hotkeys`, `Params.gate_looks` |
+| real-world gate: permutations | 500,000 | `Params.gate_draws` |
 | items a miner must be sent | half a round | `Params.min_sent` |
 | challenge window | 60 s | validator config |
 

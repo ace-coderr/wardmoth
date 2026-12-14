@@ -35,6 +35,7 @@ DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" 
 REPO = Path(__file__).resolve().parents[1]
 REPLAY_PUBLIC = REPO / "docs" / "replay"
 UPTIME_NOTES = REPO / "docs" / "uptime-notes.json"
+POSITIVE_RATE = REPO / "docs" / "attack-run" / "real-positive-rate.json"     # scripts/measure_real_rate.py
 GAP_S = 120                      # a running validator writes to the ledger many times a minute
 MIN_ROUNDS = 3
 NAME_RX = re.compile(r"^(@[a-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]{0,213}$")
@@ -71,11 +72,57 @@ def pool_states(c) -> tuple[dict, dict, dict]:
     return pools, uid, registered
 
 
+def gate_rows(c) -> list:
+    """The latest evaluation of the real-world gate, one row per miner."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name='gate'").fetchone():
+        return []
+    return c.execute("SELECT * FROM gate WHERE at_ns=(SELECT MAX(at_ns) FROM gate)").fetchall()
+
+
+def passed_now(c) -> dict[str, float]:
+    return {r["hotkey"]: r["originality"] or 0.0 for r in gate_rows(c) if r["passed"]}
+
+
+def days_until(have: int, needed: int, per_day: Optional[float]) -> Optional[float]:
+    """Days until ``needed`` malicious releases are in the window, at the measured rate, if the
+    validator stays up. None if no rate has been measured."""
+    if have >= needed:
+        return 0.0
+    return (needed - have) / per_day if per_day else None
+
+
+def gate_view(c) -> dict:
+    """Who has passed the real-world gate, and what it takes."""
+    p = params_of(c)
+    rows = gate_rows(c)
+    measured, per_day, holds = None, None, None
+    try:
+        doc = json.loads(POSITIVE_RATE.read_text(encoding="utf-8"))
+        side = doc["advisory_side"]["positives_in_a_gate_window"]
+        median = side["new_validator"][str(p.gate_positives)]["median_days"]
+        per_day = p.gate_positives / median           # from a standing start: advisory delays included
+        holds = side[f"{p.gate_window_days:g} days"]["grouped_also_by_publish_hour"]["median"]
+        measured = doc.get("gate_window_measured") or doc["measured"]
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+        pass
+    miners = {r["hotkey"]: {"positives": r["positives"], "auc": r["auc"], "p": r["p"], "passed": bool(r["passed"]),
+                            "originality": r["originality"],
+                            "days_to_needed": days_until(r["positives"], p.gate_positives, per_day)}
+              for r in rows}
+    return {"window_days": p.gate_window_days, "needed": p.gate_positives, "alpha": p.gate_alpha, "hotkeys": p.gate_hotkeys,
+            "looks": p.gate_looks, "alpha_each": p.gate_alpha / (p.gate_hotkeys * p.gate_looks),
+            "evaluated_ns": rows[0]["at_ns"] if rows else None, "releases": rows[0]["releases"] if rows else None,
+            "positives_seen": max((r["positives"] for r in rows), default=0), "window_holds": holds,
+            "positives_per_day": per_day, "measured": measured,
+            "days_to_needed_from_none": days_until(0, p.gate_positives, per_day), "miners": miners}
+
+
 def emission_split(c, now_ns: int) -> dict:
     """Where the weight rule sends miner emission now, and how far the next real-world round is."""
     pools, _, registered = pool_states(c)
     cfg, p = kv(c, "config", {}) or {}, params_of(c)
-    syn, real = parts(*({hk: s for hk, s in pools[k].items() if hk in registered} for k in ("real", "synthetic")), p)
+    syn, real = parts(*({hk: s for hk, s in pools[k].items() if hk in registered} for k in ("real", "synthetic")), p,
+                      {hk: o for hk, o in passed_now(c).items() if hk in registered})
     waiting = c.execute("SELECT COUNT(*) n, COALESCE(SUM(label = 1), 0) bad FROM items WHERE label IS NOT NULL "
                         "AND round_id IS NULL AND source='feed' AND ecosystem='npm' AND published_ns <= ? "
                         "AND key NOT IN (SELECT key FROM excluded)",
@@ -91,7 +138,7 @@ def miner_weights(c) -> dict[str, dict]:
     """Each miner's two pool averages and the share of miner emission the weight rule gives it."""
     pools, uid, registered = pool_states(c)
     weight = shares(*({hk: s for hk, s in pools[k].items() if hk in registered} for k in ("real", "synthetic")),
-                    params_of(c))
+                    params_of(c), {hk: o for hk, o in passed_now(c).items() if hk in registered})
     out = {}
     for hk in sorted(uid):
         real, syn = pools["real"].get(hk), pools["synthetic"].get(hk)
@@ -291,6 +338,7 @@ def miners():
                        "GROUP BY a.miner_hotkey, synth"):
         by_source.setdefault(r["miner_hotkey"], {})["synthetic" if r["synth"] else "real"] = detector_of(r["model"])
     last_round = round_detectors(c, last["round_id"]) if last else {}
+    gate = gate_view(c)
     out = []
     for n in net.get("neurons", []):
         hk = n["hotkey"]
@@ -303,9 +351,10 @@ def miners():
                                         "final_skill": settled[hk]["skill"]} if hk in settled else None),
                     "model": models.get(hk), "detector": (by_source.get(hk) or {}).get("synthetic") or detector_of(models.get(hk)),
                     "detector_real": (by_source.get(hk) or {}).get("real"),
-                    "latest_round_detector": last_round.get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
+                    "latest_round_detector": last_round.get(hk), "gate": gate["miners"].get(hk), "answers": (answered.get(hk) or {}).get("answers", 0),
                     "mean_latency_ms": (answered.get(hk) or {}).get("latency_ms"), "failures": fails.get(hk, 0)})
-    return {"miners": out, "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
+    return {"miners": out, "gate": {k: v for k, v in gate.items() if k != "miners"},
+            "latest_round_id": last["round_id"] if last else None, "min_rounds": MIN_ROUNDS,
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}
 
 
@@ -448,7 +497,7 @@ def network():
                             "(SELECT COUNT(*) FROM answers) answers, (SELECT COUNT(*) FROM rounds) rounds, "
                             "(SELECT COUNT(*) FROM excluded) excluded").fetchone())
     return {"network": net, "config": cfg, "weight_sets": ws, "anchors": anchors, "counts": counts,
-            "emission": emission_split(c, time.time_ns())}
+            "emission": emission_split(c, time.time_ns()), "gate": gate_view(c)}
 
 
 @app.get("/health")

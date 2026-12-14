@@ -71,7 +71,7 @@ For each challenge it downloads the tarball through the hostile-archive-safe dow
 - **Registry metadata:** first release of the name, install-time hooks and whether they run code, version jumps, missing source repository, provenance attestation, release history length, project age, dependency count.
 - **Code:** process spawning, `eval`, decode-and-run, network and DNS calls, exfiltration hosts, environment dumps, host fingerprinting, secret paths, crypto and wallet patterns, persistence, download-and-execute, raw IP addresses in quotes, base64 blobs, entropy, binaries, `.pth` files.
 
-A pure-Python L2-regularised logistic model (`subnet/miner/model.py`) turns them into a probability, shifted from the balanced training mix to a 2% live prior. Every answer carries evidence: the strongest signed contributions and the pattern hits with file names. Standardised features are clipped to ±4, after a live run showed a rare feature otherwise producing a −785 contribution and crashing the miner (`tests/test_model.py`).
+A pure-Python L2-regularised logistic model (`subnet/miner/model.py`) turns them into a probability, shifted from the balanced training mix to the live share of malicious releases, 0.08% ([calibration](#calibration-to-the-live-rate); it was 2% until 14 December). Every answer carries evidence: the strongest signed contributions and the pattern hits with file names. Standardised features are clipped to ±4, after a live run showed a rare feature otherwise producing a −785 contribution and crashing the miner (`tests/test_model.py`).
 
 Training and evaluation: `scripts/build_training_set.py`, `scripts/train_detector.py`. The data files stay out of the repository; the model is `subnet/miner/data/model.json`, the numbers are `docs/DETECTOR_METRICS.json`, and data sources and licences are in `subnet/miner/data/SOURCES.md`.
 
@@ -93,26 +93,26 @@ These samples were not drawn the way live traffic is, and that matters more than
 
 ## Held-out results
 
-Both evaluations are strictly out-of-sample; thresholds are not tuned on the test rows. The test mix is about 22% malicious. Real traffic is closer to 1 to 2%, so the last column re-computes precision at a 2% live prior from the test recall and false-alarm rate.
+Both evaluations are strictly out-of-sample; thresholds are not tuned on the test rows. The test mix is about 22% malicious, and the thresholds below apply to probabilities shifted to that mix, not to the ones the miner answers on live traffic. Real traffic is about 0.08% malicious, so the last column re-computes precision at that rate from the test recall and false-alarm counts. (`docs/DETECTOR_METRICS.json` was written when 2% was assumed and holds the 2% figures.)
 
 | Split | Test rows (malicious) | ROC AUC | Avg. precision | Red-flag count baseline AUC |
 | --- | --- | --- | --- | --- |
 | Time (newest 25% of each class held out) | 260 (58) | 0.990 | 0.967 | 0.753 |
 | Family (a quarter of name families held out) | 279 (66) | 0.964 | 0.925 | 0.667 |
 
-| Split | Threshold | Recall | False-alarm rate | Precision, test mix | Precision at 2% live prior |
+| Split | Threshold | Recall | False-alarm rate | Precision, test mix | Precision at 0.08% live prior |
 | --- | --- | --- | --- | --- | --- |
-| Time | 0.5 | 0.76 | 2.0% | 0.92 | **0.44** |
-| Time | 0.8 | 0.67 | 0.5% | 0.98 | 0.73 |
-| Time | 0.95 | 0.31 | 0.0% | 1.00 | 1.00 |
-| Family | 0.5 | 0.77 | 1.4% | 0.94 | **0.53** |
-| Family | 0.8 | 0.65 | 0.9% | 0.96 | 0.59 |
-| Family | 0.95 | 0.45 | 0.5% | 0.97 | 0.66 |
+| Time | 0.5 | 0.76 | 2.0% | 0.92 | **0.03** |
+| Time | 0.8 | 0.67 | 0.5% | 0.98 | 0.10 |
+| Time | 0.95 | 0.31 | 0 of 202 | 1.00 | not measurable |
+| Family | 0.5 | 0.77 | 1.4% | 0.94 | **0.04** |
+| Family | 0.8 | 0.65 | 0.9% | 0.96 | 0.05 |
+| Family | 0.95 | 0.45 | 0.5% | 0.97 | 0.07 |
 
 How to read this:
 
 - The AUC values are high partly because of the sampling above. **They are not an estimate of performance on live npm traffic.** The live scored rounds, and the measured emission shares in [ATTACKS.md](ATTACKS.md), are the evidence that counts.
-- At the threshold a user would want for blocking (0.8), a hit is right about 6 times in 10 to 7 times in 10 at a 2% live prior, on these samples. The 0.95 time-split row has zero false positives in only 202 benign test rows, which cannot support a live precision of 1.00.
+- **At the measured rate, most alarms at these thresholds are false**: about 9 in 10 or more. The 0.95 time-split row has no false alarm in only 202 benign test rows, which cannot support any live precision.
 - With 58 to 66 malicious test rows, each metric carries a wide interval. Differences of a few points between rows are noise.
 - The strongest weights are decoding payloads, exfiltration hosts, missing provenance, install hooks and first releases (`docs/DETECTOR_METRICS.json` lists all of them).
 
@@ -130,7 +130,34 @@ Measured on every benign release (not labelled malicious) that the reference min
 | The same 2,148, after | 0.23% | 0.00024 | −0.9 |
 | In a round after: inert ones left out, 1,780 | 0.28% | 0.00029 | −0.9 |
 
-The 73 releases that have since been removed cannot be checked and keep their old answer in the first two rows. The last column assumes every malicious release is caught with certainty, at the measured share of malicious releases; a round can bear a mean false-alarm loss of about 0.00015 ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). **So the reference detector's false alarms are about thirty times cheaper on the releases that can still be checked, and still about twice too expensive** to show positive skill on live traffic.
+The 73 releases that have since been removed cannot be checked and keep their old answer in the first two rows. The last column assumes every malicious release is caught with certainty, at the measured share of malicious releases; a round can bear a mean false-alarm loss of about 0.00015 ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). **So the placeholder rule made the false alarms about thirty times cheaper on the releases that can still be checked, and at the 2% prior they were still about twice too expensive** to show positive skill on live traffic. [Correcting the prior](#calibration-to-the-live-rate) addressed the rest.
+
+## Calibration to the live rate
+
+The model is fitted with the two classes weighted equally and shifts its log-odds to the share of malicious releases it expects on live traffic (`logit(p) + logit(live) − logit(train)`, in [`subnet/miner/model.py`](../subnet/miner/model.py)). Until 14 December the assumed share was 2%. The measured share among releases with something to run is about **0.079%** ([real-positive-rate.json](attack-run/real-positive-rate.json), divided by the 83% that are not inert), so the assumption was about 25 times too high and every live answer was too alarmed. It is now 0.0008. This is the miner's own setting: the validator, its scoring and its gate are unchanged. The model name in each answer ends in `@0.0008`, so old and new answers can be told apart.
+
+Measured with the validator's scoring rule (`python -m scripts.measure_calibration`, [results](attack-run/calibration.json)): benign side, 1,744 sampled releases with the miner's own answer at the time; malicious side, training rows held out from the fit.
+
+| | Newest quarter, 2% | Newest quarter, 0.08% | Held-out families, 2% | Held-out families, 0.08% |
+| --- | --- | --- | --- | --- |
+| Mean loss on a benign release (false alarms) | 0.000314 | **0.000033** | 0.000314 | **0.000033** |
+| Mean loss on a malicious release | 0.057 | 0.141 | 0.061 | 0.117 |
+| Expected real-world score | **−1.27** | **+0.08** | **−1.29** | **+0.20** |
+| Burned, if it passes the gate | 60% | 0% | 60% | 0% |
+| Burned, if it does not | 70% | 70% | 70% | 70% |
+| Answers 0.5 or more: malicious caught | 36% | 12% | 49% | 23% |
+| Answers 0.5 or more: benign flagged | 6 of 1,744 | 0 of 1,744 | 6 of 1,744 | 0 of 1,744 |
+| Answers 0.02 or more: malicious caught | 95% | 52% | 83% | 55% |
+| Answers 0.02 or more: benign flagged | 4.5% | 0.46% | 4.5% | 0.46% |
+
+What this does and does not show:
+
+- The expected score is the skill against the best constant answer when 0.079% of releases are malicious. A score below zero means the miner was doing worse than a miner that answers the base rate to everything. That was the case until this change.
+- **The estimate is optimistic on the catch side.** The malicious rows are old advisories whose release is still downloadable, 58 and 66 of them. No scored round has used the new setting yet.
+- **The margin is small.** The score stays above zero only while the mean loss on a malicious release is under 0.158. It was 0.117 and 0.141 here, and is 0.199 for answering the base rate.
+- **It depends on the rate.** With half the measured share the same answers score about −0.12 and 0.0; with twice it, +0.19 and +0.31.
+- The shift does not change the order of releases, so AUC and the real-world gate are unaffected.
+- The number shown to users moved too. The MCP server and the dashboard now call 0.5 or more "likely malicious" and 0.02 or more, 25 times the usual rate, "suspicious".
 
 ## PyPI
 

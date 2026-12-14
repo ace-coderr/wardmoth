@@ -59,7 +59,7 @@ class HonestStrategy:
         self._lock = threading.Lock()
         self._busy: dict[str, threading.Lock] = {}      # one analysis per release, however many ask
         self._slots = threading.Semaphore(2)            # archives in memory at once: keeps RAM bounded
-        self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}"
+        self.name = f"wardmoth-static-lr/{self.model.meta.get('trained_on', '?')}@{self.model.live_prior:g}"   # the prior its odds are shifted to
         self.synthetic_name = f"{tag}/{self.synthetic_model.meta.get('trained_on', '?')}" if self.detector != "v1" else self.name
 
     def assess(self, release, artifact: Optional[tuple[str, str]] = None) -> Decision:

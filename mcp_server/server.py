@@ -27,7 +27,8 @@ mcp = MCPServer(
     "wardmoth",
     instructions=("Wardmoth is a Bittensor subnet whose miners race to flag malicious npm and PyPI releases. "
                   "Use check_package before installing an unfamiliar dependency. Probabilities are calibrated "
-                  "estimates, not verdicts; explain_risk shows the evidence behind them."),
+                  "estimates, not verdicts; explain_risk shows the evidence behind them. Under 1 release in 1000 is "
+                  "malicious, so 0.02 is already far above usual."),
 )
 
 
@@ -45,7 +46,7 @@ def _get(path: str, **params) -> dict:
 def _band(p: Optional[float]) -> str:
     if p is None:
         return "no verdict yet"
-    return "likely malicious" if p >= 0.8 else "suspicious" if p >= 0.4 else "low risk" if p >= 0.05 else "very low risk"
+    return "likely malicious" if p >= 0.5 else "suspicious" if p >= 0.02 else "low risk" if p >= 0.002 else "very low risk"
 
 
 @mcp.tool()
@@ -111,7 +112,7 @@ def explain_risk(ecosystem: str, name: str, version: Optional[str] = None) -> di
 
 
 @mcp.tool()
-def recent_alerts(min_probability: float = 0.8, limit: int = 20, ecosystem: Optional[str] = None) -> dict:
+def recent_alerts(min_probability: float = 0.5, limit: int = 20, ecosystem: Optional[str] = None) -> dict:
     """Latest releases the network rates at or above min_probability (newest first)."""
     res = _get("/v1/feed", min_p=max(0.0, min(1.0, min_probability)), limit=max(1, min(limit, 100)), ecosystem=ecosystem,
                source="real")          # synthetic challenges are never reported as alerts

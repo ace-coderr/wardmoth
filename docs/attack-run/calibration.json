@@ -1,0 +1,114 @@
+{
+ "live_share_measured": 0.000791,
+ "prior_before": 0.02,
+ "prior_after": 0.0008,
+ "benign_releases": 1744,
+ "splits": {
+  "newest quarter": {
+   "malicious_rows": 58,
+   "before": {
+    "mean_false_alarm_loss": 0.000314,
+    "mean_loss_on_malicious": 0.0573,
+    "best_constant_loss": 0.000158,
+    "expected_real_world_score": -1.271,
+    "burned_if_it_passes_the_gate": 0.596,
+    "burned_if_it_does_not": 0.7,
+    "at_thresholds": {
+     "0.5": {
+      "caught": 0.362,
+      "false_alarms": 0.00344,
+      "precision": 0.077
+     },
+     "0.1": {
+      "caught": 0.741,
+      "false_alarms": 0.01032,
+      "precision": 0.054
+     },
+     "0.02": {
+      "caught": 0.948,
+      "false_alarms": 0.04472,
+      "precision": 0.017
+     }
+    }
+   },
+   "after": {
+    "mean_false_alarm_loss": 3.31e-05,
+    "mean_loss_on_malicious": 0.141,
+    "best_constant_loss": 0.000158,
+    "expected_real_world_score": 0.082,
+    "burned_if_it_passes_the_gate": 0.0,
+    "burned_if_it_does_not": 0.7,
+    "at_thresholds": {
+     "0.5": {
+      "caught": 0.121,
+      "false_alarms": 0.0,
+      "precision": 1.0
+     },
+     "0.1": {
+      "caught": 0.259,
+      "false_alarms": 0.00229,
+      "precision": 0.082
+     },
+     "0.02": {
+      "caught": 0.517,
+      "false_alarms": 0.00459,
+      "precision": 0.082
+     }
+    }
+   }
+  },
+  "held-out name families": {
+   "malicious_rows": 66,
+   "before": {
+    "mean_false_alarm_loss": 0.000314,
+    "mean_loss_on_malicious": 0.0608,
+    "best_constant_loss": 0.000158,
+    "expected_real_world_score": -1.288,
+    "burned_if_it_passes_the_gate": 0.597,
+    "burned_if_it_does_not": 0.7,
+    "at_thresholds": {
+     "0.5": {
+      "caught": 0.485,
+      "false_alarms": 0.00344,
+      "precision": 0.1
+     },
+     "0.1": {
+      "caught": 0.682,
+      "false_alarms": 0.01032,
+      "precision": 0.05
+     },
+     "0.02": {
+      "caught": 0.833,
+      "false_alarms": 0.04472,
+      "precision": 0.015
+     }
+    }
+   },
+   "after": {
+    "mean_false_alarm_loss": 3.31e-05,
+    "mean_loss_on_malicious": 0.117,
+    "best_constant_loss": 0.000158,
+    "expected_real_world_score": 0.203,
+    "burned_if_it_passes_the_gate": 0.0,
+    "burned_if_it_does_not": 0.7,
+    "at_thresholds": {
+     "0.5": {
+      "caught": 0.227,
+      "false_alarms": 0.0,
+      "precision": 1.0
+     },
+     "0.1": {
+      "caught": 0.394,
+      "false_alarms": 0.00229,
+      "precision": 0.12
+     },
+     "0.02": {
+      "caught": 0.545,
+      "false_alarms": 0.00459,
+      "precision": 0.086
+     }
+    }
+   }
+  }
+ }
+}

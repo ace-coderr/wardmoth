@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import random
 import threading
@@ -46,7 +47,7 @@ from subnet.scoring.engine import Params
 
 from subnet.synthetic import reservoir
 
-from . import settlement, synthetic
+from . import gating, settlement, synthetic
 from .store import Store
 
 log = logging.getLogger("wardmoth.validator")
@@ -58,7 +59,7 @@ MAX_ANSWER_BYTES = 64 * 1024
 # how long one pass of each loop may run before the process is restarted: a chain or network
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
 STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
-                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900}
+                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600}
 
 
 @dataclass
@@ -78,6 +79,7 @@ class Config:
     ecosystems: tuple[str, ...] = ("npm", "PyPI")
     weights_every_s: float = 1500            # testnet accepts weights about every 100 blocks (20 min)
     anchor_every_s: float = 3600
+    gate_every_s: float = 86400             # how often the real-world gate is evaluated
     round_min_items: int = 50
     round_min_positives: int = 3
     seed_osv_hours: float = 48
@@ -100,7 +102,8 @@ def _ns(iso: str) -> int:
 class Validator:
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        self.params = Params(min_items=cfg.round_min_items, min_positives=cfg.round_min_positives)
+        self.params = Params(min_items=cfg.round_min_items, min_positives=cfg.round_min_positives,
+                             gate_looks=max(1, math.ceil(Params.gate_window_days * 86400 / cfg.gate_every_s)))
         self.wallet = load_wallet(cfg.wallet_name, cfg.wallet_path, cfg.hotkey)
         self.hotkey = self.wallet.hotkey.ss58_address
         self.sub = bt.Subtensor(cfg.endpoint)
@@ -401,6 +404,12 @@ class Validator:
         return settlement.settle_rounds(self.store, self.ledger, self.final_labeler, self.params,
                                         final_s=self.cfg.final_s, synced_ns=self.store.get("osv_synced_ns", 0))
 
+    def gate_pass(self) -> None:
+        """Who passes the real-world gate, evaluated once a day."""
+        if time.time_ns() - self.store.get("gate_at_ns", 0) >= self.cfg.gate_every_s * NS:
+            gating.evaluate(self.store, self.ledger, self.params, provisional_s=self.cfg.maturity_s,
+                            labeler=self.final_labeler)
+
     # ---------- chain writes ----------
     def set_weights(self) -> None:
         uid_of = {p.hotkey: p.uid for p in self.peers}
@@ -522,6 +531,7 @@ class Validator:
             self.every(120, self.label_pass, "label", 5),
             self.every(60, self.maybe_close_round, "rounds", 30),
             self.every(300, self.settle_pass, "settlement", 45),
+            self.every(300, self.gate_pass, "gate", 40),
             self.every(self.cfg.weights_every_s, self.set_weights, "weights", 90),
             self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
             self.every(30, self.sign_head, "head", 35),
@@ -545,6 +555,7 @@ def main() -> None:
     ap.add_argument("--update-sample", type=float, default=0.05)
     ap.add_argument("--ecosystems", default="npm,PyPI")
     ap.add_argument("--weights-every", type=float, default=1500)
+    ap.add_argument("--gate-every-hours", type=float, default=24, help="how often the real-world gate is evaluated")
     ap.add_argument("--anchor-every", type=float, default=3600)
     ap.add_argument("--round-min-items", type=int, default=50)
     ap.add_argument("--round-min-positives", type=int, default=3)
@@ -560,7 +571,7 @@ def main() -> None:
                  maturity_s=a.maturity_hours * 3600, final_s=a.final_hours * 3600, window_s=a.window_s,
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
                  update_sample=a.update_sample, ecosystems=tuple(a.ecosystems.split(",")),
-                 weights_every_s=a.weights_every, anchor_every_s=a.anchor_every,
+                 weights_every_s=a.weights_every, gate_every_s=a.gate_every_hours * 3600, anchor_every_s=a.anchor_every,
                  round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
                  synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,
                  synthetic_round_positives=a.synthetic_round_positives, artifact_port=a.artifact_port,

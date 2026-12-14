@@ -201,7 +201,7 @@
  ],
  "bias": -1.7078569524689835,
  "train_prior": 0.5,
- "live_prior": 0.02,
+ "live_prior": 0.0008,
  "meta": {
   "trained_on": 1001,
   "malicious": 215,
