@@ -69,7 +69,8 @@ def check_package(ecosystem: str, name: str, version: Optional[str] = None, wait
     return {
         "status": "answered" if p is not None else "pending",
         "release": res["key"], "probability_malicious": p,
-        "source": res.get("source", "real"),     # "synthetic" is a validator-made test package, not a registry release "assessment": _band(p), "miners_answered": v["answers"],
+        "source": res.get("source", "real"),     # "synthetic" is a validator-made test package, not a registry release
+        "assessment": _band(p), "miners_answered": v["answers"],
         "how_combined": v["method"], "label": {1: "malicious (confirmed by an advisory or takedown)", 0: "no advisory within the window"}.get(res["label"]),
         "label_stage": res.get("label_stage"),   # "provisional" (12 h) can still change; "final" is the 7-day settlement
         "note": "Probability is the network's calibrated estimate; it is not a guarantee in either direction.",
@@ -81,6 +82,8 @@ def explain_risk(ecosystem: str, name: str, version: Optional[str] = None) -> di
     """Explain a release's risk using the evidence miners attached to their answers."""
     res = _get("/v1/check", ecosystem=ecosystem, name=name, version=version)
     if not res.get("known"):
+        if res.get("excluded"):
+            return {"status": "not_scored", "message": res["message"]}
         return {"status": "unknown", "message": "No miner has assessed this release yet. Call check_package first."}
     signals: dict[str, dict] = {}
     for p in res.get("predictions", []):
