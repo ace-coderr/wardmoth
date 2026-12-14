@@ -39,6 +39,12 @@ btcli -n test subnets metagraph 705
 
 Synthetic challenges can pay at most 30% of miner emission, all miners together, and no real-world round has closed yet, so at least 70% of the weight goes to uid 0, whose miner share the chain burns or recycles rather than paying. Until a miner has three scored rounds and a positive average, all of it does. The rule changed on 14 December: weight sets before then show the honest miner with everything. The testnet endpoint sometimes misses the connection handshake; retry.
 
+## Why most emission is burned
+
+**It is intentional.** Without real-world ground truth, performance on synthetic challenges is not paid beyond the proven 30%: the validator writes those challenges, and our own attacker shows they can be gamed ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)). The subnet gives up emission efficiency for robustness.
+
+**What would unlock the other 70%.** A miner with a positive real-world average over three rounds; 0.1 is enough for all of it. Measured on 14 December from public feeds, about 6 countable malicious releases a day reach the sample, so a real round could close about every half day. The data is not the main obstacle: a round holds about 3,900 releases, and our reference miner's false alarms on them cost about twice what a round can bear. Numbers, the steady-state table and one alternative rule with its proof obligations (not implemented): [MECHANISM.md](MECHANISM.md#what-the-burn-costs).
+
 ## Verify the prediction ledger
 
 - **In the browser:** open the [Ledger page](https://ace-coderr.github.io/wardmoth/ledger.html) and press *Verify chain in browser*. It recomputes the hashes itself.
@@ -104,6 +110,7 @@ python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 ## Honest limits
 
 - **npm is scored; PyPI is only monitored.** No PyPI detection result is claimed.
+- **Empty releases are not scored.** Placeholders and name reservations with nothing to run are listed in the ledger as `excluded` and take no part in real-world rounds ([MECHANISM.md](MECHANISM.md#releases-with-nothing-to-run-are-not-scored)).
 - **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
 - **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, everything that is paid is paid for it (30% of miner emission at most; the rest is burned), and the validator that writes the challenges knows the answers.
 - **The weight guarantee is narrow.** Without a positive real-world average, any set of hotkeys gets at most 30% together ([MECHANISM.md](MECHANISM.md#the-guarantee), `tests/test_weight_guarantee.py`). A positive real-world average can still be luck when a round has only 3 malicious releases.

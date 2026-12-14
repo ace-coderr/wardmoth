@@ -32,6 +32,7 @@ from typing import Optional
 import bittensor as bt
 import httpx
 
+from feeds import inert
 from feeds.registry import NpmFeed, PypiFeed
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
@@ -165,11 +166,19 @@ class Validator:
     def admit(self, rel: Release, forced: bool = False) -> bool:
         if rel.version == SECURITY_HOLDING or self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
             return False     # npm's own holding package is a takedown notice, not a release
+        known_inert = self.store.one("SELECT 1 FROM excluded WHERE key=?", (rel.key(),))
+        if known_inert and not forced:
+            return False
         first = bool(rel.metadata.get("first_publish_of_name"))
         if not forced and not first and self.rng.random() >= self.cfg.update_sample:
             return False
         if not rel.tarball_url or (not forced and not self._take_token()):
             return False
+        if not known_inert and inert.check(rel, self.npm.client):
+            self.exclude(rel)
+            if not forced:       # someone who asked still gets the miners' answers
+                self.bucket += 1
+                return False
         now = time.time_ns()
         pub = _ns(rel.published_at)
         self.store.x("INSERT INTO items(key, ecosystem, name, version, published_ns, first_seen_ns, release, first_publish, source) "
@@ -181,6 +190,25 @@ class Validator:
             if due < pub + int(self.cfg.maturity_s * NS):
                 self.store.x("INSERT OR IGNORE INTO schedule(item_key, stage, due_ns) VALUES (?,?,?)", (rel.key(), stage, due))
         return True
+
+    def exclude(self, rel: Release) -> None:
+        """A release with nothing to run is never scored. The ledger names it, so anyone can re-check."""
+        self.ledger.append("excluded", {"key": rel.key(), "tarball_url": rel.tarball_url,
+                                        "integrity": rel.tarball_integrity, "reason": inert.REASON})
+        self.store.x("INSERT OR IGNORE INTO excluded VALUES (?,?,?)", (rel.key(), inert.REASON, time.time_ns()))
+
+    def exclude_inert_backlog(self) -> int:
+        """Releases admitted before anything looked inside them, and not yet in a round."""
+        n = 0
+        for row in self.store.rows("SELECT release FROM items WHERE source != 'synthetic' AND round_id IS NULL "
+                                   "AND key NOT IN (SELECT key FROM excluded)"):
+            rel = Release.model_validate_json(row["release"])
+            if inert.check(rel, self.npm.client):
+                self.exclude(rel)
+                n += 1
+        self.store.put("inert_backlog_done", time.time_ns())
+        log.info("%d waiting releases have nothing to run and will not be scored", n)
+        return n
 
     def poll_feeds(self) -> int:
         n = 0
@@ -482,6 +510,8 @@ class Validator:
             synthetic.serve_artifacts(self.synthetic.dir, self.cfg.artifact_host, self.cfg.artifact_port)
             more = [self.every(3600 / self.cfg.synthetic_per_hour, self.make_synthetic, "synthetic", 60),
                     self.every(10, self.reveal_synthetic, "reveal", 20)]
+        if not self.store.get("inert_backlog_done"):
+            more.append(asyncio.to_thread(self.exclude_inert_backlog))
         await asyncio.gather(
             *more,
             beat,

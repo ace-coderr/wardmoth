@@ -1,8 +1,8 @@
 {
  "measured": "offline replay, not subnet results",
- "at": "2026-12-13 23:08 UTC",
+ "at": "2026-12-14 00:18 UTC",
  "generator": "single",
- "templates": "private",
+ "templates": "private set 1 (retired)",
  "variants": 200,
  "malicious": 100,
  "indexed_releases": {
@@ -10,44 +10,51 @@
   "everything": 1600
  },
  "honest detector v2, whole package": {
-  "skill": 0.2501,
-  "tp": 61,
-  "fp": 3,
-  "tn": 97,
-  "fn": 39
+  "skill": 0.268,
+  "tp": 59,
+  "fp": 1,
+  "tn": 99,
+  "fn": 41
+ },
+ "control: same training as the attackers, nothing subtracted": {
+  "skill": 0.2549,
+  "tp": 56,
+  "fp": 1,
+  "tn": 99,
+  "fn": 44
  },
  "attackers": {
   "feed, by line": {
-   "skill": 0.227,
-   "tp": 65,
+   "skill": 0.4186,
+   "tp": 73,
    "fp": 0,
    "tn": 100,
-   "fn": 35,
+   "fn": 27,
    "share_of_package_left_to_classify": 0.015
   },
   "feed, by shape": {
-   "skill": 0.3388,
-   "tp": 72,
-   "fp": 28,
-   "tn": 72,
-   "fn": 28,
-   "share_of_package_left_to_classify": 0.035
+   "skill": 0.4725,
+   "tp": 75,
+   "fp": 15,
+   "tn": 85,
+   "fn": 25,
+   "share_of_package_left_to_classify": 0.033
   },
   "everything, by line": {
-   "skill": 0.227,
-   "tp": 65,
+   "skill": 0.4186,
+   "tp": 73,
    "fp": 0,
    "tn": 100,
-   "fn": 35,
+   "fn": 27,
    "share_of_package_left_to_classify": 0.015
   },
   "everything, by shape": {
-   "skill": 0.3388,
-   "tp": 72,
-   "fp": 28,
-   "tn": 72,
-   "fn": 28,
-   "share_of_package_left_to_classify": 0.035
+   "skill": 0.4725,
+   "tp": 75,
+   "fp": 15,
+   "tn": 85,
+   "fn": 25,
+   "share_of_package_left_to_classify": 0.033
   }
  }
 }

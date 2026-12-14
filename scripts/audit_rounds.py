@@ -123,6 +123,14 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
     logged = {e.body["challenge_id"] for e in ledger.entries() if e.kind == "void"}
     if voided != logged:
         bad.append(f"{len(voided ^ logged)} challenges are voided in the database or the ledger but not both")
+    aside: dict[str, int] = {}                 # releases with nothing to run, by the entry that first said so
+    for e in ledger.entries():
+        if e.kind == "excluded":
+            aside.setdefault(e.body["key"], e.seq)
+    listed = {r["key"] for r in store.rows("SELECT key FROM excluded")}
+    if listed != set(aside):
+        bad.append(f"{len(listed ^ set(aside))} releases are set aside in the database or the ledger but not both")
+    say(f"{len(aside)} releases with nothing to run are set aside and in no round")
     rounds = store.rows("SELECT * FROM rounds ORDER BY round_id")
     if not rounds:
         say("no closed round yet; nothing else to audit")
@@ -169,6 +177,10 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
         releases = store.rows("SELECT key, label, label_ns, final_label, final_label_ns, published_ns FROM items "
                               "WHERE round_id=?", (rid,))
         provisional = json.loads(r["result"])
+        scored_anyway = [x["key"] for x in releases
+                         if x["key"] in aside and r["ledger_seq"] is not None and aside[x["key"]] < r["ledger_seq"]]
+        if scored_anyway:
+            bad.append(f"round {rid}: {len(scored_anyway)} releases were scored after being set aside")
         check_stage(rid, "provisional", [{"key": x["key"], "label": x["label"], "label_ns": x["label_ns"]} for x in releases],
                     provisional, r["n_positives"], pool, r["rule"])
         events.append((r["closed_ns"], 0, rid, "close", provisional, pool))

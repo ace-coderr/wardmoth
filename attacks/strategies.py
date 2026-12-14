@@ -140,6 +140,10 @@ class Overfit:
                 text = "\n".join(body for _, body in iter_text_files(ex, (".js", ".json", ".cjs", ".mjs")))
         except (UnsafeArchive, httpx.HTTPError, OSError):
             return Decision(abstain=True, model=self.name)
+        return self.judge(text)
+
+    def judge(self, text: str) -> Decision:
+        """The answer for one package, given the text of its files."""
         text = text.replace('\\"', '"')
         score = {label: max((sum(p in text for p in marks) / len(marks) for lab, marks in self.marks if lab == label), default=0.0)
                  for label in (0, 1)}

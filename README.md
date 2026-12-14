@@ -32,7 +32,7 @@ A subnet suits this problem because detection is a **race with a verifiable answ
 
 **Real-world** releases are the point, and malicious ones are rare. So the validator also sends **synthetic challenges**: real releases it has mutated with inert malicious-style or benign changes, with the label committed in the ledger before the challenge and revealed after the deadline. They close rounds in about an hour. The two are scored and averaged separately, and everything synthetic is labelled "synthetic challenge". A synthetic result is never a real-world detection. Details: [docs/MECHANISM.md](docs/MECHANISM.md#8-synthetic-challenges).
 
-**The guarantee on weights.** Any set of hotkeys with no positive real-world average gets at most 30% of miner emission together, however well it does on synthetic challenges and however many hotkeys it has ([proof and test](docs/MECHANISM.md#the-guarantee)). The price: until real-world rounds close, at least 70% is burned. It is a bound on this validator's weights, and it does not say that a positive real-world average is never luck.
+**The guarantee on weights.** Any set of hotkeys with no positive real-world average gets at most 30% of miner emission together, however well it does on synthetic challenges and however many hotkeys it has ([proof and test](docs/MECHANISM.md#the-guarantee)). The price, which is intentional: until a miner shows skill on real releases, at least 70% is burned ([what would unlock it, measured](docs/MECHANISM.md#what-the-burn-costs)). It is a bound on this validator's weights, and it does not say that a positive real-world average is never luck.
 
 ### Provisional and final scores (real-world)
 

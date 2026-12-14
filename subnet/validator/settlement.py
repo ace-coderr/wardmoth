@@ -112,7 +112,7 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
     params = pool_params(params, pool)
     horizon = now_ns - int(provisional_s * NS)
     labelled = store.rows("SELECT key, label, label_ns FROM items WHERE label IS NOT NULL AND round_id IS NULL "
-                          "AND source=? AND published_ns <= ?", (source, horizon))
+                          "AND source=? AND published_ns <= ? AND key NOT IN (SELECT key FROM excluded)", (source, horizon))
     # cheap test first: the waiting pool can grow to many thousands before it holds enough positives
     scored = tuple(f"{eco}:" for eco in params.scored_ecosystems)
     if sum(1 for r in labelled if r["label"] == 1 and r["key"].startswith(scored)) < params.min_positives:

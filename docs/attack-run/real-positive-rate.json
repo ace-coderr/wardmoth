@@ -1,0 +1,63 @@
+{
+ "measured": "2026-12-14 00:28 UTC",
+ "what": "public registry and advisory metadata; no package downloaded",
+ "advisory_side": {
+  "window": {
+   "days": 30,
+   "from": "2026-11-07",
+   "to": "2026-12-07"
+  },
+  "advisory_records_read": 4352,
+  "names_with_no_publish_time_left": 70,
+  "releases_published_in_window_with_any_advisory": 2938,
+  "countable_positives": 662,
+  "countable_positives_that_are_first_releases": 163,
+  "expected_sampled_positives": 187.9,
+  "expected_sampled_positives_per_day": 6.26,
+  "hours_from_publish_to_public": {
+   "median": 38.4,
+   "90th_percentile": 134.4
+  },
+  "public_within_12h": 0.364,
+  "rounds_in_window": {
+   "mean": 62.3,
+   "min": 58,
+   "max": 68
+  },
+  "days_per_round_mean": 0.48,
+  "days_between_rounds": {
+   "median": 0.26,
+   "90th_percentile": 1.54,
+   "longest": 4.0
+  }
+ },
+ "our_validators": {
+  "releases_challenged": 3301,
+  "malicious_now_and_countable": 2,
+  "malicious_but_public_before_anyone_could_answer": 2,
+  "median_age_days": 2.1,
+  "hours_from_publish_to_public": [
+   1.0,
+   18.0
+  ]
+ },
+ "releases_sampled_per_day": 9798,
+ "share_of_sampled_releases_expected_malicious": 0.00064,
+ "reference_miner_on_real_releases": {
+  "releases_in_a_round": 4695,
+  "mean_loss_a_round_can_bear": 0.00013,
+  "all_releases": {
+   "answers": 2245,
+   "share_said_malicious": 0.1581,
+   "mean_false_alarm_loss": 0.007664,
+   "best_possible_skill_in_a_round": -58.97
+  },
+  "placeholder_share": 0.168,
+  "without_placeholders_versioned_0.0.0-stage": {
+   "answers": 1867,
+   "share_said_malicious": 0.0027,
+   "mean_false_alarm_loss": 0.000284,
+   "best_possible_skill_in_a_round": -1.22
+  }
+ }
+}

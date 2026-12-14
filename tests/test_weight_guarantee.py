@@ -144,3 +144,17 @@ def test_a_miner_answering_one_probability_never_reaches_the_real_world_part():
         res = score_round(items, [Answer(it.challenge_id, "flat", 0.06, 1) for it in items], ["flat"], P)
         state = update_states(state, res, P)
         assert shares(state, {"flat": MinerState(1.0, 9)}, P)["flat"] <= CAP + 1e-9
+
+
+def test_the_api_reports_where_emission_goes(tmp_path):
+    """The dashboard's burned share is the weight rule's own arithmetic."""
+    from api.app import emission_split
+    from subnet.validator.store import Store
+    store = Store(tmp_path / "validator.sqlite")
+    store.put("config", {"params": P.__dict__, "maturity_s": 3600})
+    store.put("network", {"neurons": [{"hotkey": "a"}]})
+    store.x("INSERT INTO miner_state_synthetic VALUES (?,?,?,?)", ("a", 0.4, 5, 1))
+    store.x("INSERT INTO miner_state_synthetic VALUES (?,?,?,?)", ("gone", 0.9, 5, 2))
+    got = emission_split(store.db, now_ns=2 * 10**18)
+    assert (got["synthetic"], got["real"], got["burned"]) == pytest.approx((CAP, 0.0, 1 - CAP))
+    assert got["next_real_round"] == {"releases": 0, "malicious": 0, "needed": 3} and got["real_rounds"] == 0
