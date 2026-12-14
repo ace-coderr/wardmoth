@@ -28,6 +28,14 @@ $last = [datetime]::MinValue
 while ($true) {
   # a no-op while the supervisor is up; brings everything back if the WSL machine was restarted
   & wsl.exe -e bash -c "bash '$(& $wsl $repo)/scripts/testnet.sh' start" 2>&1 | ForEach-Object { Write-Log $_ }
+  # just after a boot, a supervisor started while WSL is still coming up can die at once: check, and retry
+  foreach ($try in 1..3) {
+    Start-Sleep -Seconds 30
+    $status = & wsl.exe -e bash -c "bash '$(& $wsl $repo)/scripts/testnet.sh' status" 2>&1
+    if ($status | Select-String -Quiet 'supervisor running') { break }
+    Write-Log "supervisor not running 30 s after starting it (try $try)"
+    & wsl.exe -e bash -c "bash '$(& $wsl $repo)/scripts/testnet.sh' start" 2>&1 | ForEach-Object { Write-Log $_ }
+  }
   if (((Get-Date) - $last).TotalMinutes -ge 60) {
     $out = & wsl.exe -e bash -c "cd '$(& $wsl $repo)' && ~/.venvs/wardmoth/bin/python scripts/export_snapshot.py --out '$(& $wsl $pages)' 2>&1"
     $code = $LASTEXITCODE

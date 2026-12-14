@@ -18,7 +18,7 @@ import os
 import bittensor as bt
 import uvicorn
 
-from subnet.chain import execute, load_wallet, peers
+from subnet.chain import Chain, execute, load_wallet, peers
 
 from .server import AllowList, build_app, load_strategy
 
@@ -69,15 +69,15 @@ def main() -> None:
     roster = [parse(s) for s in a.miner]
     wallets = {name: load_wallet(name, a.wallet_path) for name, _, _ in roster}
     built = strategies_for(roster, wallets, a.api)
+    chain = Chain(a.endpoint)
     try:
-        sub = bt.Subtensor(a.endpoint)
-        known = {p.hotkey: p for p in peers(sub, a.netuid)}
+        known = {p.hotkey: p for p in chain.call(lambda sub: peers(sub, a.netuid))}
     except Exception as exc:
         if not a.allow_validator:
             raise
-        sub, known = None, None      # serve the validators named on the command line until a restart
-        log.warning("chain unreachable (%s): serving only the validators named on the command line", exc)
-    allowed = AllowList(sub, a.netuid, a.min_validator_stake, a.allow_validator)
+        known = None                 # serve the validators named on the command line until the chain answers
+        log.warning("chain unreachable (%s): serving the validators named on the command line", exc)
+    allowed = AllowList(chain, a.netuid, a.min_validator_stake, a.allow_validator)
     servers = []
     for name, kind, port in roster:
         wallet = wallets[name]
@@ -86,7 +86,7 @@ def main() -> None:
             raise SystemExit(f"{name}: hotkey is not registered on this subnet")
         if mine is not None and mine.axon != f"{a.external_ip}:{port}":
             try:
-                execute(sub, bt.ServeAxon(a.netuid, a.external_ip, port), wallet, "serve axon")
+                chain.call(lambda sub: execute(sub, bt.ServeAxon(a.netuid, a.external_ip, port), wallet, "serve axon"))
                 log.info("%s served axon %s:%d", name, a.external_ip, port)
             except Exception as exc:          # rate limited or a dropped connection: serve anyway
                 log.warning("%s could not publish its axon: %s", name, exc)

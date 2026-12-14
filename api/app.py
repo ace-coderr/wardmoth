@@ -454,48 +454,121 @@ def ledger_prediction(challenge_id: str = Query(pattern="^[0-9a-f]{64}$"), miner
     return {**dict(r), "body": json.loads(r["body"])}
 
 
-def uptime_notes() -> list[tuple[int, str]]:
-    """What happened to the machine, in time order: the operator's notes, and the sleeps, wakes and
-    restarts that ``scripts/keepawake.ps1`` copies out of the Windows event log beside the database."""
+def uptime_notes() -> list[dict]:
+    """What happened to the machine and its connection, in time order: the operator's notes, the sleeps,
+    wakes, restarts and port failures that ``scripts/keepawake.ps1`` copies out of the Windows event log
+    beside the database, and the chain outages the validator records there."""
     found = []
     try:
         found += json.loads(UPTIME_NOTES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    try:
-        for line in (DATA / "power.jsonl").read_text(encoding="utf-8").splitlines():
-            try:
-                found.append(json.loads(line))
-            except ValueError:
-                pass                      # a line cut off mid-write
-    except OSError:
-        pass
+    for name in ("power.jsonl", "chain.jsonl"):
+        found += json_lines(DATA / name)
+    ns = lambda text: int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1e9)
     out = []
     for n in found:
         try:
-            out.append((int(datetime.fromisoformat(n["at"].replace("Z", "+00:00")).timestamp() * 1e9), str(n["cause"])))
+            out.append({"at": ns(n["at"]), "until": ns(n["until"]) if n.get("until") else None,
+                        "kind": n.get("kind"), "cause": str(n["cause"])})
         except (KeyError, TypeError, ValueError, AttributeError):
             pass
-    return sorted(out, key=lambda x: x[0])
+    return sorted(out, key=lambda x: x["at"])
+
+
+def json_lines(path: Path) -> list[dict]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass                      # a line cut off mid-write
+    return out
+
+
+def chain_down_since(now_ns: int) -> Optional[int]:
+    """When the outage the validator is in now began, once it has lasted as long as a gap."""
+    try:
+        since = (kv(db(), "chain") or {}).get("down_since_ns")
+    except (HTTPException, sqlite3.Error):
+        return None
+    return since if since and now_ns - since >= GAP_S * 1_000_000_000 else None
+
+
+def clipped(spans: list[tuple[int, int]], a: int, b: int) -> list[tuple[int, int]]:
+    """The parts of ``spans`` inside [a, b], overlaps joined."""
+    out: list[tuple[int, int]] = []
+    for x, y in sorted((max(a, x), min(b, y)) for x, y in spans):
+        if y <= x:
+            continue
+        if out and x <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], y))
+        else:
+            out.append((x, y))
+    return out
+
+
+def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], slack: int) -> list[dict]:
+    """How much of a gap was the laptop asleep, how much the chain out of reach while it was awake,
+    and how much neither."""
+    marks = [n for n in notes if n["kind"] in ("sleep", "wake", "restart")]
+    slept = [(n["at"], next((m["at"] for m in marks[i + 1:]), b))          # until it woke or restarted
+             for i, n in enumerate(marks) if n["kind"] == "sleep" and a - slack <= n["at"] < b]
+    asleep = clipped(slept, a, b)
+    out_of_reach = clipped(chain, a, b)
+    length = lambda spans: sum(y - x for x, y in spans)
+    both = sum(length(clipped(out_of_reach, x, y)) for x, y in asleep)
+    parts = [("laptop asleep", length(asleep)), ("chain unreachable", length(out_of_reach) - both)]
+    rest = (b - a) - sum(n for _, n in parts)
+    if rest >= GAP_S * 1_000_000_000 or not any(n for _, n in parts):
+        restarted = any(n["kind"] == "restart" and a - slack <= n["at"] <= b for n in notes)
+        parts.append(("restart" if restarted else "not recorded", rest))
+    return [{"kind": k, "seconds": n // 1_000_000_000} for k, n in parts if n >= 1_000_000_000]
+
+
+def socket_record() -> Optional[dict]:
+    """The latest and highest of the socket counts ``scripts/keepawake.ps1`` takes every five minutes."""
+    rows = [r for r in json_lines(DATA / "sockets.jsonl")[-2000:] if isinstance(r.get("services"), dict)]
+    if not rows:
+        return None
+    host = lambda r: r.get("host_tcp", 0) + r.get("host_udp", 0)
+    ours = lambda r: sum(r["services"].values())
+    return {"latest": rows[-1], "most_host": max(map(host, rows)), "most_services": max(map(ours, rows)),
+            "samples": len(rows), "since": rows[0].get("at"), "ports": 16384}
 
 
 @app.get("/v1/uptime")
 def uptime():
     """Every stretch with no ledger entry for ``GAP_S``. The times come from the ledger and anyone
-    can recompute them; the causes come from the operator's notes and the machine's own event log."""
+    can recompute them; the causes come from the operator's notes, the machine's own event log and the
+    validator's record of when it could not reach the chain."""
     c = db("ledger.sqlite")
     first, last = c.execute("SELECT MIN(ts_ns), MAX(ts_ns) FROM ledger").fetchone()
     rows = c.execute("SELECT before, ts_ns FROM (SELECT ts_ns, LAG(ts_ns) OVER (ORDER BY seq) AS before FROM ledger) "
                      "WHERE ts_ns - before > ? ORDER BY ts_ns", (GAP_S * 1_000_000_000,)).fetchall()
     notes = uptime_notes()
+    now = time.time_ns()
+    since = chain_down_since(now)
+    outages = [(n["at"], n["until"]) for n in notes if n["kind"] == "chain" and n["until"]]
+    spans = outages + ([(since, now)] if since else [])
     slack = 120 * 1_000_000_000
     gaps = [{"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
-             "cause": " ".join(dict.fromkeys(text for at, text in notes if a - slack <= at <= b)) or "not recorded"}
+             "parts": gap_parts(a, b, notes, spans, slack),
+             "cause": " ".join(dict.fromkeys(n["cause"] for n in notes
+                                             if n["at"] <= b and (n["until"] or n["at"]) >= a - slack)) or "not recorded"}
             for a, b in rows]
     span = (last - first) / 1e9 if first else 0
     down = sum(g["seconds"] for g in gaps)
     return {"since_ms": (first or 0) // 1_000_000, "until_ms": (last or 0) // 1_000_000, "gap_threshold_s": GAP_S,
-            "gaps": gaps, "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None}
+            "gaps": gaps, "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None,
+            "chain": {"unreachable_since_ms": since // 1_000_000 if since else None,
+                      "outages": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
+                                  for x, y in outages]},
+            "sockets": socket_record()}
 
 
 @app.get("/v1/replay")

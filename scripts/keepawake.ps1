@@ -1,6 +1,8 @@
 # For a Windows machine that hosts the testnet through WSL. While the supervisor runs, hold a
 # "system required" execution-state request so the machine does not idle-sleep, and copy every sleep,
 # wake and restart from the Windows event log, with its cause, into the uptime log that the API serves.
+# It also counts open sockets every five minutes, so that the next time Windows runs out of ports the
+# holder is on record.
 # One copy per user: starting it again does nothing. scripts/testnet.sh and scripts/autostart.ps1 start it.
 #
 # The request stops idle sleep only. Choosing Sleep, closing the lid, pressing the power button, a flat
@@ -22,11 +24,11 @@ function Get-Name($path) { if ($path) { ($path -split '\\')[-1] } else { 'an unn
 # The uptime log is public: it names Windows' own programs only. Others are named in the local log.
 function Get-PublicName($who) { if ($who -match '^(MoNotificationUx|MoUsoCoreWorker|TrustedInstaller|svchost|winlogon|SystemSettings|StartMenuExperienceHost)\.exe$') { $who } else { 'another program' } }
 
-# Events newer than $after, as @{when; cause; program}. No user names or folders.
+# Events newer than $after, as @{when; kind; cause; program}. No user names or folders.
 function Get-PowerNotes([datetime]$after) {
   $events = Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{
-    LogName = 'System'; StartTime = $after.AddMinutes(-5); Id = 1, 41, 42, 187, 1074, 6008
-    ProviderName = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'User32', 'EventLog'
+    LogName = 'System'; StartTime = $after.AddMinutes(-5); Id = 1, 41, 42, 187, 1074, 4231, 4266, 6008
+    ProviderName = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'User32', 'EventLog', 'Tcpip'
   } | Sort-Object TimeCreated
   $asked = $null                       # the last program that asked Windows to sleep, and when
   foreach ($e in $events) {
@@ -51,11 +53,11 @@ function Get-PowerNotes([datetime]$after) {
         }
         default { 'see the reason' }
       }
-      $cause = "The laptop went to sleep: $why (Windows sleep reason: $reason)."
+      $kind = 'sleep'; $cause = "The laptop went to sleep: $why (Windows sleep reason: $reason)."
     }
     elseif ($e.Id -eq 1 -and $e.ProviderName -eq 'Microsoft-Windows-Power-Troubleshooter') {
       $source = if ($msg -match 'Wake Source: (.+?)\s*$') { $Matches[1] } else { 'not given' }
-      $cause = "The laptop woke (Windows wake source: $source)."
+      $kind = 'wake'; $cause = "The laptop woke (Windows wake source: $source)."
     }
     elseif ($e.Id -eq 1074 -and $msg -match '^The process (.+?) \(.*?has initiated the (restart|shutdown|power off)') {
       $who = Get-Name $Matches[1]; $what = $Matches[2]; $program = $who
@@ -65,14 +67,35 @@ function Get-PowerNotes([datetime]$after) {
         '^StartMenuExperienceHost\.exe$' { 'someone, from the Start menu' }
         default { Get-PublicName $who }
       }
-      $cause = "A $what was started by $by (reason: $reason)."
+      $kind = 'restart'; $cause = "A $what was started by $by (reason: $reason)."
     }
-    elseif ($e.Id -eq 41 -or $e.Id -eq 6008) { $cause = 'The laptop had lost power or crashed, and has started again.' }
-    if ($cause -and $e.TimeCreated -gt $after) { @{ when = $e.TimeCreated; cause = $cause; program = $program } }
+    elseif ($e.Id -eq 41 -or $e.Id -eq 6008) { $kind = 'restart'; $cause = 'The laptop had lost power or crashed, and has started again.' }
+    elseif ($e.ProviderName -eq 'Tcpip') {
+      $kind = 'ports'; $cause = "Windows ran out of outgoing $(if ($e.Id -eq 4231) { 'TCP' } else { 'UDP' }) ports."
+    }
+    if ($cause -and $e.TimeCreated -gt $after) { @{ when = $e.TimeCreated; kind = $kind; cause = $cause; program = $program } }
   }
 }
 
-function ConvertTo-Line($n) { '{"at": "' + $n.when.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '", "cause": ' + (ConvertTo-Json ([string]$n.cause)) + '}' }
+function ConvertTo-Line($n) { '{"at": "' + $n.when.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '", "kind": "' + $n.kind + '", "cause": ' + (ConvertTo-Json ([string]$n.cause)) + '}' }
+
+# Which programs hold the most TCP connections and UDP ports, for the local log only.
+function Get-Holders($tcp, $udp) {
+  $names = @{}; Get-Process | ForEach-Object { $names[[int]$_.Id] = $_.ProcessName }
+  (@($tcp) + @($udp) | Where-Object { $_.OwningProcess } | Group-Object OwningProcess | Sort-Object Count -Descending | Select-Object -First 4 |
+    ForEach-Object { "$($names[[int]$_.Name]) $($_.Count)" }) -join ', '
+}
+
+# One line for sockets.jsonl: the host's totals, and each service's own count inside WSL.
+function Get-SocketSample {
+  $tcp = @(Get-NetTCPConnection -ErrorAction SilentlyContinue)
+  $udp = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue)
+  $services = "$(& wsl.exe -e bash -c "bash '$wslRepo/scripts/testnet.sh' sockets")".Trim()
+  if ($services -notmatch '^\{.*\}$') { $services = '{}' }
+  $mine = 0; [regex]::Matches($services, ':\s*(\d+)') | ForEach-Object { $mine += [int]$_.Groups[1].Value }
+  if ($tcp.Count + $udp.Count -gt 4000 -or $mine -gt 1000) { Write-Log "many sockets open: $(Get-Holders $tcp $udp); wardmoth $services" }
+  '{"at": "' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '", "host_tcp": ' + $tcp.Count + ', "host_udp": ' + $udp.Count + ', "services": ' + $services + '}'
+}
 
 if ($Show) {
   if (-not $Since) { $Since = (Get-Date).Date }
@@ -87,6 +110,7 @@ Add-Type -Namespace Wm -Name Power -MemberDefinition '[DllImport("kernel32.dll")
 $continuous = [uint32]2147483648                  # ES_CONTINUOUS
 $required = [uint32]2147483649                    # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 $holding = $false
+$pass = 0
 Write-Log 'running'
 
 while ($true) {
@@ -108,6 +132,13 @@ while ($true) {
       $notes[-1].when.ToString('o') | Out-File -FilePath $mark -Encoding ascii
       $notes | ForEach-Object { Write-Log "recorded: $($_.cause)$(if ($_.program) { " [$($_.program)]" })" }
     }
+    if ($notes | Where-Object { $_.kind -eq 'ports' -and $_.when -gt (Get-Date).AddMinutes(-10) }) {   # not an old one
+      Write-Log "ports ran out; holding them now: $(Get-Holders (Get-NetTCPConnection) (Get-NetUDPEndpoint))"
+    }
+  }
+
+  if ($pass++ % 5 -eq 0) {
+    Get-SocketSample | & wsl.exe -e bash -c 'mkdir -p ~/.wardmoth/testnet/validator && cat >> ~/.wardmoth/testnet/validator/sockets.jsonl'
   }
   Start-Sleep -Seconds 60
 }

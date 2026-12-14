@@ -2,14 +2,82 @@
 from __future__ import annotations
 
 import logging
+import random
+import threading
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 import bittensor as bt
+from bittensor.result import RpcConnectionError
 from bittensor.wallet import Wallet
 
 log = logging.getLogger("wardmoth.chain")
+
+# Public testnet endpoints, in the order they are tried. Only those docs/V11_NOTES.md documents belong
+# here, and it documents one: the SDK ships no testnet fallback either.
+TESTNET_ENDPOINTS = ("wss://test.finney.opentensor.ai:443",)
+
+
+class ChainUnreachable(ConnectionError):
+    """The chain did not answer lately and it is too soon to ask again."""
+
+
+class Chain:
+    """The chain client of a long-running process.
+
+    Connects on first use and keeps one client. After a failure to reach the chain it waits before the
+    next attempt, doubling from ``base_s`` to ``cap_s`` with jitter, and meanwhile fails at once. A
+    call the chain answers with an error (a rate limit, say) is not a failure to reach it.
+    ``on_change(down_since_ns, up_at_ns)`` is told when an outage starts (``up_at_ns`` None) and ends.
+    """
+
+    def __init__(self, endpoint: str, base_s: float = 5.0, cap_s: float = 300.0,
+                 on_change: Optional[Callable[[int, Optional[int]], None]] = None, down_since_ns: Optional[int] = None,
+                 clock: Callable[[], float] = time.monotonic, rand: Callable[[], float] = random.random):
+        named = TESTNET_ENDPOINTS if endpoint == "test" else tuple(x.strip() for x in endpoint.split(",") if x.strip())
+        self.endpoints = named
+        self.base_s, self.cap_s, self.on_change = base_s, cap_s, on_change
+        self.down_since_ns, self.failures, self.retry_at = down_since_ns, 0, 0.0
+        self.clock, self.rand = clock, rand
+        self._sub = None
+        self._lock = threading.RLock()
+
+    def delay_s(self) -> float:
+        """Half to all of the step, so processes that lost the chain together do not return together."""
+        step = min(self.cap_s, self.base_s * 2 ** min(self.failures - 1, 30))
+        return step * (0.5 + 0.5 * self.rand())
+
+    def call(self, fn: Callable):
+        """``fn(subtensor)``."""
+        with self._lock:
+            wait = self.retry_at - self.clock()
+            if wait > 0:
+                raise ChainUnreachable(f"chain unreachable; next attempt in {wait:.0f} s")
+            try:
+                if self._sub is None:
+                    first, *rest = self.endpoints
+                    self._sub = bt.Subtensor(first, fallback_endpoints=rest or None)
+                out = fn(self._sub)
+            except (RpcConnectionError, ConnectionError, TimeoutError, OSError):
+                self.failures += 1
+                self.retry_at = self.clock() + self.delay_s()
+                if self.down_since_ns is None:
+                    self.down_since_ns = time.time_ns()
+                    self._tell(None)
+                raise
+            self.failures, self.retry_at = 0, 0.0
+            if self.down_since_ns is not None:
+                self._tell(time.time_ns())
+                self.down_since_ns = None
+            return out
+
+    def _tell(self, up_at_ns: Optional[int]) -> None:
+        if self.on_change:
+            try:
+                self.on_change(self.down_since_ns, up_at_ns)
+            except Exception:
+                log.exception("could not record the chain outage")
 
 
 def load_wallet(name: str, path: str, hotkey: str = "default") -> Wallet:

@@ -45,13 +45,16 @@ def export(api: str, out: Path, *, client: httpx.Client | None = None, now_ns: i
 
     network = get("/v1/network")
     net = json.loads(network)["network"] or {}
-    age = (now_ns - net.get("updated_ns", 0)) / 1e9
+    uptime = get("/v1/uptime")
+    # the last thing the validator did: a metagraph read, or a ledger entry while the chain is unreachable
+    seen_ns = max(net.get("updated_ns", 0), json.loads(uptime).get("until_ms", 0) * 1_000_000)
+    age = (now_ns - seen_ns) / 1e9
     if age > FRESH_S:
         print(f"not exporting: the validator last reported {age / 60:.0f} minutes ago")
         return None
 
     files = {"network.json": network, "miners.json": get("/v1/miners"), "replay.json": get("/v1/replay"),
-             "uptime.json": get("/v1/uptime"),
+             "uptime.json": uptime,
              "rounds.json": get("/v1/rounds", limit=ROUNDS)}
     for r in json.loads(files["rounds.json"])["rounds"]:
         files[f"rounds/{r['round_id']}.json"] = get(f"/v1/rounds/{r['round_id']}")
@@ -73,7 +76,7 @@ def export(api: str, out: Path, *, client: httpx.Client | None = None, now_ns: i
         seq = max(anchored, key=lambda x: x["at_ns"])["seq"]
         files["anchor.json"] = get("/v1/ledger", start=max(0, seq - 9), limit=min(seq + 1, 10))
 
-    meta = {"exported_ms": now_ns // 1_000_000, "last_live_ms": net["updated_ns"] // 1_000_000,
+    meta = {"exported_ms": now_ns // 1_000_000, "last_live_ms": seen_ns // 1_000_000,
             "netuid": net.get("netuid"), "block": net.get("block"), "ledger_seq": live["seq"],
             "counts": json.loads(network)["counts"]}
     files["meta.json"] = json.dumps(meta, indent=1)

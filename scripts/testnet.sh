@@ -4,6 +4,8 @@
 #   bash scripts/testnet.sh status    what is running, with memory use
 #   bash scripts/testnet.sh stop
 #   bash scripts/testnet.sh restart [validator|miners|api]
+#   bash scripts/testnet.sh sockets   open sockets per service
+# A service that keeps dying is started again after 30 s, 1, 2, 4 and then every 5 minutes.
 # The netuid, settlement windows and validator hotkey come from the file the provisioning
 # script writes. State lives in SQLite under ~/.wardmoth/testnet, so a restart resumes.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
@@ -87,25 +89,52 @@ keep_awake() {  # hosted on Windows through WSL: hold off idle sleep and log sle
   "$ps" -NoProfile -Command "Start-Process -WindowStyle Hidden powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"$(wslpath -w "$REPO_ROOT/scripts/keepawake.ps1")\"'" > /dev/null 2>&1 < /dev/null
 }
 
+restart_delay() {  # restarts so far: seconds to leave between starts, doubling from 30 to at most 300
+  local n=$1 d
+  [ "$n" -le 0 ] && { echo 0; return; }
+  d=$(( 30 << (n > 4 ? 4 : n - 1) ))
+  echo $(( d > 300 ? 300 : d ))
+}
+
 supervise() {
-  local name round=0
-  declare -A fails since
+  local name round=0 now hold
+  declare -A fails since restarts crashed
   echo "$(date '+%F %T') supervising netuid $NETUID on $EXT_IP"
   while true; do
     if [ $(( round++ % 20 )) -eq 0 ]; then keep_awake; fi      # every 10 minutes; a second copy exits at once
     for name in "${SERVICES[@]}"; do
+      now=$(date +%s)
       if ! alive "$name"; then
-        "start_$name"; since[$name]=$(date +%s); fails[$name]=0
-      elif [ $(( $(date +%s) - ${since[$name]:-0} )) -gt 240 ]; then      # time to start up first
-        if healthy "$name"; then fails[$name]=0; else fails[$name]=$(( ${fails[$name]:-0} + 1 )); fi
+        # no pid file: stopped on purpose, so start at once. Otherwise it died: wait longer each time.
+        [ -f "$PIDS/$name" ] || [ -n "${crashed[$name]:-}" ] || restarts[$name]=0
+        hold=$(( $(restart_delay "${restarts[$name]:-0}") - (now - ${since[$name]:-0}) ))
+        if [ "$hold" -le 0 ]; then
+          "start_$name"; since[$name]=$now; fails[$name]=0; crashed[$name]=""
+          restarts[$name]=$(( ${restarts[$name]:-0} + 1 ))
+        fi
+      elif [ $(( now - ${since[$name]:-0} )) -gt 240 ]; then      # time to start up first
+        if healthy "$name"; then
+          fails[$name]=0
+          [ $(( now - ${since[$name]:-0} )) -gt 600 ] && restarts[$name]=0
+        else
+          fails[$name]=$(( ${fails[$name]:-0} + 1 ))
+        fi
         if [ "${fails[$name]}" -ge 3 ]; then
           echo "$(date '+%F %T') $name failed three health checks; restarting it"
-          stop_one "$name"
+          stop_one "$name"; crashed[$name]=1
         fi
       fi
     done
     sleep 30
   done
+}
+
+socket_counts() {  # open sockets of each service, as JSON
+  local n out=""
+  for n in "${SERVICES[@]}"; do
+    alive "$n" && out="$out${out:+, }\"$n\": $(ls -l "/proc/$(cat "$PIDS/$n")/fd" 2>/dev/null | grep -c 'socket:')"
+  done
+  echo "{$out}"
 }
 
 stop_all() {
@@ -126,5 +155,6 @@ case "${1:-status}" in
     for n in supervisor "${SERVICES[@]}"; do
       if alive "$n"; then p=$(cat "$PIDS/$n"); echo "$n running (pid $p, $(( $(ps -o rss= -p "$p") / 1024 )) MB)"; else echo "$n DOWN"; fi
     done ;;
-  *) echo "usage: testnet.sh start|stop|restart [name]|status"; exit 2 ;;
+  sockets) socket_counts ;;
+  *) echo "usage: testnet.sh start|stop|restart [name]|status|sockets"; exit 2 ;;
 esac

@@ -27,6 +27,7 @@ import random
 import threading
 import time
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -37,7 +38,7 @@ from feeds import inert
 from feeds.registry import NpmFeed, PypiFeed
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
-from subnet.chain import Peer, execute, load_wallet, peers, tao
+from subnet.chain import Chain, ChainUnreachable, Peer, execute, load_wallet, peers, tao
 from subnet.protocol.ledger import OPEN_SEQ_SQL, SEAL_MARGIN_NS, Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release, Sealed
 from subnet.protocol.signing import SignatureError, verify_prediction
@@ -56,6 +57,7 @@ MINER_SLOTS = 32               # challenges in flight per miner
 MAX_OPEN = 8                   # challenges open at once: a backlog is worked off, never fired all together
 LATE_AFTER_S = 1800            # a registry release this far past its due time is dropped, not sent late
 MAX_ANSWER_BYTES = 64 * 1024
+CHAIN_OUTAGE_S = 120           # a shorter failure to reach the chain is not logged as an outage
 # how long one pass of each loop may run before the process is restarted: a chain or network
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
 STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
@@ -106,8 +108,7 @@ class Validator:
                              gate_looks=max(1, math.ceil(Params.gate_window_days * 86400 / cfg.gate_every_s)))
         self.wallet = load_wallet(cfg.wallet_name, cfg.wallet_path, cfg.hotkey)
         self.hotkey = self.wallet.hotkey.ss58_address
-        self._sub = None
-        self._sub_lock = threading.Lock()
+        self._link: Optional[Chain] = None
         cfg.data_dir.mkdir(parents=True, exist_ok=True)
         self.store = Store(cfg.data_dir / "validator.sqlite")
         self.ledger = Ledger(cfg.data_dir / "ledger.sqlite")
@@ -140,13 +141,27 @@ class Validator:
                                                 "round_positives": cfg.synthetic_round_positives}})
 
     # ---------- metagraph ----------
-    def chain(self):
-        """The chain client, connected on first use. An endpoint that is down must not stop the
-        validator: it can still ask miners, score and keep its records, and write to the chain later."""
-        with self._sub_lock:
-            if self._sub is None:
-                self._sub = bt.Subtensor(self.cfg.endpoint)
-            return self._sub
+    def chain(self, fn):
+        """``fn(subtensor)``. An endpoint that is down must not stop the validator: it can still ask
+        miners, score and keep its records, and write to the chain later (``subnet.chain.Chain``)."""
+        if self._link is None:
+            was = (self.store.get("chain") or {}).get("down_since_ns")
+            self._link = Chain(self.cfg.endpoint, on_change=self.chain_changed, down_since_ns=was)
+        return self._link.call(fn)
+
+    def chain_changed(self, down_since_ns: int, up_at_ns: Optional[int]) -> None:
+        """Keep the outage for the uptime log: ``/v1/uptime`` shows it apart from the laptop sleeping."""
+        if up_at_ns is None:
+            self.store.put("chain", {"down_since_ns": down_since_ns})
+            return
+        self.store.put("chain", {})
+        if up_at_ns - down_since_ns < CHAIN_OUTAGE_S * 1_000_000_000:
+            return                                  # the public endpoint often misses one handshake
+        stamp = lambda ns: datetime.fromtimestamp(ns / 1e9, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with open(Path(self.cfg.data_dir) / "chain.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": stamp(down_since_ns), "until": stamp(up_at_ns), "kind": "chain",
+                                "cause": "The testnet chain endpoint could not be reached."}) + "\n")
+        log.info("chain reachable again after %.0f min", (up_at_ns - down_since_ns) / 6e10)
 
     def first_peers(self) -> None:
         """At start: the miners from the chain, or as last seen there while it cannot be reached."""
@@ -157,14 +172,12 @@ class Validator:
             self.peers = [Peer(n["uid"], n["hotkey"], n["coldkey"], n["axon"], n["validator_permit"], n["stake"])
                           for n in net.get("neurons", [])]
             self.owner_uid = net.get("owner_uid", 0)
-            if not self.miners():
-                raise                       # never connected: there is nobody to ask
-            log.warning("chain unreachable at start (%s): asking the %d miners last seen on it", exc, len(self.miners()))
+            log.warning("chain unreachable at start (%s): %d miners last seen on it", exc, len(self.miners()))
+            # With none seen yet there is nobody to ask until the metagraph loop gets through.
 
     def refresh_peers(self) -> None:
-        sub = self.chain()
-        mg = sub.subnets.metagraph(self.cfg.netuid)
-        self.peers = peers(sub, self.cfg.netuid)
+        mg, seen = self.chain(lambda sub: (sub.subnets.metagraph(self.cfg.netuid), peers(sub, self.cfg.netuid)))
+        self.peers = seen
         owner = next((n.uid for n in mg.neurons if n.hotkey == mg.owner_hotkey), 0)
         self.owner_uid = owner
         self.store.put("network", {
@@ -441,7 +454,7 @@ class Validator:
         uids = sorted(w)
         vals = [w[u] for u in uids]
         try:
-            execute(self.chain(), bt.SetWeights(self.cfg.netuid, uids=uids, weights=vals), self.wallet, "set weights")
+            self.chain(lambda sub: execute(sub, bt.SetWeights(self.cfg.netuid, uids=uids, weights=vals), self.wallet, "set weights"))
             ok, detail = 1, ""
             log.info("weights set: %s", {u: round(v, 4) for u, v in w.items()})
         except Exception as exc:
@@ -467,7 +480,7 @@ class Validator:
         info, _ = commitment_info(f"wardmoth/1 {seq} {h}")
         try:
             call = bt.calls.Commitments.set_commitment(self.cfg.netuid, info)
-            r = self.chain().submit_call(call, self.wallet, signer="hotkey", shielded=False)
+            r = self.chain(lambda sub: sub.submit_call(call, self.wallet, signer="hotkey", shielded=False))
             ok = int(bool(getattr(r, "success", True)))
             detail = "" if ok else str(getattr(r, "error", ""))[:300]
         except Exception as exc:
@@ -482,6 +495,8 @@ class Validator:
             self.busy[name] = time.monotonic()
             try:
                 await asyncio.to_thread(fn)
+            except ChainUnreachable as exc:          # backing off: the failure that started it was logged
+                log.info("%s waits: %s", name, exc)
             except Exception:
                 log.exception("%s loop failed", name)
             self.busy.pop(name, None)

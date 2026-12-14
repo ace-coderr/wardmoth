@@ -25,7 +25,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from subnet.chain import execute, load_wallet, peers
+from subnet.chain import Chain, ChainUnreachable, execute, load_wallet, peers
 from subnet.protocol.models import Challenge, Evidence
 from subnet.protocol.signing import sign_prediction
 from subnet.protocol.transport import ValidatorGate
@@ -57,18 +57,20 @@ class AllowList:
     hung endpoint leaves the last known list in place instead of freezing the request loop.
     """
 
-    def __init__(self, sub, netuid: int, min_stake: float, explicit: list[str], every_s: float = 60):
-        self.sub, self.netuid, self.min_stake, self.explicit = sub, netuid, min_stake, set(explicit)
+    def __init__(self, chain: Optional[Chain], netuid: int, min_stake: float, explicit: list[str], every_s: float = 60):
+        self.chain, self.netuid, self.min_stake, self.explicit = chain, netuid, min_stake, set(explicit)
         self.every_s = every_s
         self._cache: set[str] = set(explicit)
-        if sub is not None:
+        if chain is not None:
             threading.Thread(target=self._run, name="allow-list", daemon=True).start()
 
     def refresh(self) -> None:
         try:
-            ok = {p.hotkey for p in peers(self.sub, self.netuid)
+            ok = {p.hotkey for p in self.chain.call(lambda sub: peers(sub, self.netuid))
                   if p.validator_permit and p.stake >= self.min_stake}
             self._cache = ok | self.explicit
+        except ChainUnreachable:
+            pass                                  # backing off; the failure that started it was logged
         except Exception as exc:
             log.warning("metagraph refresh failed: %s", exc)
 
@@ -149,17 +151,17 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     wallet = load_wallet(a.wallet_name, a.wallet_path, a.hotkey)
-    sub = bt.Subtensor(a.endpoint)
+    chain = Chain(a.endpoint)
     if a.external_ip:
-        mine = next((p for p in peers(sub, a.netuid) if p.hotkey == wallet.hotkey.ss58_address), None)
+        mine = next((p for p in chain.call(lambda sub: peers(sub, a.netuid)) if p.hotkey == wallet.hotkey.ss58_address), None)
         if mine is None:
             raise SystemExit("hotkey is not registered on this subnet")
         if mine.axon != f"{a.external_ip}:{a.port}":
-            execute(sub, bt.ServeAxon(a.netuid, a.external_ip, a.port), wallet, "serve axon")
+            chain.call(lambda sub: execute(sub, bt.ServeAxon(a.netuid, a.external_ip, a.port), wallet, "serve axon"))
             log.info("served axon %s:%d", a.external_ip, a.port)
     kw = dict(kv.split("=", 1) for kv in a.strategy_arg)
     strategy = load_strategy(a.strategy, **kw)
-    allowed = AllowList(sub, a.netuid, a.min_validator_stake, a.allow_validator)
+    allowed = AllowList(chain, a.netuid, a.min_validator_stake, a.allow_validator)
     app = build_app(wallet, strategy, allowed)
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 

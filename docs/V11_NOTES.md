@@ -136,6 +136,8 @@ btcli tx burned-register --netuid N -w <wallet> -H <hotkey> --network test  # ea
 
 The public endpoint `wss://test.finney.opentensor.ai:443` often misses the WebSocket handshake or drops an idle connection; anything long-running needs retries, and nothing latency-sensitive may wait on it.
 
+**There is no second testnet endpoint to fall back to.** `bittensor/settings.py` in 11.3.11 lists fallbacks for `finney` and `archive` only, and says networks without public alternatives (`test`, `local`) have none. `subnet/chain.py` keeps `TESTNET_ENDPOINTS` as a list and passes all but the first as `fallback_endpoints`; it holds the one address above. An endpoint is added there only once it is documented here. Checked 2026-12-14: 440 failed connections (handshake timeout, refused, name not resolving) left no socket or thread behind in the client.
+
 Python intents: `bt.RegisterSubnet()`, `bt.StartCall(netuid=)`, `bt.BurnedRegister(netuid=, hotkey_ss58=None, max_burn_tao=None)`.
 
 The creation cost becomes the subnet's initial TAO pool reserve (sunk). It doubles after each new subnet and decays back. Sources: [`register-subnet`](https://www.bittensor.com/docs/tx/register-subnet), [local-development](https://www.bittensor.com/docs/guides/local-development).

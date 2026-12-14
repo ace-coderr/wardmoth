@@ -15,11 +15,23 @@ The miners advertise a private address, so only the validator on the same machin
 - `scripts/autostart.ps1` runs at logon: it starts the stack, checks it every five minutes and publishes a snapshot every hour.
 - `scripts/testnet.sh` supervises the three processes (the six miners share one) and restarts any that dies or stops answering. The validator also exits on a chain call that never returns, so the supervisor can restart it.
 - `scripts/keepawake.ps1`, started by the supervisor and by the autostart, holds a Windows "system required" request while the supervisor runs, so the machine does not idle-sleep. It also copies every sleep, wake and restart from the Windows event log, with its cause, into the uptime log (`/v1/uptime`, and the Network page). **The request cannot stop** Sleep chosen in the Start menu, a closed lid, the power or sleep button, a flat battery or a Windows Update restart; those are Windows settings.
-- The validator and miners start and keep working while the chain endpoint is unreachable, using the miners last seen there; weights and ledger commitments are retried.
+- The validator and miners start and keep working while the chain endpoint is unreachable, using the miners last seen there. They try the chain again after 5 s, 10 s, 20 s and so on up to 5 minutes, each shortened by a random share of up to half. An outage of two minutes or more is shown on the Network page as **chain unreachable**, apart from the laptop sleeping.
+- A service that keeps dying is started again after 30 s, 1, 2, 4 and then every 5 minutes, not every 30 seconds.
+- The keep-awake script also counts open sockets every five minutes (on the Network page), and records it when Windows runs out of outgoing ports.
 - State is in SQLite and the ledger continues its hash chain. Challenges cut off mid-window are voided for everyone, and the void is written to the ledger.
 - After a pause (sleep or outage) the validator opens at most 8 challenges at a time and drops registry re-checks more than 30 minutes overdue. Without that, hours of them fired at once and the miners could not answer (seen 2026-12-13 after a 10-hour sleep).
 - **Seen in practice:** the laptop rebooted on 2026-12-13 at 11:18 local time. The stack was running again 44 seconds after boot, six unfinished challenges were voided, and a snapshot was published at 11:24.
 - Memory: about 0.4 to 0.6 GB for supervisor, API, miners and validator together.
+
+### The outage of 2026-12-14
+
+From 03:01 to 06:57 local time the laptop was awake and the chain was out of reach: the miners' chain client failed 201 times in a row, and only one fresh connection got through, which dropped 48 seconds later.
+
+- **The first errors** were timeouts, not refusals: a DNS lookup by an unrelated program at 02:38, then from 03:01 the chain's websocket handshake, npm, PyPI and OSV (read timeouts and TLS connections cut off). Until 03:46 that points at the laptop's internet connection, not at the chain endpoint alone; Wi-Fi stayed associated, and why the link behind it failed is not recorded. After 03:46 only the chain was being tried, so a failing link cannot be told apart from a failing endpoint.
+- **The endpoint also fails on its own.** At 20:22 the same evening both processes lost it in the same second and could not reconnect for 6 minutes, while npm answered normally. The fixed code kept running through it and logged it.
+- **A restart can lose the first start.** After a restart at 20:30 the same day, the supervisor started by the autostart died before writing a line, while WSL was still booting; why is not established. The autostart now checks 30 seconds later and starts it again.
+- **What made it total** was our code. At 03:46 the watchdog restarted the validator because a feed poll had hung for 15 minutes, and the old start-up code exited when it could not reach the chain. The supervisor started it again every 30 seconds.
+- **Ports:** Windows ran out of UDP ports at 04:37 and TCP ports at 05:47, after the failures had begun. The events name no program and nothing was counting then. Windows logged these events on 49 separate days between 2026-10-12 and 2026-12-14, nearly all before this project existed (first commit 2026-12-11). A sample on the afternoon of the 14th showed under 200 of 16,384 ports in use, mostly by a web browser, and no growth in our services.
 
 The rest of this page is for anyone who wants to run the same services on a Linux server.
 

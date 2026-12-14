@@ -48,17 +48,47 @@
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
+  const KIND = { "laptop asleep": "amber", "chain unreachable": "bad" };
+  const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
+  const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
+  const table = (heads, body) => el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, heads.map((h) => el("th", { class: h === "For" ? "n" : "" }, h)))), body));
+
+  function chainState(u) {
+    const box = document.getElementById("chain-state"), since = u.chain && u.chain.unreachable_since_ms;
+    if (!since) return box.replaceChildren();
+    box.replaceChildren(el("div", { class: "callout", role: "status", style: "border-color:var(--alarm)" },
+      el("span", { class: "badge bad" }, "chain unreachable"), " since " + at(since) + " UTC. The validator keeps asking the miners it last saw and scoring their answers; weights and ledger commitments wait until the chain answers."));
+  }
+
+  function chainLog(u) {
+    const box = document.getElementById("chain-outages"), list = (u.chain && u.chain.outages) || [];
+    if (!list.length) return box.replaceChildren();
+    const tb = el("tbody");
+    list.slice().reverse().forEach((o) => tb.append(el("tr", {}, el("td", { class: "mono" }, at(o.from_ms)), el("td", { class: "mono" }, at(o.to_ms)), el("td", { class: "n" }, long(Number(o.seconds))))));
+    box.replaceChildren(el("h3", { style: "margin:18px 0 8px" }, "Chain unreachable"), el("p", { class: "muted" }, "Stretches in which the laptop was awake and the testnet chain did not answer."), table(["From (UTC)", "Until (UTC)", "For"], tb));
+  }
+
+  function sockets(u) {
+    const s = u.sockets, box = document.getElementById("sockets");
+    if (!s) return box.replaceChildren();
+    const sum = (o) => Object.values(o).reduce((a, b) => a + Number(b), 0);
+    box.replaceChildren(el("p", { class: "muted", style: "margin-top:10px;font-size:.84rem" }, "Open sockets, counted every five minutes: " + WM.num(Number(s.latest.host_tcp) + Number(s.latest.host_udp)) + " on the laptop and " + sum(s.latest.services) + " in Wardmoth's three services at the last count; the most seen were " + WM.num(Number(s.most_host)) + " and " + Number(s.most_services) + ". Windows has " + WM.num(Number(s.ports)) + " outgoing ports."));
+  }
+
   async function uptime() {
     const box = document.getElementById("uptime");
     try {
       const u = await api("/v1/uptime");
-      const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
-      const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
+      chainState(u);
+      chainLog(u);
+      sockets(u);
       document.getElementById("uptime-meta").textContent = u.up_fraction == null ? "" : "up " + WM.pct(Number(u.up_fraction), 1) + " since " + at(u.since_ms) + " UTC";
       if (!u.gaps.length) return box.replaceChildren(WM.empty("No gaps", "Nothing has stopped since the ledger began."));
       const tb = el("tbody");
-      u.gaps.slice().reverse().forEach((g) => tb.append(el("tr", {}, el("td", { class: "mono" }, at(g.from_ms)), el("td", { class: "mono" }, at(g.to_ms)), el("td", { class: "n" }, long(Number(g.seconds))), el("td", { class: "muted" }, g.cause))));
-      box.replaceChildren(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Down from (UTC)", "Back at (UTC)", "For", "Cause"].map((h, i) => el("th", { class: i === 2 ? "n" : "" }, h)))), tb)));
+      u.gaps.slice().reverse().forEach((g) => tb.append(el("tr", {}, el("td", { class: "mono" }, at(g.from_ms)), el("td", { class: "mono" }, at(g.to_ms)), el("td", { class: "n" }, long(Number(g.seconds))),
+        el("td", {}, (g.parts || []).map((p) => el("div", { style: "white-space:nowrap;margin-bottom:4px" }, el("span", { class: "badge " + (KIND[p.kind] || "") }, p.kind), el("span", { class: "muted mono", style: "font-size:.75rem" }, " " + long(Number(p.seconds)))))),
+        el("td", { class: "muted" }, g.cause))));
+      box.replaceChildren(table(["Down from (UTC)", "Back at (UTC)", "For", "What", "Cause"], tb));
     } catch (e) { box.replaceChildren(WM.fail(e, uptime)); }
   }
   WM.poll(uptime, 60000);

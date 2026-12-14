@@ -1,9 +1,13 @@
 """Running on a laptop: one process for the miners, and a validator that survives stops, sleep and hangs."""
+import json
+import subprocess
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from subnet import chain
 from subnet.miner import host
 from subnet.protocol.ledger import Ledger, verify_chain
 from subnet.validator import main
@@ -67,23 +71,115 @@ def test_a_backlog_after_a_pause_is_not_fired_all_at_once(tmp_path):
     assert left == 50 - (main.MAX_OPEN - 1)
 
 
-def test_an_unreachable_chain_does_not_stop_the_validator(tmp_path, monkeypatch):
-    def down(endpoint):
-        raise ConnectionError("no handshake")
+class Clock:
+    now = 1000.0
 
-    monkeypatch.setattr(main.bt, "Subtensor", down)
+    def __call__(self):
+        return self.now
+
+
+def test_the_chain_client_backs_off_with_jitter_and_reports_the_outage(monkeypatch):
+    made, told, clock = [], [], Clock()
+    monkeypatch.setattr(chain.bt, "Subtensor", lambda first, fallback_endpoints=None: made.append((first, fallback_endpoints)) or "client")
+    link = chain.Chain("test", base_s=5, cap_s=300, clock=clock, rand=lambda: 1.0,
+                       on_change=lambda since, up: told.append(up is None))
+
+    def down(sub):
+        raise TimeoutError("no handshake")
+
+    waits = []
+    for _ in range(9):
+        with pytest.raises(TimeoutError):
+            link.call(down)
+        waits.append(link.retry_at - clock.now)
+        with pytest.raises(chain.ChainUnreachable):             # too soon: fails at once, the chain is not asked
+            link.call(lambda sub: pytest.fail("asked during the backoff"))
+        clock.now = link.retry_at
+    assert waits == [5, 10, 20, 40, 80, 160, 300, 300, 300]
+    assert told == [True] and made == [(chain.TESTNET_ENDPOINTS[0], None)]      # one outage, one client
+    assert link.call(lambda sub: sub) == "client" and told == [True, False]
+    assert link.failures == 0 and link.down_since_ns is None
+
+    link.rand = lambda: 0.0                                     # jitter takes off up to half
+    with pytest.raises(TimeoutError):
+        link.call(down)
+    assert link.retry_at - clock.now == 2.5
+
+
+def test_an_error_answered_by_the_chain_is_not_an_outage(monkeypatch):
+    monkeypatch.setattr(chain.bt, "Subtensor", lambda first, fallback_endpoints=None: "client")
+    link = chain.Chain("ws://127.0.0.1:9944")
+
+    def refused(sub):
+        raise RuntimeError("set weights failed: rate limit")
+
+    with pytest.raises(RuntimeError):
+        link.call(refused)
+    assert link.failures == 0 and link.down_since_ns is None and link.call(lambda sub: sub) == "client"
+
+
+def test_an_unreachable_chain_does_not_stop_the_validator(tmp_path, monkeypatch):
+    def client(first, fallback_endpoints=None):
+        return SimpleNamespace(subnets=SimpleNamespace(metagraph=lambda netuid: (_ for _ in ()).throw(ConnectionError("down"))))
+
+    monkeypatch.setattr(chain.bt, "Subtensor", client)
     v = validator(tmp_path)
-    v.cfg, v.hotkey, v.peers = SimpleNamespace(endpoint="test", netuid=705), "me", []
-    v._sub, v._sub_lock = None, threading.Lock()
-    with pytest.raises(ConnectionError):                 # never connected: nobody to ask, so fail as before
-        v.first_peers()
+    v.cfg, v.hotkey, v.peers, v._link = SimpleNamespace(endpoint="test", netuid=705, data_dir=tmp_path), "me", [], None
+    v.first_peers()                                             # never seen the chain: starts, with nobody to ask
+    assert v.miners() == []
     v.store.put("network", {"owner_uid": 0, "neurons": [
         {"uid": 2, "hotkey": "miner", "coldkey": "c", "axon": "10.0.0.1:8201", "validator_permit": False, "stake": 0.0},
         {"uid": 1, "hotkey": "me", "coldkey": "c", "axon": None, "validator_permit": True, "stake": 1.0}]})
     v.first_peers()
     assert [p.hotkey for p in v.miners()] == ["miner"]
-    with pytest.raises(ConnectionError):                 # and the next chain call tries again
-        v.chain()
-    monkeypatch.setattr(main.bt, "Subtensor", lambda endpoint: "connected")
-    assert v.chain() == "connected"
+    assert v.store.get("chain")["down_since_ns"] == v._link.down_since_ns
+
+
+def test_only_an_outage_that_lasts_is_logged(tmp_path):
+    v = validator(tmp_path)
+    v.cfg = SimpleNamespace(data_dir=tmp_path)
+    start = 1_797_156_000 * 1_000_000_000
+    v.chain_changed(start, start + 30 * 1_000_000_000)          # one missed handshake
+    assert not (tmp_path / "chain.jsonl").exists()
+    v.chain_changed(start, None)
+    assert v.store.get("chain") == {"down_since_ns": start}
+    v.chain_changed(start, start + 600 * 1_000_000_000)
+    line = json.loads((tmp_path / "chain.jsonl").read_text())
+    assert line["kind"] == "chain" and line["at"] < line["until"] and v.store.get("chain") == {}
+
+
+def test_a_service_that_keeps_dying_is_restarted_less_and_less_often():
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "testnet.sh").read_text()
+    fn = script[script.index("restart_delay() {"):script.index("supervise() {")]
+    out = subprocess.run(["bash", "-c", fn + "for n in 0 1 2 3 4 5 9 40; do restart_delay $n; done"],
+                         capture_output=True, text=True, check=True).stdout.split()
+    assert [int(x) for x in out] == [0, 30, 60, 120, 240, 300, 300, 300]
+
+
+def supervise(tmp_path, stubs: str, passes: int) -> str:
+    """The supervisor's own loop, run under ``set -u`` as the real script is, with the services stubbed."""
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "testnet.sh").read_text()
+    loop = script[script.index("restart_delay() {"):script.index("socket_counts() {")]
+    prelude = f"""set -u
+PIDS='{tmp_path}'; SERVICES=(svc); NETUID=1; EXT_IP=x; clock=100000; passes=0
+date() {{ case "$1" in +%s) echo $clock ;; *) echo at ;; esac; }}
+keep_awake() {{ :; }}
+stop_one() {{ rm -f "$PIDS/$1"; }}
+start_svc() {{ echo "start $(( clock - 100000 ))"; touch "$PIDS/svc"; }}
+sleep() {{ clock=$(( clock + $1 )); passes=$(( passes + 1 )); [ $passes -lt {passes} ] || exit 0; }}
+"""
+    r = subprocess.run(["bash", "-c", prelude + loop + stubs + "\nsupervise"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and not r.stderr, r.stderr
+    return r.stdout
+
+
+def test_the_supervisor_waits_longer_after_each_crash(tmp_path):
+    out = supervise(tmp_path, "alive() { return 1; }", 40)          # it dies at once, every time
+    starts = [int(x.split()[1]) for x in out.splitlines() if x.startswith("start ")]
+    assert [b - a for a, b in zip(starts, starts[1:])][:6] == [30, 60, 120, 240, 300, 300]
+
+
+def test_the_supervisor_runs_past_a_healthy_service_and_restarts_a_stuck_one(tmp_path):
+    out = supervise(tmp_path, 'alive() { [ -f "$PIDS/$1" ]; }\nhealthy() { [ $clock -lt 100400 ]; }', 25)
+    assert "failed three health checks" in out and out.count("start ") >= 2
 
