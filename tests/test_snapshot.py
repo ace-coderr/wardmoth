@@ -107,3 +107,28 @@ def test_a_chain_outage_does_not_stop_publishing(tmp_path):
     meta = snap.export("http://x", tmp_path, client=Offline(now - 3600 * NS), now_ns=now)
     assert meta["last_live_ms"] == (now - 30 * NS) // 1_000_000
 
+
+
+def test_uptime_names_a_slow_network_apart_from_sleep_and_chain_outages(tmp_path, monkeypatch):
+    import datetime
+    import sqlite3
+    from api import app as api
+    start = 1_797_156_000 * NS                                   # 2026-12-13T10:00:00Z
+    c = sqlite3.connect(tmp_path / "ledger.sqlite")
+    c.execute("CREATE TABLE ledger (seq INTEGER PRIMARY KEY, kind TEXT, ts_ns INTEGER, prev TEXT, hash TEXT, body TEXT)")
+    for seq, at in enumerate([0, 60, 660, 700]):                 # silent from 10:01 to 10:11
+        c.execute("INSERT INTO ledger VALUES (?,?,?,?,?,?)", (seq, "x", start + at * NS, "", "", ""))
+    c.commit()
+    stamp = lambda s: datetime.datetime.fromtimestamp(start // NS + s, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    timings = [(0, 40, 300), (60, 1500, 300), (120, None, None), (180, 40, 4000), (240, 40, 300),   # one stretch of three
+               (300, 2000, 900), (360, 2000, 900), (420, 40, None), (480, 40, None), (540, 40, None)]
+    (tmp_path / "network.jsonl").write_text("".join(json.dumps({"at": stamp(s), "dns_ms": d, "chain_ms": ch}) + "\n"
+                                                    for s, d, ch in timings) + '{"at": "2026-12')
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "UPTIME_NOTES", tmp_path / "none.json")
+    u = api.uptime()
+    # two slow timings are not a stretch, and an endpoint failing behind quick lookups is not the network
+    assert [(x["from_ms"], x["seconds"]) for x in u["network"]["slow"]] == [(start // 1_000_000 + 60_000, 180)]
+    gap, = u["gaps"]
+    assert {p["kind"]: p["seconds"] for p in gap["parts"]} == {"slow network": 180, "not recorded": 420}
+    assert u["network"]["latest"]["chain_ms"] is None and u["network"]["slow_since_ms"] is None

@@ -38,6 +38,7 @@ from feeds import inert
 from feeds.registry import NpmFeed, PypiFeed
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
+from subnet import netprobe
 from subnet.chain import Chain, ChainUnreachable, Peer, execute, load_wallet, peers, tao
 from subnet.protocol.ledger import OPEN_SEQ_SQL, SEAL_MARGIN_NS, Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release, Sealed
@@ -61,7 +62,7 @@ CHAIN_OUTAGE_S = 120           # a shorter failure to reach the chain is not log
 # how long one pass of each loop may run before the process is restarted: a chain or network
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
 STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
-                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600}
+                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600, "network": 300}
 
 
 @dataclass
@@ -488,6 +489,15 @@ class Validator:
         self.store.x("INSERT INTO anchors VALUES (?,?,?,?,?)", (time.time_ns(), seq, h, ok, detail))
         log.info("ledger head %d %s… anchored=%s %s", seq, h[:12], bool(ok), detail)
 
+    def log_network(self) -> None:
+        """One line a minute in ``network.jsonl``: how long the lookup and the connection took."""
+        if self._link is None:
+            return                                  # the chain client, and so its endpoint, is not set up yet
+        at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        line = {"at": at, **netprobe.probe(self._link.endpoints[0])}
+        with open(Path(self.cfg.data_dir) / "network.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+
     # ---------- loops ----------
     async def every(self, seconds: float, fn, name: str, first_delay: float = 0) -> None:
         await asyncio.sleep(first_delay)
@@ -574,6 +584,7 @@ class Validator:
             self.every(self.cfg.weights_every_s, self.set_weights, "weights", 90),
             self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
             self.every(30, self.sign_head, "head", 35),
+            self.every(60, self.log_network, "network", 15),
         )
 
 

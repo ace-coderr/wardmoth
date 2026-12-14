@@ -1,5 +1,6 @@
 """Running on a laptop: one process for the miners, and a validator that survives stops, sleep and hangs."""
 import json
+import socket
 import subprocess
 import threading
 from pathlib import Path
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from subnet import chain
+from subnet import chain, netprobe
 from subnet.miner import host
 from subnet.protocol.ledger import Ledger, verify_chain
 from subnet.validator import main
@@ -201,3 +202,24 @@ def test_a_slow_chain_call_does_not_hold_up_another(monkeypatch):
     release.set()
     worker.join(5)
 
+
+
+def test_the_network_probe_times_a_lookup_and_a_websocket_upgrade():
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def answer(reply):
+        conn, _ = server.accept()
+        with conn:
+            conn.recv(1024)
+            conn.sendall(reply)
+
+    for reply, up in ((b"HTTP/1.1 101 Switching Protocols\r\n\r\n", True), (b"HTTP/1.1 503 Busy\r\n\r\n", False)):
+        worker = threading.Thread(target=answer, args=(reply,), daemon=True)
+        worker.start()
+        out = netprobe.probe(f"ws://127.0.0.1:{port}", timeout=5)
+        worker.join(5)
+        assert out["dns_ms"] is not None and (out["chain_ms"] is not None) == up
+    server.close()
+    assert netprobe.probe(f"ws://127.0.0.1:{port}", timeout=2)["chain_ms"] is None      # nothing listens now
+    assert netprobe.probe("wss://no-such-name.invalid:443") == {"dns_ms": None, "chain_ms": None}
