@@ -187,6 +187,8 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
         entry = ledger.get(r["ledger_seq"]) if r["ledger_seq"] is not None else None
         if not entry or entry.kind != "round" or entry.body["round_id"] != rid:
             bad.append(f"round {rid}: provisional scores are not in the ledger")
+        elif entry.body.get("rule") not in (None, r["rule"]):       # entries before 14 December do not name it
+            bad.append(f"round {rid}: scored by another rule than the ledger says")
         if not r["final_ns"]:
             continue
         final = json.loads(r["final_result"])
@@ -209,7 +211,7 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
             if kind == "close":
                 ema[pool, m] = (1 - params.ema_alpha) * ema.get((pool, m), 0.0) + params.ema_alpha * v["skill"]
             elif (pool, m) in ema:
-                ema[pool, m] += params.ema_alpha * (v["skill"] - v["provisional_skill"])
+                ema[pool, m] = settlement.corrected(ema[pool, m], v["provisional_skill"], v["skill"], params.ema_alpha)
     held = {pool: settlement.miner_states(store, pool) for pool in settlement.POOLS}
     for (pool, m), value in ema.items():
         if m not in held[pool] or abs(held[pool][m].ema - value) > TOLERANCE:
