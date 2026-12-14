@@ -16,7 +16,7 @@ import json
 import logging
 import time
 from dataclasses import replace
-from typing import Optional
+from typing import Callable, Optional
 
 from groundtruth.labeler import Labeler
 from subnet.protocol.ledger import Ledger
@@ -84,8 +84,10 @@ def known_positives(releases: dict, labeler: Optional[Labeler], now_ns: int) -> 
     return out
 
 
-def measure(store: Store, ledger: Ledger, params: Params, releases: dict, positives: dict[str, int]) -> dict:
-    """Every miner's rank test over the window. ``positives``: key -> time the answer became public."""
+def measure(store: Store, ledger: Ledger, params: Params, releases: dict, positives: dict[str, int],
+            progress: Optional[Callable[[], None]] = None) -> dict:
+    """Every miner's rank test over the window. ``positives``: key -> time the answer became public.
+    ``progress`` is called after each miner: with many passing miners the whole run takes hours."""
     releases = {k: r for k, r in releases.items() if k not in positives or r["look"]["issued_ns"] < positives[k]}
     positives = {k: positives[k] for k in sorted(positives) if k in releases}
     asked, answers = {}, {}
@@ -114,6 +116,8 @@ def measure(store: Store, ledger: Ledger, params: Params, releases: dict, positi
                            draws=params.gate_draws if enough else 0)
         miners[hk] = {"positives": n, "auc": auc, "p": p if enough else None,
                       "passed": enough and p <= alpha, "originality": None}
+        if progress:
+            progress()
     _originality(miners, releases, positives, asked, answers, params)
     return {"releases": len(releases), "positives": positives, "alpha_each": alpha, "miners": miners}
 
@@ -168,10 +172,10 @@ def replay(store: Store, ledger: Ledger, params: Params, body: dict, seq: int, a
 
 
 def evaluate(store: Store, ledger: Ledger, params: Params, *, provisional_s: float, labeler: Optional[Labeler] = None,
-             now_ns: Optional[int] = None) -> dict:
+             now_ns: Optional[int] = None, progress: Optional[Callable[[], None]] = None) -> dict:
     now_ns = now_ns or time.time_ns()
     releases = window(store, params, now_ns, provisional_s)
-    result = measure(store, ledger, params, releases, known_positives(releases, labeler, now_ns))
+    result = measure(store, ledger, params, releases, known_positives(releases, labeler, now_ns), progress)
     e = ledger.append("gate", as_entry(result, now_ns, params, provisional_s), ts_ns=now_ns)
     with transaction(store):
         for hk, v in result["miners"].items():

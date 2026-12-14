@@ -136,8 +136,10 @@ def evaluate(store, ledger, **kw):
 
 def test_only_miners_that_rank_real_releases_pass(tmp_path):
     store, ledger = world(tmp_path)
-    got = evaluate(store, ledger)
+    steps: list = []
+    got = evaluate(store, ledger, progress=lambda: steps.append(1))
     miners = got["miners"]
+    assert len(steps) == len(miners)      # one sign of life per miner, so a long run is not taken for a hung one
     assert {hk for hk, v in miners.items() if v["passed"]} == {"honest", "copycat"}
     assert all(v["positives"] == 30 for v in miners.values())
     for hk in ("constant", "spammer", "leech"):              # the leech's copies came after the first look

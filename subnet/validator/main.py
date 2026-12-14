@@ -408,7 +408,8 @@ class Validator:
         """Who passes the real-world gate, evaluated once a day."""
         if time.time_ns() - self.store.get("gate_at_ns", 0) >= self.cfg.gate_every_s * NS:
             gating.evaluate(self.store, self.ledger, self.params, provisional_s=self.cfg.maturity_s,
-                            labeler=self.final_labeler)
+                            labeler=self.final_labeler,
+                            progress=lambda: self.busy.__setitem__("gate", time.monotonic()))     # slow, not stuck
 
     # ---------- chain writes ----------
     def set_weights(self) -> None:
