@@ -25,13 +25,13 @@
       document.getElementById("attack-meta").textContent = snap ? "recorded run · " + snap.note : "live · " + (rounds.rounds.length ? "round " + rounds.rounds[0].round_id : "no round closed yet");
       tbl.replaceChildren(); sum.replaceChildren();
       if (!rows.length) { tbl.append(WM.empty("No experiment data yet", "A round closes once enough releases are 12 hours old and three of them are labelled malicious. Run your own with <code>bash scripts/attack_experiment.sh start</code>.")); return; }
-      const total = rows.reduce((a, r) => a + (r.incentive || 0), 0) || 1;
       rows.sort((a, b) => (b.incentive || 0) - (a.incentive || 0));
       const tb = el("tbody");
       rows.forEach((r) => tb.append(el("tr", {}, el("td", { class: "mono" }, "uid " + r.uid), el("td", {}, r.strategy || "–"), el("td", { class: "n" }, r.rounds ?? "–"), el("td", { class: "n" }, r.real ? WM.signed(r.real.ema) : "–"), el("td", { class: "n" }, r.synthetic ? WM.signed(r.synthetic.ema) : "–"), el("td", { class: "n" }, r.weight == null ? "–" : WM.pct(r.weight, 1)),
-        el("td", {}, el("div", { class: "rank-bar" }, el("i", { style: "width:" + ((r.incentive || 0) / total * 100) + "%" })), el("span", { class: "mono", style: "font-size:.78rem" }, WM.pct((r.incentive || 0) / total, 1))), el("td", { class: "n" }, r.answers ?? "–"), el("td", { class: "n" }, r.failures ?? "–"))));
-      tbl.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Strategy", "Rounds", "Real-world avg", "Synthetic avg", "Weight by rule", "Share of emission", "Answers", "Missed deadlines"].map((h, i) => el("th", { class: i === 1 || i === 6 ? "" : i ? "n" : "" }, h)))), tb)));
+        el("td", {}, el("div", { class: "rank-bar" }, el("i", { style: "width:" + (r.incentive || 0) * 100 + "%" })), el("span", { class: "mono", style: "font-size:.78rem" }, WM.pct(r.incentive || 0, 1))), el("td", { class: "n" }, r.answers ?? "–"), el("td", { class: "n" }, r.failures ?? "–"))));
+      tbl.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Strategy", "Rounds", "Real-world avg", "Synthetic avg", "Weight by rule", "Share of miner emission", "Answers", "Missed deadlines"].map((h, i) => el("th", { class: i === 1 || i === 6 ? "" : i ? "n" : "" }, h)))), tb)));
       if (snap && snap.verdict) sum.append(el("div", { class: "callout" }, snap.verdict));
+      else sum.append(el("div", { class: "callout" }, "The rest of miner emission goes to the owner UID, which the chain burns."));
     } catch (e) { tbl.replaceChildren(WM.fail(e, load)); }
   }
   document.getElementById("attack-table").append(WM.loading(3, 70));

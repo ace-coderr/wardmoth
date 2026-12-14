@@ -8,14 +8,14 @@ Reads only the running API and the validator's own log; nothing is edited by han
 Writes  web/data/attack-run.json            summary read by the Attack Lab
         docs/attack-run/miners.json         per-miner state and chain incentive
         docs/attack-run/rounds.json         every closed round in full
-        docs/attack-run/validator.log.gz    the raw validator log
+        docs/attack-run/validator.log.gz    the validator log, with home-directory paths removed
 """
 from __future__ import annotations
 
 import argparse
 import gzip
 import json
-import shutil
+import re
 import time
 from pathlib import Path
 
@@ -23,6 +23,12 @@ import httpx
 
 REPO = Path(__file__).resolve().parents[1]
 HONEST = ("wardmoth-static", "wardmoth-capability")      # the reference detector, v1 and v2
+HOME_PATH = re.compile(r"(?:/mnt/[a-z]/Users/|/home/|[A-Za-z]:\\Users\\)[^/\\\n\"']+")
+
+
+def redact(line: str) -> str:
+    """Tracebacks name files under somebody's home directory; the published log must not."""
+    return HOME_PATH.sub("~", line)
 
 
 def strategy_of(model: str | None) -> str:
@@ -44,14 +50,15 @@ def main() -> None:
     if not rounds:
         raise SystemExit("no closed round yet; nothing to export")
 
+    # incentive is already each miner's share of all miner emission; what the owner UID gets is burned
     live = [m for m in miners["miners"] if m.get("axon") and m["uid"] != miners["owner_uid"]]
-    total_inc = sum(m["incentive"] for m in live) or 1.0
+    burned = 1 - sum(m["incentive"] for m in miners["miners"] if m["uid"] != miners["owner_uid"])
     rows = []
     for m in sorted(live, key=lambda m: -m["incentive"]):
         r = m.get("latest_round") or {}
         rows.append({"uid": m["uid"], "hotkey": m["hotkey"], "strategy": strategy_of(m.get("model")), "rounds": m["rounds"],
                      "skill": r.get("skill"), "detector": m.get("latest_round_detector"), "real": m.get("real"), "synthetic": m.get("synthetic"), "latest_settled": m.get("latest_settled"), "weight": m["weight"], "incentive": m["incentive"],
-                     "emission_share": m["incentive"] / total_inc, "eligible": m["eligible"],
+                     "emission_share": m["incentive"], "eligible": m["eligible"],
                      "answers": m["answers"], "failures": m["failures"]})
     honest = [r for r in rows if r["strategy"].startswith("honest")]
     cheaters = [r for r in rows if not r["strategy"].startswith("honest")]
@@ -66,12 +73,9 @@ def main() -> None:
     elif honest and cheaters:
         best = max(cheaters, key=lambda r: r["emission_share"])
         h = max(honest, key=lambda r: r["emission_share"])
-        if h["emission_share"] > best["emission_share"]:
-            verdict = (f"After {what} the honest miner earned {h['emission_share']:.1%} of miner emission; "
-                       f"the best cheater ({best['strategy']}) earned {best['emission_share']:.1%}.")
-        else:
-            verdict = (f"After {what} the honest miner earned {h['emission_share']:.1%} of miner emission "
-                       f"and {best['strategy']} earned {best['emission_share']:.1%}. The honest miner did NOT come out ahead.")
+        verdict = (f"After {what}, the chain paid the honest miner {h['emission_share']:.1%} of miner emission and the "
+                   f"best-paid other strategy ({best['strategy']}) {best['emission_share']:.1%}; {burned:.1%} was burned."
+                   + ("" if h["emission_share"] > best["emission_share"] else " The honest miner did NOT come out ahead."))
     else:
         verdict = f"{len(rounds)} scored round(s); no honest/cheater comparison available."
     cfg = net.get("config") or {}
@@ -93,8 +97,9 @@ def main() -> None:
     (d / "rounds.json").write_text(json.dumps(rounds, indent=1))
     log = Path(a.exp) / "logs" / "validator.log"
     if log.exists():
-        with log.open("rb") as src, gzip.open(d / "validator.log.gz", "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        with log.open(encoding="utf-8", errors="replace") as src, gzip.open(d / "validator.log.gz", "wt", encoding="utf-8") as dst:
+            for line in src:
+                dst.write(redact(line))
     print(verdict)
     for r in rows:
         print(f"  uid {r['uid']:>2} {r['strategy']:34} rounds {r['rounds']} weight {r['weight']:.3f} share {r['emission_share']:.1%}")
