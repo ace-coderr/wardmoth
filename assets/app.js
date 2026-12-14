@@ -197,6 +197,26 @@
   /* ---------- where the numbers come from: live, or a snapshot and how old ---------- */
   const age = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days"; };
   const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  // Gate status per miner, shared by the network and miner board pages. rows: [{uid, hotkey, gate}]
+  WM.gateTable = function (g, rows) {
+    const { el } = WM;
+    const days = (d) => (d == null ? (g.positives_per_day == null ? "no rate measured" : "not expected at this rate") : d === 0 ? "reached" : "about " + (d < 1 ? "1 day" : Math.ceil(d) + " days"));
+    const small = (p) => (p == null ? "–" : p < 0.001 ? p.toExponential(1) : p.toFixed(3));
+    const when = g.evaluated_ns ? "Last evaluated " + WM.agoNs(g.evaluated_ns) + ", over " + WM.num(g.releases) + " releases from " + g.window_days + " days." : "Not evaluated yet.";
+    const need = "To pass, a miner needs " + g.needed + " malicious releases it was asked about and a one-sided p-value of at most " + small(g.alpha_each) + " (" + WM.pct(g.alpha, 0) + " shared over " + g.hotkeys + " hotkeys).";
+    const rate = g.positives_per_day == null ? "" : " Measured on " + g.measured.slice(0, 10) + ": a window holds about " + Math.round(g.positives_per_day * g.window_days) + " distinct malicious releases.";
+    const tb = el("tbody");
+    rows.forEach((m) => {
+      const x = m.gate || { positives: 0, auc: null, p: null, passed: false, days_to_needed: g.days_to_needed_from_none };
+      tb.append(el("tr", {}, el("td", { class: "mono" }, "uid " + m.uid), el("td", { class: "mono muted" }, WM.short(m.hotkey, 6, 4)),
+        el("td", { class: "n" }, x.positives + " / " + g.needed), el("td", { class: "n" }, x.auc == null ? "–" : x.auc.toFixed(3)), el("td", { class: "n" }, small(x.p)),
+        el("td", {}, x.passed ? el("span", { class: "badge ok" }, "passed") : el("span", { class: "badge" }, x.positives < g.needed ? "too few yet" : "not passed")),
+        el("td", { class: "muted" }, days(x.days_to_needed))));
+    });
+    const table = rows.length ? el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", "Malicious seen", "AUC", "p-value", "Gate", "Time until " + g.needed].map((h, i) => el("th", { class: i >= 2 && i <= 4 ? "n" : "" }, h)))), tb)) : WM.empty("No miners yet", "Miners appear here once they serve an endpoint.");
+    return el("div", {}, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + rate + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."));
+  };
+
   function dataState(chip) {
     const nav = WM.qs("header.nav");
     if (!nav) return;

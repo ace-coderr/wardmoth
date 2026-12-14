@@ -23,6 +23,8 @@
     if (e.kind === "round") return "round " + b.round_id + (b.pool === "synthetic" ? " synthetic · " : " provisional · ") + b.n_positives + " malicious of " + b.n_releases + " releases · " + Object.entries(b.miners).map(([m, v]) => WM.short(m, 4, 3) + " " + skill(v.score_ppm)).join(" · ");
     if (e.kind === "commit") return "synthetic challenge " + b.key + " · label sealed: " + WM.short(b.commitment, 12, 8);
     if (e.kind === "reveal") return "synthetic challenge " + b.key + " → " + (Number(b.label) ? "malicious" : "benign") + " (revealed; template " + b.template + ")";
+    if (e.kind === "gate") return "real-world gate: " + b.releases + " releases, " + b.positives.length + " malicious · " + Object.values(b.miners).filter((v) => v.passed).length + " of " + Object.keys(b.miners).length + " miners pass";
+    if (e.kind === "excluded") return b.key + " not scored: " + b.reason;
     if (e.kind === "void") return "challenge " + WM.short(b.challenge_id, 8, 6) + " not scored for anyone: " + b.reason;
     if (e.kind === "settlement") return "round " + b.round_id + " final · " + b.changed_labels + (Number(b.changed_labels) === 1 ? " label" : " labels") + " changed · " + Object.entries(b.miners).map(([m, v]) => WM.short(m, 4, 3) + " " + skill(v.provisional_ppm) + " → " + skill(v.final_ppm)).join(" · ");
     if (e.kind === "final_label") return b.key + " → " + (Number(b.label) ? "malicious" : "benign") + " at day 7 (was " + (Number(b.provisional_label) ? "malicious" : "benign") + " at 12 h) · " + b.sources.join(", ");
