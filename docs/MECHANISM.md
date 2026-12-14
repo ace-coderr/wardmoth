@@ -104,8 +104,8 @@ Once a day ([`subnet/validator/gating.py`](../subnet/validator/gating.py), [`sub
 - **Like with like.** Releases are compared only with releases that match them on four things the registry says for free: first release of the name, install script, linked repository, provenance. A rule built on those earns nothing. A malicious release with no benign release like it is not counted.
 - **One per campaign.** One release per publisher, per npm scope and per numbered name (`tool-1`, `tool-2`).
 - **Statistic.** The Mann-Whitney statistic within each group, added up. Divided by the number of pairs it is the **AUC**: the chance that a malicious release was scored above a benign one like it. 0.5 is guessing.
-- **p-value.** One-sided permutation test: the share of random reassignments of "malicious", within each group, that rank this miner's answers at least as well, counted as `(c + 1) / (B + 1)` with `B` = 40,000.
-- **Pass** if the miner was asked about at least **K = 20** malicious releases and `p ≤ 0.05 / (256 × 14)`, about 0.000014. `B` is 500,000, so a passing miner is one that at most 5 random reassignments matched.
+- **p-value.** One-sided permutation test: the share of random reassignments of "malicious", within each group, that rank this miner's answers at least as well, counted as `(c + 1) / (B + 1)` with `B` = 500,000.
+- **Pass** if the miner was asked about at least **K = 20** malicious releases and `p ≤ 0.05 / (256 × 14)`, about 0.000014: a passing miner is one that at most 5 of the random reassignments matched.
 
 Each evaluation is a `gate` entry in the ledger naming the settings, the malicious releases and every miner's AUC, p-value and result, and `scripts/audit_rounds.py` runs it again.
 
