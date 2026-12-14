@@ -1,7 +1,4 @@
 [
- {"at": "2026-12-13T10:16:00Z", "cause": "The laptop running the validator and miners was restarted from the Start menu. Services came back by themselves."},
- {"at": "2026-12-13T12:16:00Z", "cause": "The lid was closed, or a power or sleep button pressed, and the laptop went to sleep. No server: the whole testnet deployment runs on it."},
- {"at": "2026-12-13T15:17:00Z", "cause": "Still the same sleep: after a few seconds awake it moved to hibernation."},
- {"at": "2026-12-14T02:17:00Z", "cause": "The validator could not reach the testnet chain, exited as it started and was started again every 30 seconds."},
- {"at": "2026-12-14T02:47:00Z", "cause": "The validator could not reach the testnet chain, exited as it started and was started again every 30 seconds, until the laptop slept."}
+ {"at": "2026-12-14T02:01:50Z", "until": "2026-12-14T05:57:16Z", "kind": "chain", "cause": "The testnet chain could not be reached (connection timeouts; npm, PyPI and OSV were failing too in the first 45 minutes). Until the fix, the validator could not start without the chain."},
+ {"at": "2026-12-14T08:55:04Z", "until": "2026-12-14T09:00:13Z", "kind": "chain", "cause": "After the laptop woke, the chain could not be reached for five minutes while Wi-Fi reconnected."}
 ]

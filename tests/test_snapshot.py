@@ -60,3 +60,50 @@ def test_uptime_lists_every_gap_in_the_ledger_with_its_cause(tmp_path, monkeypat
     # the machine's own log joins in, in time order; a torn line is skipped
     (tmp_path / "power.jsonl").write_text('{"at": "2026-12-13T11:00:00Z", "cause": "woke."}\r\n{"at": "2026-12')
     assert [g["cause"] for g in api.uptime()["gaps"]] == ["asleep woke."]
+
+
+def test_uptime_tells_a_chain_outage_from_a_sleeping_laptop(tmp_path, monkeypatch):
+    import sqlite3
+    from api import app as api
+    start = 1_797_156_000 * NS                                   # 2026-12-13T10:00:00Z
+    c = sqlite3.connect(tmp_path / "ledger.sqlite")
+    c.execute("CREATE TABLE ledger (seq INTEGER PRIMARY KEY, kind TEXT, ts_ns INTEGER, prev TEXT, hash TEXT, body TEXT)")
+    for seq, at in enumerate([0, 60, 7260, 7300]):               # silent from 10:01 to 12:01
+        c.execute("INSERT INTO ledger VALUES (?,?,?,?,?,?)", (seq, "x", start + at * NS, "", "", ""))
+    c.commit()
+    notes = tmp_path / "notes.json"
+    notes.write_text(json.dumps([{"at": "2026-12-13T09:50:00Z", "until": "2026-12-13T10:31:00Z", "kind": "chain", "cause": "no chain."}]))
+    (tmp_path / "power.jsonl").write_text('{"at": "2026-12-13T10:31:00Z", "kind": "sleep", "cause": "slept."}\n'
+                                          '{"at": "2026-12-13T12:01:00Z", "kind": "wake", "cause": "woke."}\n')
+    (tmp_path / "sockets.jsonl").write_text('{"at": "a", "host_tcp": 900, "host_udp": 40, "services": {"miners": 30}}\n'
+                                            '{"at": "b", "host_tcp": 100, "host_udp": 4, "services": {"miners": 9}}\n')
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(api, "UPTIME_NOTES", notes)
+    u = api.uptime()
+    gap, = u["gaps"]
+    assert {p["kind"]: p["seconds"] for p in gap["parts"]} == {"chain unreachable": 1800, "laptop asleep": 5400}
+    assert gap["cause"] == "no chain. slept. woke."
+    assert u["chain"]["unreachable_since_ms"] is None and [o["seconds"] for o in u["chain"]["outages"]] == [2460]
+    assert u["sockets"]["latest"]["at"] == "b" and u["sockets"]["most_host"] == 940 and u["sockets"]["most_services"] == 30
+
+    store = sqlite3.connect(tmp_path / "validator.sqlite")       # an outage the validator is still in
+    store.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)")
+    store.execute("INSERT INTO kv VALUES ('chain', ?)", (json.dumps({"down_since_ns": start}),))
+    store.commit()
+    assert api.uptime()["chain"]["unreachable_since_ms"] == start // 1_000_000
+
+
+def test_a_chain_outage_does_not_stop_publishing(tmp_path):
+    """The validator keeps writing its ledger without the chain, so the copy stays current."""
+    now = 2_000 * NS
+
+    class Offline(Api):
+        def get(self, url, params=None):
+            r = super().get(url, params)
+            if url.endswith("/v1/uptime"):
+                r.text = json.dumps({"until_ms": (now - 30 * NS) // 1_000_000})
+            return r
+
+    meta = snap.export("http://x", tmp_path, client=Offline(now - 3600 * NS), now_ns=now)
+    assert meta["last_live_ms"] == (now - 30 * NS) // 1_000_000
+
