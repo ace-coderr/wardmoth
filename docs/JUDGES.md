@@ -37,13 +37,19 @@ uid 0 is the subnet owner, uid 1 the validator, uids 2 to 7 the miners: honest, 
 btcli -n test subnets metagraph 705
 ```
 
-Synthetic challenges can pay at most 30% of miner emission, all miners together, and no real-world round has closed yet, so at least 70% of the weight goes to uid 0, whose miner share the chain burns or recycles rather than paying. Until a miner has three scored rounds and a positive average, all of it does. The rule changed on 14 December: weight sets before then show the honest miner with everything. The testnet endpoint sometimes misses the connection handshake; retry.
+No miner has passed the real-world gate yet, so the real-world part (at least 70% of the weight) goes to uid 0, whose miner share the chain burns or recycles rather than paying. The synthetic part is paid to miners with three scored rounds and a positive average. The rule changed twice on 14 December: weight sets before the first change show the honest miner with everything. The testnet endpoint sometimes misses the connection handshake; retry.
+
+## The real-world gate may not have opened yet
+
+**Expect it to be closed when you look.** No miner can pass until the validator has asked about 20 distinct malicious releases from the last 14 days. From the public advisory data that takes a median of 7 days of uptime, 10 days in nine cases out of ten. The testnet validator started on 13 December, so the gate can open around **20 December** at the earliest likely date and by about 23 December, **which may be after Checkpoint #2**. It runs on a laptop that sleeps, and the days up to 14 December were quiet (about one malicious release a day), either of which pushes it later. The [Network](https://ace-coderr.github.io/wardmoth/network.html) and Miner Board pages show "waiting for positives: n of 20" while it is closed. Until then, everything the subnet pays comes from synthetic challenges and 70% is burned. What can be checked now: the gate's code, its tests (`tests/test_gate.py`), and each daily evaluation in the ledger.
 
 ## Why most emission is burned
 
 **It is intentional.** Without real-world ground truth, performance on synthetic challenges is not paid beyond the proven 30%: the validator writes those challenges, and our own attacker shows they can be gamed ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)). The subnet gives up emission efficiency for robustness.
 
-**What would unlock the other 70%.** A miner with a positive real-world average over three rounds; 0.1 is enough for all of it. Measured on 14 December from public feeds, about 6 countable malicious releases a day reach the sample, so a real round could close about every half day. The data is not the main obstacle: a round holds about 3,900 releases, and our reference miner's false alarms on them cost about twice what a round can bear. Numbers, the steady-state table and one alternative rule with its proof obligations (not implemented): [MECHANISM.md](MECHANISM.md#what-the-burn-costs).
+**What would unlock the other 70%.** A miner has to [pass the real-world gate](MECHANISM.md#the-real-world-gate): rank malicious releases above benign ones, better than chance, over at least 20 malicious releases it was asked about in the last 14 days. Then its proper score says how much of the part it gets, all of it only at a real-world average of zero or above. The reference miner's expected score is slightly above zero since [its prior was corrected](DETECTOR.md#calibration-to-the-live-rate); that is an estimate from held-out data, not from scored rounds. Details, the burn by score, and one alternative with its proof obligations (not implemented): [MECHANISM.md](MECHANISM.md#what-the-burn-costs).
+
+**Try to break it.** `tests/test_gate.py` runs the gate against constant, random, metadata, copying and campaign strategies. What it does not stop is listed in [ATTACKS.md](ATTACKS.md#against-the-real-world-gate).
 
 ## Verify the prediction ledger
 
@@ -60,7 +66,7 @@ It ends with `ledger verified`, after lines giving the number of entries and sig
 
 | Criterion | Evidence |
 | --- | --- |
-| Incentive mechanism robustness (30%) | [MECHANISM.md](MECHANISM.md) sections 2 to 9; [ATTACKS.md](ATTACKS.md) (measured, including where it fails); [AUDIT.md](AUDIT.md) (what still works, marked open); tests `test_weight_guarantee.py`, `test_scoring.py`, `test_settlement.py`, `test_families.py`, `test_synthetic.py`, `test_ledger_seal.py` |
+| Incentive mechanism robustness (30%) | [MECHANISM.md](MECHANISM.md) sections 2 to 9; [ATTACKS.md](ATTACKS.md) (measured, including where it fails); [AUDIT.md](AUDIT.md) (what still works, marked open); tests `test_gate.py`, `test_weight_guarantee.py`, `test_scoring.py`, `test_settlement.py`, `test_families.py`, `test_synthetic.py`, `test_ledger_seal.py` |
 | Technical execution, mechanism matches prototype (25%) | the formulas in MECHANISM.md are `subnet/scoring/`; rounds are recomputed from the ledger by `python -m scripts.audit_rounds`; netuid 705 runs the same code; [V11_NOTES.md](V11_NOTES.md) |
 | Market relevance | [PITCH.md](PITCH.md): the gap between publish and advisory, buyers, incident context; the API and MCP server that answer a check today |
 | Why Bittensor | a race with a delayed, third-party-verifiable answer; many detectors that fail differently; originality pays for diversity; `SetWeights` with commit-reveal stops weight copying |
@@ -112,8 +118,8 @@ python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 - **npm is scored; PyPI is only monitored.** No PyPI detection result is claimed.
 - **Empty releases are not scored.** Placeholders and name reservations with nothing to run are listed in the ledger as `excluded` and take no part in real-world rounds ([MECHANISM.md](MECHANISM.md#releases-with-nothing-to-run-are-not-scored)).
 - **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
-- **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, everything that is paid is paid for it (30% of miner emission at most; the rest is burned), and the validator that writes the challenges knows the answers.
-- **The weight guarantee is narrow.** Without a positive real-world average, any set of hotkeys gets at most 30% together ([MECHANISM.md](MECHANISM.md#the-guarantee), `tests/test_weight_guarantee.py`). A positive real-world average can still be luck when a round has only 3 malicious releases.
+- **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a miner passes the gate, everything that is paid is paid for it (30% of miner emission at most; the rest is burned), and the validator that writes the challenges knows the answers.
+- **The weight guarantee is narrow.** Hotkeys that have not passed the gate get at most 30% together; the chance that any of up to 256 no-skill hotkeys passes in 14 days is at most 0.05 ([MECHANISM.md](MECHANISM.md#the-guarantee)). A pass is evidence of ranking, not proof of code analysis, and a campaign spread over unrelated accounts weakens the bound.
 - **The detector is a baseline.** Testnet rounds 1 to 3 ran detector v1; synthetic challenges are read by v2 from round 4, which is mixed. Held-out numbers, including where v2 is worse, are in [DETECTOR.md](DETECTOR.md); the rounds are in [ATTACKS.md](ATTACKS.md).
 - **It is a laptop.** When it sleeps, nothing runs, and it has: see the uptime log below. The dashboard then shows the last snapshot and its age.
 - **Everything on netuid 705 is ours:** one validator and six miners on one laptop. No outside miner has joined, and the miners' axon addresses are private ones, reachable only from that machine.

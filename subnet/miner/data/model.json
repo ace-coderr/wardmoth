@@ -177,7 +177,7 @@
  ],
  "bias": -1.6937637237945855,
  "train_prior": 0.5,
- "live_prior": 0.02,
+ "live_prior": 0.0008,
  "meta": {
   "trained_on": 1038,
   "composition": {

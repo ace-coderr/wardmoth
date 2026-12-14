@@ -118,7 +118,7 @@ def main() -> None:
                     help="benign PyPI rows, used only for a false-alarm check, never for training")
     ap.add_argument("--l2", type=float, default=2.0)
     ap.add_argument("--epochs", type=int, default=400)
-    ap.add_argument("--live-prior", type=float, default=0.02)
+    ap.add_argument("--live-prior", type=float, default=0.0008)
     args = ap.parse_args()
     rows = []
     for path in args.data.split(","):

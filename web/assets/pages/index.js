@@ -5,7 +5,7 @@
 
   function row(i, idx) {
     const p = i.verdict.probability_malicious;
-    const hot = p !== null && p >= 0.8;
+    const hot = p !== null && p >= 0.5;
     const [e, rest] = [i.ecosystem, i.name + "@" + i.version];
     const chips = [];
     const synthetic = i.source === "synthetic";
@@ -40,7 +40,7 @@
       }
       let fresh = false;
       feed.items.forEach((it, idx) => {
-        if (!seen.has(it.key)) { fresh = true; if (!firstLoad && it.verdict.probability_malicious >= 0.8) window.dispatchEvent(new CustomEvent("wm:alert")); }
+        if (!seen.has(it.key)) { fresh = true; if (!firstLoad && it.verdict.probability_malicious >= 0.5) window.dispatchEvent(new CustomEvent("wm:alert")); }
         seen.add(it.key);
         feedBox.append(row(it, fresh ? idx : 0));
       });

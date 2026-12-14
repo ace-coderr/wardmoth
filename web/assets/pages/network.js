@@ -4,7 +4,7 @@
     const box = document.getElementById("split");
     if (!e) return box.replaceChildren(WM.empty("Not available", "This validator does not report it yet."));
     const parts = [["Paid for synthetic challenges", Number(e.synthetic), "var(--amber)", "at most " + WM.pct(Number(e.synthetic_cap), 0) + " for all miners"],
-      ["Paid for real releases", Number(e.real), "var(--mint)", "needs a positive real-world average"],
+      ["Paid for real releases", Number(e.real), "var(--mint)", "only to miners that pass the real-world gate"],
       ["Burned", Number(e.burned), "var(--alarm)", "unearned: to the owner UID"]];
     const bar = el("div", { style: "display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--ink-700);margin-bottom:12px", role: "img", "aria-label": parts.map((p) => p[0] + " " + WM.pct(p[1], 1)).join(", ") },
       parts.map((p) => el("i", { style: "width:" + p[1] * 100 + "%;background:" + p[2] })));
@@ -23,6 +23,8 @@
       const n = await api("/v1/network");
       const net = n.network;
       split(n.emission, net);
+      const serving = net ? net.neurons.filter((x) => x.uid !== net.owner_uid && x.axon && !x.validator_permit) : [];
+      document.getElementById("gate").replaceChildren(n.gate ? WM.gateTable(n.gate, serving.map((x) => ({ uid: x.uid, hotkey: x.hotkey, gate: n.gate.miners[x.hotkey] }))) : WM.empty("Not available", "This validator does not report it yet."));
       const st = document.getElementById("net-stats");
       st.replaceChildren(...[["netuid", net ? net.netuid : (n.config || {}).netuid], ["block", net ? WM.num(net.block) : "–"], ["neurons", net ? net.neurons.length : 0], ["ledger entries", WM.num((n.counts.answers || 0) + (n.counts.challenges || 0))]].map(([l, v]) => el("div", { class: "card stat" }, el("div", { class: "num" }, String(v)), el("div", { class: "lbl" }, l))));
       document.getElementById("net-meta").textContent = net ? "tempo " + net.tempo + " · owner uid " + net.owner_uid : "";
@@ -42,7 +44,7 @@
       const cfg = n.config;
       ids[3].replaceChildren();
       if (cfg) { const dl = el("dl", { class: "kv" }); const p = cfg.params || {};
-        [["Validator", cfg.validator], ["Provisional score", (cfg.maturity_s / 3600) + " h after publication"], ["Final settlement", cfg.final_s ? (cfg.final_s / 86400) + " days after publication" : "–"], ["Challenge window", cfg.window_s + " s"], ["Re-check stages", cfg.stages_s.map((s) => s / 60 + " min").join(", ")], ["Sampling", "all first releases + " + cfg.update_sample * 100 + "% of updates, max " + cfg.max_per_min + "/min"], ["Miss : false-alarm penalty", p.beta + " : 1"], ["Stage weights", (p.stage_weights || []).join(", ")], ["Abstain allowance", (p.abstain_cap * 100) + "% of a round"], ["Moving average", "α = " + p.ema_alpha], ["Rounds before earning", p.min_rounds], ["Synthetic challenges", cfg.synthetic && cfg.synthetic.per_hour ? cfg.synthetic.per_hour + " per hour; a round closes at " + cfg.synthetic.round_items + " with " + cfg.synthetic.round_positives + " malicious" : "off"], ...(p.synthetic_cap == null ? [] : [["Most that synthetic challenges can pay, all miners together", p.synthetic_cap * 100 + "% of miner emission, falling to " + p.synthetic_cap_proven * 100 + "% as real-world skill appears"], ["Real-world part", "the rest, only to a positive real-world average; full after " + p.real_ramp + " real-world rounds; unclaimed is burned"]]), ["Round closes at", p.min_items + " challenges, " + p.min_positives + " malicious releases"]].forEach(([k, v]) => dl.append(el("dt", {}, k), el("dd", { class: "mono" }, String(v))));
+        [["Validator", cfg.validator], ["Provisional score", (cfg.maturity_s / 3600) + " h after publication"], ["Final settlement", cfg.final_s ? (cfg.final_s / 86400) + " days after publication" : "–"], ["Challenge window", cfg.window_s + " s"], ["Re-check stages", cfg.stages_s.map((s) => s / 60 + " min").join(", ")], ["Sampling", "all first releases + " + cfg.update_sample * 100 + "% of updates, max " + cfg.max_per_min + "/min"], ["Miss : false-alarm penalty", p.beta + " : 1"], ["Stage weights", (p.stage_weights || []).join(", ")], ["Abstain allowance", (p.abstain_cap * 100) + "% of a round"], ["Moving average", "α = " + p.ema_alpha], ["Rounds before earning", p.min_rounds], ["Synthetic challenges", cfg.synthetic && cfg.synthetic.per_hour ? cfg.synthetic.per_hour + " per hour; a round closes at " + cfg.synthetic.round_items + " with " + cfg.synthetic.round_positives + " malicious" : "off"], ...(p.synthetic_cap == null ? [] : [["Most that synthetic challenges can pay, all miners together", p.synthetic_cap * 100 + "% of miner emission, falling to " + p.synthetic_cap_proven * 100 + "% as real-world skill appears"], ["Real-world part", "the rest, only to miners that pass the gate, by their proper score; unclaimed is burned"], ["Real-world gate", p.gate_positives + " malicious releases in " + p.gate_window_days + " days and a rank test at " + p.gate_alpha * 100 + "% per window, shared over " + p.gate_hotkeys + " hotkeys and " + p.gate_looks + " evaluations"]]), ["Round closes at", p.min_items + " challenges, " + p.min_positives + " malicious releases"]].forEach(([k, v]) => dl.append(el("dt", {}, k), el("dd", { class: "mono" }, String(v))));
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
@@ -60,6 +62,6 @@
     } catch (e) { box.replaceChildren(WM.fail(e, uptime)); }
   }
   WM.poll(uptime, 60000);
-  ["neurons", "weights", "anchors", "params", "split"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
+  ["neurons", "weights", "anchors", "params", "split", "gate"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
   WM.poll(load, 20000);
 })();

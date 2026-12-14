@@ -36,40 +36,69 @@ python -m scripts.measure_diff_attack --db <validator.sqlite> --private-catalog 
 
 ## The synthetic-only specialist
 
-**Offline replay, not subnet results.** The question: how much can a miner with no real-world skill earn? Two specialists run beside the honest miner, the diff attacker above and a matcher for the public templates' own strings. Their answers on synthetic variants are the recorded ones; 12 synthetic rounds are scored and paid by the validator's own code, once with the rule in use until 14 December (one combined average) and once with the current one. 200 random orderings, mean shares of miner emission.
+**Offline replay, not subnet results.** The question: how much can a miner with no real-world skill earn? Two specialists run beside the honest miner, the diff attacker above and a matcher for the public templates' own strings. Their answers on synthetic variants are the recorded ones; 12 synthetic rounds are scored, gated and paid by the validator's own code. **Before** is the weight rule replaced on 14 December, which paid real-world work only to a positive real-world average. **After** is the [real-world gate](MECHANISM.md#the-real-world-gate). 200 random orderings, mean shares of miner emission as honest / diff / matcher / burned.
 
-With no real-world round, which is the subnet today:
+The subnet has not yet asked about 20 malicious releases, so every row with real-world evidence is **constructed**: the honest miner catches two of three malicious releases with a false alarm on one benign release in fifty, and each specialist answers what its code answers on a registry release (0.02 and 0.0).
 
-| Variants | Miner | Before the fix | After |
+| Variants | Real-world evidence | Before | After |
 | --- | --- | --- | --- |
-| Public templates | honest / diff / matcher / burned | 77 / 22 / 1 / 0% | 23 / 6.5 / 0.3 / 70% |
-| Private set 1 (retired) | honest / diff / matcher / burned | 13 / 87 / 0 / 0% | 4 / 26 / 0 / 70% |
-| Private set 2 (testnet now) | honest / diff / matcher / burned | 10 / 90 / 0 / 0% | 3 / 27 / 0 / 70% |
+| Public templates | none (the subnet today) | 23 / 6.5 / 0.3 / 70% | 23 / 6.5 / 0.3 / 70% |
+| Private set 1 (retired) | none | 4 / 26 / 0 / 70% | 4 / 26 / 0 / 70% |
+| Private set 2 (testnet now) | none | 3 / 27 / 0 / 70% | 3 / 27 / 0 / 70% |
+| Public templates | honest average −0.9 | 23 / 6.5 / 0.3 / 70% | 40 / 5.3 / 0.3 / 55% |
+| Private set 1 (retired) | honest average −0.9 | 4 / 26 / 0 / 70% | 24 / 21 / 0 / 55% |
+| Private set 2 (testnet now) | honest average −0.9 | 3 / 27 / 0 / 70% | 24 / 22 / 0 / 55% |
+| Public templates | honest average above zero | 98 / 2.2 / 0.1 / 0% | 98 / 2.2 / 0.1 / 0% |
+| Private set 1 (retired) | honest average above zero | 91 / 8.7 / 0 / 0% | 91 / 8.7 / 0 / 0% |
+| Private set 2 (testnet now) | honest average above zero | 91 / 9.0 / 0 / 0% | 91 / 9.0 / 0 / 0% |
 
-With four **constructed** real-world rounds (the honest miner catches two of three malicious releases with one false alarm; the specialists answer what their code answers on a registry release):
+**What changed and what did not.**
 
-| Variants | Diff attacker before | after | Honest before | after |
-| --- | --- | --- | --- | --- |
-| Public templates | 2.7% | 2.2% | 97% | 98% |
-| Private set 1 (retired) | 6.6% | 8.7% | 93% | 91% |
-| Private set 2 | 0.9% | 9.0% | 99% | 91% |
+- The gate on a constructed window of 40 malicious and 2,000 benign releases: honest AUC 0.92, p = 0.00002, passes; diff attacker and matcher AUC 0.50, p = 1, do not. No constant answer can pass, whatever its value.
+- With nobody passing, nothing changes: both specialists together stay under the 30% cap.
+- The change matters when the honest miner ranks well but its false alarms keep its average below zero. It was paid nothing for real-world work; now it is paid by its score. −0.9 is about where the reference miner's false alarms left it while it assumed a 2% share of malicious releases. **That still burns 55%**: the gate says who is paid, the proper score says how much. With its prior [corrected](#the-reference-miners-prior-before-and-after) the expected score is slightly above zero, which is the last three rows; the −0.9 rows are what happens if live malware is caught less well than the training samples.
+- Once the honest miner's average is above zero, the two rules pay the same here.
+- The first rule of all, one combined average, gave the diff attacker up to 90% ([finding 56](AUDIT.md)).
 
-**The fix is not better everywhere.** Once real evidence exists, the old blend let it swamp the synthetic average; the current rule keeps a separate synthetic part of 10%, and whoever leads on synthetic takes most of it. That is at most 10 points to a specialist, against up to 90 before.
-
-**Where the guarantee stops: luck.** Hotkeys that each flag one random real release a round, with a good synthetic record besides:
-
-| Hotkeys | Real rounds | Mean share together | 95th percentile | Worst of 300 runs |
-| --- | --- | --- | --- | --- |
-| 1 | 1 | 30% | 35% | 35% |
-| 1 | 4 | 30% | 30% | 37% |
-| 20 | 1 | 33% | 35% | 35% |
-| 20 | 4 | 30% | 30% | 46% |
-
-The 30% bound holds for anyone whose real-world average is not positive; a lucky positive one goes above it until it runs out. Raw results: [`synthetic-only-specialist.json`](attack-run/synthetic-only-specialist.json).
+Raw results: [`synthetic-only-specialist.json`](attack-run/synthetic-only-specialist.json).
 
 ```bash
 python -m scripts.scenario_specialist --write
 ```
+
+## The reference miner's prior, before and after
+
+Not an attack, a defect in the honest side that helped every attacker: the reference miner assumed 2% of live releases are malicious against a measured 0.079%, so it was too alarmed about everything and scored worse than a constant. Full table and caveats in [DETECTOR.md](DETECTOR.md#calibration-to-the-live-rate).
+
+| | At 2% | At 0.08% |
+| --- | --- | --- |
+| Mean false-alarm loss, 1,744 benign releases | 0.000314 | 0.000033 |
+| Expected real-world score (two held-out splits) | −1.27, −1.29 | +0.08, +0.20 |
+| Burned, with it passing the gate | 60% | 0% |
+| Burned, with nobody passing | 70% | 70% |
+
+The validator was not changed for this.
+
+## Against the real-world gate
+
+**Tests on constructed records, not subnet results** ([`tests/test_gate.py`](../tests/test_gate.py)).
+
+| Strategy | What happens |
+| --- | --- |
+| Constant answer, or "everything is malicious" | AUC 0.5, p = 1: cannot pass |
+| Answers that ignore the releases (four distributions, 2,000 trials each) | pass rate stays within α |
+| A rule on "first release of the name", install script, linked repository or provenance | AUC 0.5: releases are compared only with others that share all four. Without that, the first-release rule passes (tested) |
+| Copying a published answer | the gate reads first looks only, given before any answer is published: AUC 0.5 |
+| A later duplicate of a passing miner's answer on a second hotkey | passes, claims nothing (originality 0) |
+| Scoring by publisher, when a campaign publishes many releases | one release per publisher, scope and numbered name; counted singly, such a miner passed over 15% of the time at α = 5% |
+
+**What still gets through, or could:**
+
+- **Metadata the strata do not cover** (how a name looks, the publisher account's age, package size). A rule on those that really does separate malware passes, without reading any code. Not measured.
+- **A faster advisory feed.** A miner that looks releases up in a feed quicker than OSV would pass.
+- **The open-source reference detector.** Running it unchanged passes if it ranks well; originality splits the pay among those who do.
+- **Planted positives.** Someone who publishes their own malware-like packages under unrelated accounts and names, gets them reported, and marks only those, needs roughly as many of them as there are real ones to pass. It means publishing malware, and nothing here detects it.
+- **Noisy copies.** Two hotkeys running one model with more than one logit of noise look original ([MECHANISM.md](MECHANISM.md#11-known-limits-stated-honestly)).
 
 ## Placeholder releases: false alarms before and after
 

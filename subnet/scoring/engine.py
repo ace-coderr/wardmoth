@@ -32,8 +32,12 @@ class Params:
     family_cap: int = 5               # releases per name family kept in one round (campaign and monorepo bursts)
     synthetic_cap: float = 0.3        # the most of miner emission synthetic rounds can pay, all miners together
     synthetic_cap_proven: float = 0.1     # what that falls to as real-world skill fills the real-world part
-    real_floor: float = 0.1           # the real-world part is divided by at least this average, raised to sharpen
-    real_ramp: int = 3                # real-world rounds before a miner can draw on the whole real-world part
+    gate_window_days: float = 14     # real releases published this recently are what the gate looks at
+    gate_positives: int = 20          # distinct labelled-malicious ones a miner needs before it can pass
+    gate_alpha: float = 0.05          # chance, per window, of any no-skill hotkey passing at all, at most
+    gate_hotkeys: int = 256           # alpha is shared out over this many, the most a subnet holds
+    gate_looks: int = 14              # and over this many evaluations per window (one a day)
+    gate_draws: int = 500000          # permutations behind each p-value
 
     @classmethod
     def from_config(cls, saved: dict) -> "Params":
@@ -249,41 +253,44 @@ def update_states(states: dict[str, MinerState], result: RoundResult, params: Pa
     return new
 
 
-def shares(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params()) -> dict[str, float]:
+def shares(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params(),
+           passed: Optional[dict[str, float]] = None) -> dict[str, float]:
     """Hotkey -> share of miner emission. Whatever is not handed out (1 - the sum) is burned.
 
-    The two kinds of round pay from separate parts, so no synthetic result can reach the
-    real-world part:
+    ``passed`` names the hotkeys that pass the real-world gate (gate.py), each with its originality
+    in [0, 1]. The two kinds of round pay from separate parts, and only a passing miner can draw on
+    the real-world one:
 
     * synthetic: at most ``synthetic_cap`` for everyone together, split by squared average. It
       is a stand-in while real-world evidence is missing, so it shrinks towards
-      ``synthetic_cap_proven`` as real-world skill takes up the real-world part;
-    * real-world: the rest, split by squared average among miners whose real-world average
-      is positive. The split divides by at least ``real_floor``², and a miner with fewer than
-      ``real_ramp`` real-world rounds draws that fraction of its part, so a little evidence,
-      which may be luck, cannot collect all of it.
+      ``synthetic_cap_proven`` as passing miners take up the real-world part;
+    * real-world: the rest. The gate says who; the proper score says how much. A passing miner's
+      quality is ``1 / (1 - E)``, E its real-world average: the best constant guess's loss divided
+      by its own. It claims ``originality * quality²`` of the part, and the claims are scaled down
+      together if they add to more than one. A well-calibrated miner (E of zero or more) can have it
+      all; one that ranks well and shouts claims almost nothing.
 
-    Guarantee, for any set of hotkeys S: its total is at most
-    ``cap + (1 - cap) * min(1, x)`` with x = sum over S of (real average / real_floor)²
-    over positive real averages. With no positive real average, that is ``cap``.
+    Guarantee: the hotkeys that have not passed get at most ``synthetic_cap`` together, whatever
+    their averages are.
     """
-    syn, rl = parts(real, synthetic, params)
+    syn, rl = parts(real, synthetic, params, passed)
     return {hk: syn.get(hk, 0.0) + rl.get(hk, 0.0) for hk in {**syn, **rl}}
 
 
-def parts(real: dict[str, MinerState], synthetic: dict[str, MinerState],
-          params: Params = Params()) -> tuple[dict[str, float], dict[str, float]]:
+def parts(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params(),
+          passed: Optional[dict[str, float]] = None) -> tuple[dict[str, float], dict[str, float]]:
     """(from synthetic rounds, from real-world rounds): each miner's share out of each part."""
     none = MinerState()
     seen = {hk: real.get(hk, none).rounds + synthetic.get(hk, none).rounds for hk in set(real) | set(synthetic)}
-
-    def squared(pool: dict[str, MinerState]) -> dict[str, float]:
-        return {hk: s.ema ** params.sharpen for hk, s in sorted(pool.items())
-                if s.ema > 0 and s.rounds > 0 and seen[hk] >= params.min_rounds}
-
-    syn, rl = squared(synthetic), squared(real)
-    denom = max(sum(rl.values()), params.real_floor ** params.sharpen)
-    claim = {hk: min(1.0, real[hk].rounds / params.real_ramp) * v / denom for hk, v in rl.items()}
+    syn = {hk: s.ema ** params.sharpen for hk, s in sorted(synthetic.items())
+           if s.ema > 0 and s.rounds > 0 and seen[hk] >= params.min_rounds}
+    quality = {}
+    for hk, originality in sorted((passed or {}).items()):
+        s = real.get(hk, none)
+        if s.rounds > 0 and seen[hk] >= params.min_rounds and originality > 0:
+            quality[hk] = min(1.0, originality) * (1.0 / (1.0 - min(s.ema, 0.99))) ** params.sharpen
+    denom = max(sum(quality.values()), 1.0)
+    claim = {hk: v / denom for hk, v in quality.items()}
     paid = params.synthetic_cap - (params.synthetic_cap - params.synthetic_cap_proven) * sum(claim.values())
     paid = paid if syn else 0.0
     # synthetic challenges may never have run (or nobody shows skill on them): real-world then has it all
@@ -292,11 +299,11 @@ def parts(real: dict[str, MinerState], synthetic: dict[str, MinerState],
 
 
 def weights(real: dict[str, MinerState], synthetic: dict[str, MinerState], uid_of: dict[str, int], burn_uid: int,
-            params: Params = Params()) -> dict[int, float]:
+            params: Params = Params(), passed: Optional[dict[str, float]] = None) -> dict[int, float]:
     """The weights a validator submits: each registered miner's share, the remainder to ``burn_uid``."""
     registered = [{hk: s for hk, s in pool.items() if hk in uid_of} for pool in (real, synthetic)]
     out: dict[int, float] = {}
-    for hk, v in shares(*registered, params).items():
+    for hk, v in shares(*registered, params, {h: o for h, o in (passed or {}).items() if h in uid_of}).items():
         out[uid_of[hk]] = out.get(uid_of[hk], 0.0) + v
     left = 1.0 - sum(out.values())
     if left > 1e-9:

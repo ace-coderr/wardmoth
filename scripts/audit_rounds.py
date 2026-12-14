@@ -33,7 +33,7 @@ from pathlib import Path
 from subnet.protocol.ledger import Ledger, verify_chain
 from subnet.protocol.models import Challenge, sealed_commitment
 from subnet.scoring.engine import Params
-from subnet.validator import settlement
+from subnet.validator import gating, settlement
 from subnet.validator.store import Store
 
 TOLERANCE = 1e-9
@@ -107,6 +107,54 @@ def audit_seals(store: Store, ledger: Ledger, data_dir: Path, *, say=print, now_
     return bad
 
 
+def unledgered_answers(store: Store, ledger: Ledger, ids: list[str]) -> int:
+    """Stored answers to these challenges that do not match the ledger entry they claim."""
+    n = 0
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for a in store.rows(f"SELECT * FROM answers WHERE challenge_id IN ({','.join('?' * len(part))})", tuple(part)):
+            e = ledger.get(a["ledger_seq"]) if a["ledger_seq"] is not None else None
+            same = e is not None and e.kind == "prediction" and e.body["challenge_id"] == a["challenge_id"] \
+                and e.body["miner_hotkey"] == a["miner_hotkey"] and e.body["received_ns"] == a["received_ns"] \
+                and e.body["abstain"] == bool(a["abstain"]) \
+                and (a["abstain"] or abs(e.body["p_ppm"] / 1e6 - a["p"]) <= 1e-6)
+            n += not same
+    return n
+
+
+def audit_gate(store: Store, ledger: Ledger, params: Params, aside: dict[str, int], *, say=print) -> list[str]:
+    """Run every evaluation of the real-world gate again and compare it with what the ledger says."""
+    bad: list[str] = []
+    n = 0
+    for e in ledger.entries():
+        if e.kind != "gate":
+            continue
+        n += 1
+        looked: list[str] = []
+        again = gating.replay(store, ledger, params, e.body, e.seq, {k for k, s in aside.items() if s < e.seq}, looked)
+        if (wrong := unledgered_answers(store, ledger, looked)):
+            bad.append(f"gate at seq {e.seq}: {wrong} answers do not match their ledger entry")
+        if again["releases"] != e.body["releases"] or again["positives"] != e.body["positives"]:
+            bad.append(f"gate at seq {e.seq}: the window recomputed differs "
+                       f"({again['releases']} releases, {len(again['positives'])} malicious)")
+        for hk in sorted(set(again["miners"]) | set(e.body["miners"])):
+            was, now = e.body["miners"].get(hk), again["miners"].get(hk)
+            same = was and now and (was["positives"], was["passed"]) == (now["positives"], now["passed"]) and all(
+                (was[f] is None) == (now[f] is None) and (was[f] is None or abs(was[f] - now[f]) <= 1)
+                for f in ("auc_ppm", "p_ppb", "originality_ppm"))
+            if not same:
+                bad.append(f"gate at seq {e.seq}: {hk[:10]} recorded {was}, recomputed {now}")
+        for r in store.rows("SELECT hotkey, passed FROM gate WHERE ledger_seq=?", (e.seq,)):
+            if bool(r["passed"]) != bool(e.body["miners"].get(r["hotkey"], {}).get("passed")):
+                bad.append(f"gate at seq {e.seq}: the database and the ledger disagree on {r['hotkey'][:10]}")
+    unlisted = {r["ledger_seq"] for r in store.rows("SELECT DISTINCT ledger_seq FROM gate")} - {
+        e.seq for e in ledger.entries() if e.kind == "gate"}
+    if unlisted:
+        bad.append(f"{len(unlisted)} gate evaluations in the database are not in the ledger")
+    say(f"{n} evaluations of the real-world gate recomputed")
+    return bad
+
+
 def params_of(store: Store) -> Params:
     saved = (store.get("config") or {}).get("params") or {}
     return Params.from_config(saved)
@@ -131,6 +179,7 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
     if listed != set(aside):
         bad.append(f"{len(listed ^ set(aside))} releases are set aside in the database or the ledger but not both")
     say(f"{len(aside)} releases with nothing to run are set aside and in no round")
+    bad += audit_gate(store, ledger, params, aside, say=say)
     rounds = store.rows("SELECT * FROM rounds ORDER BY round_id")
     if not rounds:
         say("no closed round yet; nothing else to audit")
@@ -152,17 +201,7 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
             got = res.miners[m].skill if m in res.miners else 0.0
             if abs(got - v["skill"]) > TOLERANCE:
                 bad.append(f"round {rid} {stage}: {m[:10]} score {v['skill']:+.6f} stored, {got:+.6f} recomputed")
-        ids = [i.challenge_id for i in items]
-        mismatched = 0
-        for i in range(0, len(ids), 500):
-            part = ids[i:i + 500]
-            for a in store.rows(f"SELECT * FROM answers WHERE challenge_id IN ({','.join('?' * len(part))})", tuple(part)):
-                e = ledger.get(a["ledger_seq"]) if a["ledger_seq"] is not None else None
-                same = e is not None and e.kind == "prediction" and e.body["challenge_id"] == a["challenge_id"] \
-                    and e.body["miner_hotkey"] == a["miner_hotkey"] and e.body["received_ns"] == a["received_ns"] \
-                    and e.body["abstain"] == bool(a["abstain"]) \
-                    and (a["abstain"] or abs(e.body["p_ppm"] / 1e6 - a["p"]) <= 1e-6)
-                mismatched += not same
+        mismatched = unledgered_answers(store, ledger, [i.challenge_id for i in items])
         if mismatched:
             bad.append(f"round {rid} {stage}: {mismatched} counted answers do not match their ledger entry")
         say(f"  {stage:11} {len(items)} challenges, {positives} malicious releases, "
