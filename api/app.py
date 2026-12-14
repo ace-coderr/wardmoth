@@ -37,6 +37,8 @@ REPLAY_PUBLIC = REPO / "docs" / "replay"
 UPTIME_NOTES = REPO / "docs" / "uptime-notes.json"
 POSITIVE_RATE = REPO / "docs" / "attack-run" / "real-positive-rate.json"     # scripts/measure_real_rate.py
 GAP_S = 120                      # a running validator writes to the ledger many times a minute
+SLOW_DNS_MS, SLOW_CHAIN_MS = 1000, 3000      # a usual lookup or connection here takes well under half a second
+SLOW_SAMPLES = 3                 # slow timings a minute apart before it is called a slow stretch
 MIN_ROUNDS = 3
 NAME_RX = re.compile(r"^(@[a-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]{0,213}$")
 
@@ -512,9 +514,56 @@ def clipped(spans: list[tuple[int, int]], a: int, b: int) -> list[tuple[int, int
     return out
 
 
-def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], slack: int) -> list[dict]:
+def network_samples() -> list[dict]:
+    """The validator's once-a-minute timings, oldest first."""
+    out = []
+    for r in json_lines(DATA / "network.jsonl"):
+        try:
+            at = int(datetime.fromisoformat(r["at"].replace("Z", "+00:00")).timestamp()) * 1_000_000_000
+            out.append({"at": at, "dns_ms": r["dns_ms"], "chain_ms": r["chain_ms"]})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def slow(sample: dict) -> bool:
+    """A failed or slow name lookup, or a slow connection. An endpoint that does not answer at all
+    while lookups are quick is the chain's outage, not the network's."""
+    dns, chain = sample["dns_ms"], sample["chain_ms"]
+    return dns is None or dns >= SLOW_DNS_MS or (chain is not None and chain >= SLOW_CHAIN_MS)
+
+
+def slow_stretches(samples: list[dict]) -> list[tuple[int, int]]:
+    """Runs of at least ``SLOW_SAMPLES`` slow timings a minute apart, as (from, to)."""
+    runs: list[list[int]] = [[]]
+    for s in samples:
+        if runs[-1] and (not slow(s) or s["at"] - runs[-1][-1] > 150 * 1_000_000_000):
+            runs.append([])
+        if slow(s):
+            runs[-1].append(s["at"])
+    return [(r[0], r[-1] + 60 * 1_000_000_000) for r in runs if len(r) >= SLOW_SAMPLES]
+
+
+def network_record(now_ns: int) -> Optional[dict]:
+    samples = network_samples()
+    if not samples:
+        return None
+    stretches = slow_stretches(samples)
+    latest = samples[-1]
+    current = stretches and slow(latest) and now_ns - latest["at"] <= 180 * 1_000_000_000 and stretches[-1][1] > latest["at"]
+    day = now_ns - 86400 * 1_000_000_000
+    return {"slow_since_ms": stretches[-1][0] // 1_000_000 if current else None,
+            "latest": {"at_ms": latest["at"] // 1_000_000, "dns_ms": latest["dns_ms"], "chain_ms": latest["chain_ms"]},
+            "slow_at": {"dns_ms": SLOW_DNS_MS, "chain_ms": SLOW_CHAIN_MS, "samples": SLOW_SAMPLES},
+            "slow": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
+                     for x, y in stretches],
+            "last_day": [[s["at"] // 1_000_000_000, s["dns_ms"], s["chain_ms"]] for s in samples if s["at"] >= day]}
+
+
+def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], slack: int,
+              slow_spans: list[tuple[int, int]] = ()) -> list[dict]:
     """How much of a gap was the laptop asleep, how much the chain out of reach while it was awake,
-    and how much neither."""
+    how much the network slow, and how much none of these."""
     marks = [n for n in notes if n["kind"] in ("sleep", "wake", "restart")]
     slept = [(n["at"], next((m["at"] for m in marks[i + 1:]), b))          # until it woke or restarted
              for i, n in enumerate(marks) if n["kind"] == "sleep" and a - slack <= n["at"] < b]
@@ -522,7 +571,10 @@ def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], s
     out_of_reach = clipped(chain, a, b)
     length = lambda spans: sum(y - x for x, y in spans)
     both = sum(length(clipped(out_of_reach, x, y)) for x, y in asleep)
-    parts = [("laptop asleep", length(asleep)), ("chain unreachable", length(out_of_reach) - both)]
+    network = clipped(list(slow_spans), a, b)
+    counted = sum(length(clipped(network, x, y)) for x, y in clipped(asleep + out_of_reach, a, b))
+    parts = [("laptop asleep", length(asleep)), ("chain unreachable", length(out_of_reach) - both),
+             ("slow network", length(network) - counted)]
     rest = (b - a) - sum(n for _, n in parts)
     if rest >= GAP_S * 1_000_000_000 or not any(n for _, n in parts):
         restarted = any(n["kind"] == "restart" and a - slack <= n["at"] <= b for n in notes)
@@ -556,8 +608,9 @@ def uptime():
     outages = [(n["at"], n["until"]) for n in notes if n["kind"] == "chain" and n["until"]]
     spans = outages + ([(since, now)] if since else [])
     slack = 120 * 1_000_000_000
+    network = slow_stretches(network_samples())
     gaps = [{"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
-             "parts": gap_parts(a, b, notes, spans, slack),
+             "parts": gap_parts(a, b, notes, spans, slack, network),
              "cause": " ".join(dict.fromkeys(n["cause"] for n in notes
                                              if n["at"] <= b and (n["until"] or n["at"]) >= a - slack)) or "not recorded"}
             for a, b in rows]
@@ -568,7 +621,7 @@ def uptime():
             "chain": {"unreachable_since_ms": since // 1_000_000 if since else None,
                       "outages": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
                                   for x, y in outages]},
-            "sockets": socket_record()}
+            "sockets": socket_record(), "network": network_record(now)}
 
 
 @app.get("/v1/replay")
