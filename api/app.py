@@ -454,21 +454,44 @@ def ledger_prediction(challenge_id: str = Query(pattern="^[0-9a-f]{64}$"), miner
     return {**dict(r), "body": json.loads(r["body"])}
 
 
+def uptime_notes() -> list[tuple[int, str]]:
+    """What happened to the machine, in time order: the operator's notes, and the sleeps, wakes and
+    restarts that ``scripts/keepawake.ps1`` copies out of the Windows event log beside the database."""
+    found = []
+    try:
+        found += json.loads(UPTIME_NOTES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    try:
+        for line in (DATA / "power.jsonl").read_text(encoding="utf-8").splitlines():
+            try:
+                found.append(json.loads(line))
+            except ValueError:
+                pass                      # a line cut off mid-write
+    except OSError:
+        pass
+    out = []
+    for n in found:
+        try:
+            out.append((int(datetime.fromisoformat(n["at"].replace("Z", "+00:00")).timestamp() * 1e9), str(n["cause"])))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
+    return sorted(out, key=lambda x: x[0])
+
+
 @app.get("/v1/uptime")
 def uptime():
     """Every stretch with no ledger entry for ``GAP_S``. The times come from the ledger and anyone
-    can recompute them; the causes are notes written by the operator."""
+    can recompute them; the causes come from the operator's notes and the machine's own event log."""
     c = db("ledger.sqlite")
     first, last = c.execute("SELECT MIN(ts_ns), MAX(ts_ns) FROM ledger").fetchone()
     rows = c.execute("SELECT before, ts_ns FROM (SELECT ts_ns, LAG(ts_ns) OVER (ORDER BY seq) AS before FROM ledger) "
                      "WHERE ts_ns - before > ? ORDER BY ts_ns", (GAP_S * 1_000_000_000,)).fetchall()
-    notes = []
-    if UPTIME_NOTES.exists():
-        notes = [(int(datetime.fromisoformat(n["at"].replace("Z", "+00:00")).timestamp() * 1e9), n["cause"])
-                 for n in json.loads(UPTIME_NOTES.read_text(encoding="utf-8"))]
+    notes = uptime_notes()
     slack = 120 * 1_000_000_000
     gaps = [{"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
-             "cause": next((text for at, text in notes if a - slack <= at <= b), "not recorded")} for a, b in rows]
+             "cause": " ".join(dict.fromkeys(text for at, text in notes if a - slack <= at <= b)) or "not recorded"}
+            for a, b in rows]
     span = (last - first) / 1e9 if first else 0
     down = sum(g["seconds"] for g in gaps)
     return {"since_ms": (first or 0) // 1_000_000, "until_ms": (last or 0) // 1_000_000, "gap_threshold_s": GAP_S,

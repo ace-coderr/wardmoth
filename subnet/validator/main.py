@@ -106,7 +106,8 @@ class Validator:
                              gate_looks=max(1, math.ceil(Params.gate_window_days * 86400 / cfg.gate_every_s)))
         self.wallet = load_wallet(cfg.wallet_name, cfg.wallet_path, cfg.hotkey)
         self.hotkey = self.wallet.hotkey.ss58_address
-        self.sub = bt.Subtensor(cfg.endpoint)
+        self._sub = None
+        self._sub_lock = threading.Lock()
         cfg.data_dir.mkdir(parents=True, exist_ok=True)
         self.store = Store(cfg.data_dir / "validator.sqlite")
         self.ledger = Ledger(cfg.data_dir / "ledger.sqlite")
@@ -139,9 +140,31 @@ class Validator:
                                                 "round_positives": cfg.synthetic_round_positives}})
 
     # ---------- metagraph ----------
+    def chain(self):
+        """The chain client, connected on first use. An endpoint that is down must not stop the
+        validator: it can still ask miners, score and keep its records, and write to the chain later."""
+        with self._sub_lock:
+            if self._sub is None:
+                self._sub = bt.Subtensor(self.cfg.endpoint)
+            return self._sub
+
+    def first_peers(self) -> None:
+        """At start: the miners from the chain, or as last seen there while it cannot be reached."""
+        try:
+            self.refresh_peers()
+        except Exception as exc:
+            net = self.store.get("network") or {}
+            self.peers = [Peer(n["uid"], n["hotkey"], n["coldkey"], n["axon"], n["validator_permit"], n["stake"])
+                          for n in net.get("neurons", [])]
+            self.owner_uid = net.get("owner_uid", 0)
+            if not self.miners():
+                raise                       # never connected: there is nobody to ask
+            log.warning("chain unreachable at start (%s): asking the %d miners last seen on it", exc, len(self.miners()))
+
     def refresh_peers(self) -> None:
-        mg = self.sub.subnets.metagraph(self.cfg.netuid)
-        self.peers = peers(self.sub, self.cfg.netuid)
+        sub = self.chain()
+        mg = sub.subnets.metagraph(self.cfg.netuid)
+        self.peers = peers(sub, self.cfg.netuid)
         owner = next((n.uid for n in mg.neurons if n.hotkey == mg.owner_hotkey), 0)
         self.owner_uid = owner
         self.store.put("network", {
@@ -418,7 +441,7 @@ class Validator:
         uids = sorted(w)
         vals = [w[u] for u in uids]
         try:
-            execute(self.sub, bt.SetWeights(self.cfg.netuid, uids=uids, weights=vals), self.wallet, "set weights")
+            execute(self.chain(), bt.SetWeights(self.cfg.netuid, uids=uids, weights=vals), self.wallet, "set weights")
             ok, detail = 1, ""
             log.info("weights set: %s", {u: round(v, 4) for u, v in w.items()})
         except Exception as exc:
@@ -444,7 +467,7 @@ class Validator:
         info, _ = commitment_info(f"wardmoth/1 {seq} {h}")
         try:
             call = bt.calls.Commitments.set_commitment(self.cfg.netuid, info)
-            r = self.sub.submit_call(call, self.wallet, signer="hotkey", shielded=False)
+            r = self.chain().submit_call(call, self.wallet, signer="hotkey", shielded=False)
             ok = int(bool(getattr(r, "success", True)))
             detail = "" if ok else str(getattr(r, "error", ""))[:300]
         except Exception as exc:
@@ -513,7 +536,7 @@ class Validator:
         threading.Thread(target=self.watchdog, name="watchdog", daemon=True).start()
         beat = asyncio.create_task(self.heartbeat())
         await asyncio.to_thread(self.resume)
-        await asyncio.to_thread(self.refresh_peers)
+        await asyncio.to_thread(self.first_peers)
         log.info("validator %s on netuid %d; %d miners serving", self.hotkey, self.cfg.netuid, len(self.miners()))
         more = []
         if self.synthetic:

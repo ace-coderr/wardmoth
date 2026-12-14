@@ -57,3 +57,6 @@ def test_uptime_lists_every_gap_in_the_ledger_with_its_cause(tmp_path, monkeypat
     u = api.uptime()
     assert [(g["seconds"], g["cause"]) for g in u["gaps"]] == [(3600, "asleep")]
     assert u["down_seconds"] == 3600 and u["up_fraction"] == round(1 - 3600 / 3700, 4)
+    # the machine's own log joins in, in time order; a torn line is skipped
+    (tmp_path / "power.jsonl").write_text('{"at": "2026-12-13T11:00:00Z", "cause": "woke."}\r\n{"at": "2026-12')
+    assert [g["cause"] for g in api.uptime()["gaps"]] == ["asleep woke."]

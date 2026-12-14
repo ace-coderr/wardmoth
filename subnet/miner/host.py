@@ -69,16 +69,22 @@ def main() -> None:
     roster = [parse(s) for s in a.miner]
     wallets = {name: load_wallet(name, a.wallet_path) for name, _, _ in roster}
     built = strategies_for(roster, wallets, a.api)
-    sub = bt.Subtensor(a.endpoint)
-    known = {p.hotkey: p for p in peers(sub, a.netuid)}
+    try:
+        sub = bt.Subtensor(a.endpoint)
+        known = {p.hotkey: p for p in peers(sub, a.netuid)}
+    except Exception as exc:
+        if not a.allow_validator:
+            raise
+        sub, known = None, None      # serve the validators named on the command line until a restart
+        log.warning("chain unreachable (%s): serving only the validators named on the command line", exc)
     allowed = AllowList(sub, a.netuid, a.min_validator_stake, a.allow_validator)
     servers = []
     for name, kind, port in roster:
         wallet = wallets[name]
-        mine = known.get(wallet.hotkey.ss58_address)
-        if mine is None:
+        mine = None if known is None else known.get(wallet.hotkey.ss58_address)
+        if known is not None and mine is None:
             raise SystemExit(f"{name}: hotkey is not registered on this subnet")
-        if mine.axon != f"{a.external_ip}:{port}":
+        if mine is not None and mine.axon != f"{a.external_ip}:{port}":
             try:
                 execute(sub, bt.ServeAxon(a.netuid, a.external_ip, port), wallet, "serve axon")
                 log.info("%s served axon %s:%d", name, a.external_ip, port)
