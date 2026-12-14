@@ -36,7 +36,7 @@
         el("div", { class: "card stat" }, el("div", { class: "num" }, String(ms.length)), el("div", { class: "lbl" }, "miners serving")),
         el("div", { class: "card stat" }, el("div", { class: "num" }, String(ms.filter((m) => m.eligible).length)), el("div", { class: "lbl" }, "earning weight")),
         el("div", { class: "card stat" }, el("div", { class: "num" }, data.latest_round_id ?? "–"), el("div", { class: "lbl" }, "latest round")));
-      const serving = ms.filter((x) => x.axon && !x.validator_permit).sort((a, b) => a.uid - b.uid);
+      const serving = ms.filter((x) => x.axon && x.uid !== data.owner_uid && !(x.dividends > 0)).sort((a, b) => a.uid - b.uid);
       document.getElementById("gate").replaceChildren(data.gate ? WM.gateTable(data.gate, serving) : WM.empty("Not available", "This validator does not report it yet."));
       box.replaceChildren();
       if (!ms.length) { box.append(WM.empty("No miners yet", "Miners appear here once they register and serve an endpoint.")); return; }
