@@ -1,0 +1,151 @@
+{
+ "scenario": "synthetic-only specialist",
+ "measured": "offline replay, not subnet results",
+ "cases": {
+  "public templates, no real-world round yet (the subnet today)": {
+   "synthetic average": {
+    "honest v2": 0.853,
+    "diff attacker": 0.454,
+    "template matcher": 0.1
+   },
+   "previous rule": {
+    "honest v2": 0.771,
+    "diff attacker": 0.218,
+    "template matcher": 0.011,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.231,
+    "diff attacker": 0.065,
+    "template matcher": 0.003,
+    "burned": 0.7
+   }
+  },
+  "public templates, four constructed real-world rounds": {
+   "synthetic average": {
+    "honest v2": 0.853,
+    "diff attacker": 0.454,
+    "template matcher": 0.1
+   },
+   "previous rule": {
+    "honest v2": 0.973,
+    "diff attacker": 0.027,
+    "template matcher": 0.0,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.977,
+    "diff attacker": 0.022,
+    "template matcher": 0.001,
+    "burned": 0.0
+   }
+  },
+  "private set 1 (retired), no real-world round yet (the subnet today)": {
+   "synthetic average": {
+    "honest v2": 0.157,
+    "diff attacker": 0.438,
+    "template matcher": 0.001
+   },
+   "previous rule": {
+    "honest v2": 0.134,
+    "diff attacker": 0.865,
+    "template matcher": 0.0,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.04,
+    "diff attacker": 0.26,
+    "template matcher": 0.0,
+    "burned": 0.7
+   }
+  },
+  "private set 1 (retired), four constructed real-world rounds": {
+   "synthetic average": {
+    "honest v2": 0.157,
+    "diff attacker": 0.438,
+    "template matcher": 0.001
+   },
+   "previous rule": {
+    "honest v2": 0.934,
+    "diff attacker": 0.066,
+    "template matcher": 0.0,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.913,
+    "diff attacker": 0.087,
+    "template matcher": 0.0,
+    "burned": 0.0
+   }
+  },
+  "private set 2, no real-world round yet (the subnet today)": {
+   "synthetic average": {
+    "honest v2": 0.051,
+    "diff attacker": 0.251,
+    "template matcher": -0.037
+   },
+   "previous rule": {
+    "honest v2": 0.104,
+    "diff attacker": 0.896,
+    "template matcher": 0.0,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.031,
+    "diff attacker": 0.269,
+    "template matcher": 0.0,
+    "burned": 0.7
+   }
+  },
+  "private set 2, four constructed real-world rounds": {
+   "synthetic average": {
+    "honest v2": 0.051,
+    "diff attacker": 0.251,
+    "template matcher": -0.037
+   },
+   "previous rule": {
+    "honest v2": 0.991,
+    "diff attacker": 0.009,
+    "template matcher": 0.0,
+    "burned": 0.0
+   },
+   "current rule": {
+    "honest v2": 0.91,
+    "diff attacker": 0.09,
+    "template matcher": 0.0,
+    "burned": 0.0
+   }
+  }
+ },
+ "lucky guessers": [
+  {
+   "hotkeys": 1,
+   "real_rounds": 1,
+   "mean_total_share": 0.303,
+   "95th_percentile": 0.35,
+   "worst": 0.35
+  },
+  {
+   "hotkeys": 1,
+   "real_rounds": 4,
+   "mean_total_share": 0.3,
+   "95th_percentile": 0.3,
+   "worst": 0.367
+  },
+  {
+   "hotkeys": 20,
+   "real_rounds": 1,
+   "mean_total_share": 0.333,
+   "95th_percentile": 0.35,
+   "worst": 0.35
+  },
+  {
+   "hotkeys": 20,
+   "real_rounds": 4,
+   "mean_total_share": 0.301,
+   "95th_percentile": 0.3,
+   "worst": 0.457
+  }
+ ],
+ "guarantee": "at most 30% without a positive real-world average"
+}

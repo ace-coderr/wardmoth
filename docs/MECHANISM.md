@@ -11,6 +11,14 @@ Miners are paid for one thing: **telling the network, before anyone else knows, 
 5. Releases at least 12 hours old are grouped into **rounds**. A round closes at ≥ 50 items and ≥ 3 malicious items, so skill is never computed on an all-benign set. The round is scored, the per-miner moving average is updated, and the validator calls `set_weights`.
 6. When every release in a round is 7 days old, the round is **settled**: labelled and scored again, and each average corrected (section 7).
 
+### Releases with nothing to run are not scored
+
+npm publishes a `0.0.0-stage` placeholder for staged publishing, and people publish a `package.json` with a README to hold a name. Installing one runs nothing, so there is nothing to detect. They were 16% of the benign releases our validators had sampled, and 29% of the testnet sample.
+
+A release is set aside when its own archive holds only `package.json` and documentation, with no lifecycle script, command, dependency or native build ([`feeds/inert.py`](../feeds/inert.py)). The check is an allow list: anything it does not recognise is a normal release. The validator does not challenge miners on such a release and no real-world round takes it. The ledger gets an `excluded` entry with the archive's integrity hash, so anyone can download it and check, and `scripts/audit_rounds.py` fails if one is scored afterwards. A release asked for by name through the API is still put to the miners, whose answers are shown and never scored.
+
+**Why excluded, not capped like a name family.** Releases that can be recognised for free pay a miner that knows nothing about malware. One that answers 0 on placeholders and the best single number on everything else beats the best constant by about `5·q·f / 2(1−f)`, where `q` is the malicious share and `f` the placeholder share. That is small at live prevalence but above zero, and the guarantee in section 7 rests on "no skill, no positive average". A cap would shrink this; leaving them out removes it. The cost: a miner that raises a false alarm on a placeholder is not charged for it.
+
 ## 2. Scoring rule: strictly proper and asymmetric
 
 Loss for forecast `p` and outcome `y`, with `β = 4` (`subnet/scoring/rules.py`):
@@ -130,6 +138,63 @@ The real-world pool is every sampled release that has matured, mostly benign one
 
 The price, stated plainly: **until real-world rounds close, at most 30% of miner emission is paid and at least 70% is burned**, the honest miner's share included.
 
+### What the burn costs
+
+**The burn is intentional.** Without real-world ground truth, performance on synthetic challenges is not paid beyond the proven 30%: the validator writes those challenges and they can be gamed ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)). The subnet gives up emission efficiency to get robustness. It does not hand the remainder to whoever leads on made-up packages.
+
+**How much is burned.** It depends on one thing: the best real-world average among miners (`R`, after three real rounds, one miner holding it).
+
+| Best real-world average | Synthetic part | Real-world part | Burned |
+| --- | --- | --- | --- |
+| zero or below, or no real round yet | 30% | 0% | **70%** |
+| 0.03 | 28% | 7% | 65% |
+| 0.05 | 25% | 19% | 56% |
+| 0.1 or more | 10% | 90% | 0% |
+
+**Expected today: 70% burned**, and it stays there in steady state unless something below changes.
+
+**How often a real round can close.** From the OSV feed and the registry, 7 November to 7 December 2026 ([`scripts/measure_real_rate.py`](../scripts/measure_real_rate.py), public metadata only, [results](attack-run/real-positive-rate.json)): 662 npm releases got an advisory or takedown within 7 days of publication, late enough that a miner could have answered first. With the validator's sampling (every first release, 5% of updates) that is about **6 countable malicious releases a day**, so a round could close about **every half day** (median 6 hours between rounds, nine in ten within 37 hours, longest 4 days) if the validator never stops. A round then holds about 3,900 releases. Our own validators' record is still far thinner than that: of 3,301 releases they challenged, at a median age of two days, 2 are malicious and countable so far, and no real-world round has closed. Advisories take a while (median 38 hours from publication).
+
+**Why data volume alone does not unlock the rest.** A real round holds every release since the last one, so its size is 3 divided by the share of releases that are malicious. Against the best constant guess, a miner's skill is at most `1 − N·m / 0.6`, where `N` is the releases in the round and `m` its mean false-alarm loss per benign release, even if it catches all three. So its real-world skill can be positive only if
+
+```
+m  <  about a fifth of the share of releases that are malicious
+```
+
+Waiting longer for more positives lets more benign releases in at the same rate. About a dozen confident false alarms for every three real catches wipe a round out. **Today the reference miner is about twice over that line.** On the benign releases that could still be checked it loses 0.00029 per release against the 0.00015 a round can bear, so even with perfect catches its real-world score would be about −0.9 ([DETECTOR.md](DETECTOR.md#releases-with-nothing-to-run)). More rounds would not change that.
+
+**What would unlock it.** All of these, not any one:
+
+1. real rounds closing (three countable malicious releases each), and three of them for the full part;
+2. a miner whose false alarms on the live feed cost less than the bound above, which is a matter of detector quality and calibration, not of this rule;
+3. an average of at least 0.1 for the whole part.
+
+A very bad round also takes long to work off: the average moves a quarter of the way to each new score.
+
+### An alternative, not implemented: score the real world with each side counting half
+
+For the subnet owner to decide. It keeps the guarantee's shape and removes the dependence on how rare malware is.
+
+**The change.** Replace per-round real-world scoring with a score over a window: every matured npm release of the last `D` days, once the window holds at least `M` malicious ones. Give each malicious release the weight `1 / (2·positives)` and each benign one `1 / (2·benign)`, compare with the best constant under the same weights (which is 0.5), and use that score as `R` directly, with no moving average. Ramp the claim with `M` instead of with rounds. `shares()` does not change.
+
+**What it gains.** False alarms are averaged over the benign releases instead of summed, so prevalence stops mattering; every benign release in the window counts towards the benign half; and luck shrinks as `M` grows.
+
+**What it costs.** A miner's best answer becomes its belief at even odds, not at live prevalence, so the protocol's meaning of `probability_malicious` changes and the API has to convert it back with the measured prior. A false alarm no longer costs in proportion to how many installs it would block: a detector with a 5% false-alarm rate could score well and still be wrong about almost everything it flags at live prevalence. That is a real loss, and it is the reason this is a choice and not a fix.
+
+**Proof obligations before it could replace the current rule:**
+
+1. **Constants never win.** For item weights that depend only on labels and on which items were answered, one probability for everything scores ≤ 0 over any answered subset (a proper rule's weighted loss is minimised by the weighted frequency). Extend the existing random test to weighted baselines.
+2. **No miner chooses the window.** Membership and weights are functions of the ledger and the labels alone; no miner's answer moves a release in or out.
+3. **The bound carries over unchanged**, because `shares()` only needs "no skill implies `R ≤ 0`", which is obligation 1.
+4. **Luck is bounded in numbers.** For answers independent of the package, bound `P(R > 0)` and the expected claim of `K` hotkeys as a function of `M` and `K`, and pick `M` from that bound, not by feel. Show it by simulation on the measured feed too.
+5. **Settlement is a recomputation.** Late labels change the window's score only by scoring it again from scratch; show that no correction can leave a constant above zero (the cap in settlement then goes away).
+6. **Influence is bounded.** Each release is counted for `D` days, once per window; no single one moves a score by more than its side's `1 / (2·M)`.
+7. **Partial presence.** A miner sent only part of a window cannot gain from which part: same rule as today (at least half the items, baseline over the answered ones), shown to satisfy obligation 1.
+8. **Strict propriety under the new weights**, so the best answer is the even-odds posterior, and an exact, published conversion to live probability.
+9. **Anyone can recompute it** from the public ledger, as `scripts/audit_rounds.py` does now.
+
+A bootstrap schedule that lets synthetic pay more while real data is thin was not chosen as the alternative: any schedule that raises synthetic above 30% gives up the guarantee for exactly the period in which nothing else protects it.
+
 ### Day-7 settlement
 
 Every release in the round is labelled again from scratch with all evidence published within 7 days of the release, so late advisories turn negatives into positives and withdrawn ones turn them back. The whole round is then rescored: same challenges, same signed answers, same family cap, the same commit-before-label rule against the final label times, and the new base rate. Then
@@ -185,6 +250,7 @@ Until 14 December 2026 a variant was a copy of one recent release with the addit
 | Cherry-picking easy items, or joining mid-round | Baseline over the items answered; abstain cap with penalty; a round counts only with half its items |
 | Label poisoning by deleting your own package | Only third-party labels (OSV/OpenSSF reviewers, npm security team) count; PyPI deletions and npm unpublishes are ignored |
 | Gaming the replay benchmark by lookup | Replay pays nothing; only live rounds feed weights |
+| Free skill from releases that are obviously empty | Placeholders and name reservations are not scored (section 1) |
 | One campaign or monorepo burst dominating a round | Per-family cap: at most 5 releases per name family (scope, or longest name token) enter a round, chosen by hash so the pick cannot depend on the label |
 | Validator weight copying | v11 timelocked commit-reveal (on by default for new subnets) |
 | Reading other miners' live answers from the public ledger | Nothing written after a still-open challenge is published or signed until its deadline has passed |
@@ -203,6 +269,7 @@ Until 14 December 2026 a variant was a copy of one recent release with the addit
 | min rounds | 3 | `Params.min_rounds` |
 | round size | ≥ 50 items and ≥ 3 malicious | `Params.min_items`, `Params.min_positives` |
 | weight sharpening | square | `Params.sharpen` |
+| releases with nothing to run | not scored; listed in the ledger | `feeds/inert.py` |
 | family cap | 5 releases per name family per round | `Params.family_cap`, `subnet/scoring/families.py` |
 | provisional window | 12 hours (testnet and localnet experiment alike) | `subnet/config.py`, `--provisional-hours` |
 | final window | 7 days | `subnet/config.py`, `--final-hours` |

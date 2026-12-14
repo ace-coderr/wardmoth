@@ -22,6 +22,8 @@ Each capability starts with a prior weight written from how install-time malware
 
 ### Held-out results
 
+These were measured on variants built from **one release each**, as testnet's were until 14 December 2026. Variants are now spliced from three releases and refactored, and v2 reads them less well: **+0.230** on private set 1 and **+0.139** on the set testnet uses now, offline on 179 variants each ([ATTACKS.md](ATTACKS.md#found-a-leak-built-the-attacker)).
+
 Training and every choice of setting used variants of the **public** templates built on one half of the base releases, choosing by leaving one public family out at a time. The chosen settings stay close to the prior weights (L2 300) and leave the real releases out of the synthetic model. The test variants are built on the other half of the bases. Scores are the validator's own skill: above zero beats the best constant guess. Run once; `scripts/detector_v2.py`, numbers in [DETECTOR_V2_METRICS.json](DETECTOR_V2_METRICS.json).
 
 **Private templates** (229 variants, 114 malicious). No training or tuning step read them, and the testnet validator builds only from these:
@@ -113,6 +115,22 @@ How to read this:
 - At the threshold a user would want for blocking (0.8), a hit is right about 6 times in 10 to 7 times in 10 at a 2% live prior, on these samples. The 0.95 time-split row has zero false positives in only 202 benign test rows, which cannot support a live precision of 1.00.
 - With 58 to 66 malicious test rows, each metric carries a wide interval. Differences of a few points between rows are noise.
 - The strongest weights are decoding payloads, exfiltration hosts, missing provenance, install hooks and first releases (`docs/DETECTOR_METRICS.json` lists all of them).
+
+## Releases with nothing to run
+
+A `0.0.0-stage` placeholder, or a name held with a `package.json` and a README, has no code in it. The model reads only names, metadata and code, so a new name with no repository looks to it like the start of an attack: it called **90% of these releases malicious**. Both detector paths now check the archive first ([`feeds/inert.py`](../feeds/inert.py)) and answer 0.001 with the evidence signal `no_executable_code` and the reason "nothing to run: only package.json and documentation, with no install hook, command or dependency".
+
+Measured on every benign release (not labelled malicious) that the reference miner answered on testnet and in the localnet experiment, with its answer at the time as "before" (`python -m scripts.measure_inert`, [results](attack-run/false-alarms.json)). 352 of 2,170 are inert, 345 of them `0.0.0-stage`.
+
+| Benign releases | Said malicious (0.5 or more) | Mean false-alarm loss | Best score a real round could then show |
+| --- | --- | --- | --- |
+| All 2,170, before | 15.9% | 0.0077 | −59 |
+| All 2,170, after | 1.2% | 0.00067 | −4.3 |
+| The 2,114 the registry still serves, before | 15.3% | 0.0074 | −57 |
+| The same 2,114, after | 0.24% | 0.00024 | −0.9 |
+| In a round after: inert ones left out, 1,762 | 0.28% | 0.00029 | −0.9 |
+
+The 56 releases that have since been removed cannot be checked and keep their old answer in the first two rows. The last column assumes every malicious release is caught with certainty, at the measured share of malicious releases; a round can bear a mean false-alarm loss of about 0.00015 ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). **So the reference detector's false alarms are about ten times cheaper than they were and still about twice too expensive** to show positive skill on live traffic.
 
 ## PyPI
 

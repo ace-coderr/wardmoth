@@ -264,6 +264,13 @@ def shares(real: dict[str, MinerState], synthetic: dict[str, MinerState], params
     ``cap + (1 - cap) * min(1, x)`` with x = sum over S of (real average / real_floor)²
     over positive real averages. With no positive real average, that is ``cap``.
     """
+    syn, rl = parts(real, synthetic, params)
+    return {hk: syn.get(hk, 0.0) + rl.get(hk, 0.0) for hk in {**syn, **rl}}
+
+
+def parts(real: dict[str, MinerState], synthetic: dict[str, MinerState],
+          params: Params = Params()) -> tuple[dict[str, float], dict[str, float]]:
+    """(from synthetic rounds, from real-world rounds): each miner's share out of each part."""
     none = MinerState()
     seen = {hk: real.get(hk, none).rounds + synthetic.get(hk, none).rounds for hk in set(real) | set(synthetic)}
 
@@ -276,11 +283,9 @@ def shares(real: dict[str, MinerState], synthetic: dict[str, MinerState], params
     claim = {hk: min(1.0, real[hk].rounds / params.real_ramp) * v / denom for hk, v in rl.items()}
     paid = params.synthetic_cap - (params.synthetic_cap - params.synthetic_cap_proven) * sum(claim.values())
     paid = paid if syn else 0.0
-    out = {hk: paid * v / sum(syn.values()) for hk, v in syn.items()}
     # synthetic challenges may never have run (or nobody shows skill on them): real-world then has it all
-    for hk, c in claim.items():
-        out[hk] = out.get(hk, 0.0) + (1.0 - paid) * c
-    return out
+    return ({hk: paid * v / sum(syn.values()) for hk, v in syn.items()},
+            {hk: (1.0 - paid) * c for hk, c in claim.items()})
 
 
 def weights(real: dict[str, MinerState], synthetic: dict[str, MinerState], uid_of: dict[str, int], burn_uid: int,

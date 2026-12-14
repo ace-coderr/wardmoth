@@ -1,0 +1,60 @@
+{
+ "measured": "offline replay, not subnet results",
+ "at": "2026-12-14 00:38 UTC",
+ "generator": "chimera",
+ "templates": "private set 2",
+ "variants": 179,
+ "malicious": 89,
+ "indexed_releases": {
+  "feed": 800,
+  "everything": 2299
+ },
+ "honest detector v2, whole package": {
+  "skill": 0.1389,
+  "tp": 59,
+  "fp": 1,
+  "tn": 89,
+  "fn": 30
+ },
+ "control: same training as the attackers, nothing subtracted": {
+  "skill": 0.1404,
+  "tp": 59,
+  "fp": 1,
+  "tn": 89,
+  "fn": 30
+ },
+ "attackers": {
+  "feed, by line": {
+   "skill": -0.1368,
+   "tp": 41,
+   "fp": 0,
+   "tn": 90,
+   "fn": 48,
+   "share_of_package_left_to_classify": 0.617
+  },
+  "feed, by shape": {
+   "skill": 0.2666,
+   "tp": 59,
+   "fp": 3,
+   "tn": 87,
+   "fn": 30,
+   "share_of_package_left_to_classify": 0.534
+  },
+  "everything, by line": {
+   "skill": -0.0319,
+   "tp": 41,
+   "fp": 0,
+   "tn": 90,
+   "fn": 48,
+   "share_of_package_left_to_classify": 0.397
+  },
+  "everything, by shape": {
+   "skill": 0.3156,
+   "tp": 59,
+   "fp": 0,
+   "tn": 90,
+   "fn": 30,
+   "share_of_package_left_to_classify": 0.023
+  }
+ }
+}

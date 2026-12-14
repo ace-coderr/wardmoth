@@ -29,7 +29,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from subnet.protocol.ledger import GENESIS, OPEN_SEQ_SQL, SEAL_MARGIN_NS, head_message
-from subnet.scoring.engine import MinerState, Params, shares
+from subnet.scoring.engine import MinerState, Params, parts, shares
 
 DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
 REPO = Path(__file__).resolve().parents[1]
@@ -57,8 +57,8 @@ def kv(c: sqlite3.Connection, k: str, default=None):
     return json.loads(r["v"]) if r else default
 
 
-def miner_weights(c) -> dict[str, dict]:
-    """Each miner's two pool averages and the share of miner emission the weight rule gives it."""
+def pool_states(c) -> tuple[dict, dict, dict]:
+    """The two sets of averages, each hotkey's uid, and which hotkeys are registered now."""
     pools: dict[str, dict[str, MinerState]] = {"real": {}, "synthetic": {}}
     uid: dict[str, int] = {}
     for pool, table in (("real", "miner_state"), ("synthetic", "miner_state_synthetic")):
@@ -68,7 +68,29 @@ def miner_weights(c) -> dict[str, dict]:
     # as the validator does it: only hotkeys registered now take part
     neurons = (kv(c, "network", {}) or {}).get("neurons") or []
     registered = {n["hotkey"] for n in neurons} or set(uid)
-    weight = shares(*({hk: s for hk, s in pools[p].items() if hk in registered} for p in ("real", "synthetic")),
+    return pools, uid, registered
+
+
+def emission_split(c, now_ns: int) -> dict:
+    """Where the weight rule sends miner emission now, and how far the next real-world round is."""
+    pools, _, registered = pool_states(c)
+    cfg, p = kv(c, "config", {}) or {}, params_of(c)
+    syn, real = parts(*({hk: s for hk, s in pools[k].items() if hk in registered} for k in ("real", "synthetic")), p)
+    waiting = c.execute("SELECT COUNT(*) n, COALESCE(SUM(label = 1), 0) bad FROM items WHERE label IS NOT NULL "
+                        "AND round_id IS NULL AND source='feed' AND ecosystem='npm' AND published_ns <= ? "
+                        "AND key NOT IN (SELECT key FROM excluded)",
+                        (now_ns - int(cfg.get("maturity_s", 0) * 1e9),)).fetchone()
+    return {"synthetic": sum(syn.values()), "real": sum(real.values()),
+            "burned": max(0.0, 1.0 - sum(syn.values()) - sum(real.values())),
+            "synthetic_cap": p.synthetic_cap, "synthetic_cap_proven": p.synthetic_cap_proven,
+            "real_rounds": c.execute("SELECT COUNT(*) FROM rounds WHERE pool='real'").fetchone()[0],
+            "next_real_round": {"releases": waiting["n"], "malicious": waiting["bad"], "needed": p.min_positives}}
+
+
+def miner_weights(c) -> dict[str, dict]:
+    """Each miner's two pool averages and the share of miner emission the weight rule gives it."""
+    pools, uid, registered = pool_states(c)
+    weight = shares(*({hk: s for hk, s in pools[k].items() if hk in registered} for k in ("real", "synthetic")),
                     params_of(c))
     out = {}
     for hk in sorted(uid):
@@ -178,12 +200,16 @@ def check(ecosystem: str = Query(pattern="^(npm|PyPI)$"), name: str = Query(min_
     queued = None
     if submit and not r:
         queued = enqueue(ecosystem, name, version)
+    key = r["key"] if r else f"{ecosystem}:{name}@{version}"
+    aside = c.execute("SELECT reason FROM excluded WHERE key=?", (key,)).fetchone()
+    excluded = aside["reason"] if aside else None
     if not r:
+        message = f"not scored: {excluded}" if excluded else "not challenged yet"
         return {"known": False, "ecosystem": ecosystem, "name": name, "version": version, "queued": queued,
-                "predictions": [],
-                "message": "not challenged yet" + ("; queued for the network" if queued and queued.get("queued") else "")}
+                "predictions": [], "excluded": excluded,
+                "message": message + ("; queued for the network" if queued and queued.get("queued") else "")}
     v = item_view(c, r, now, states, full=True)
-    return {"known": True, "queued": queued, **v}
+    return {"known": True, "queued": queued, "excluded": excluded, **v}
 
 
 def enqueue(ecosystem: str, name: str, version: Optional[str]) -> dict:
@@ -419,8 +445,10 @@ def network():
     ws = [{**dict(r), "weights": json.loads(r["weights"])} for r in c.execute("SELECT * FROM weight_sets ORDER BY at_ns DESC LIMIT 20")]
     anchors = [dict(a) for a in c.execute("SELECT * FROM anchors ORDER BY at_ns DESC LIMIT 20")]
     counts = dict(c.execute("SELECT (SELECT COUNT(*) FROM items) items, (SELECT COUNT(*) FROM challenges) challenges, "
-                            "(SELECT COUNT(*) FROM answers) answers, (SELECT COUNT(*) FROM rounds) rounds").fetchone())
-    return {"network": net, "config": cfg, "weight_sets": ws, "anchors": anchors, "counts": counts}
+                            "(SELECT COUNT(*) FROM answers) answers, (SELECT COUNT(*) FROM rounds) rounds, "
+                            "(SELECT COUNT(*) FROM excluded) excluded").fetchone())
+    return {"network": net, "config": cfg, "weight_sets": ws, "anchors": anchors, "counts": counts,
+            "emission": emission_split(c, time.time_ns())}
 
 
 @app.get("/health")

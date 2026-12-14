@@ -9,6 +9,7 @@ from typing import Optional
 
 import httpx
 
+from feeds.inert import REASON
 from subnet.protocol.models import Challenge, Evidence
 
 from .analyze import analyse
@@ -17,6 +18,7 @@ from .model import DEFAULT_PATH, Model
 from .server import Decision
 
 SYNTHETIC_PRIOR = 0.5
+INERT_P = 0.001             # nothing in the package can run (feeds/inert.py)
 SYNTHETIC_PATH = DEFAULT_PATH.with_name("model_synthetic.json")
 # detector -> (model for synthetic challenges, its answer tag). Registry releases are read by v1 whichever
 # is chosen: on real held-out releases the capability model scored below it (docs/DETECTOR.md).
@@ -62,6 +64,9 @@ class HonestStrategy:
 
     def assess(self, release, artifact: Optional[tuple[str, str]] = None) -> Decision:
         a = analyse(release, self.client, artifact, self.detector if artifact else "v1")
+        name = self.synthetic_name if artifact else self.name
+        if a.inert:          # whatever its name and age suggest, installing it runs nothing
+            return Decision(probability=INERT_P, evidence=[Evidence(signal="no_executable_code", detail=REASON)], model=name)
         model = self.synthetic_model if artifact else self.model
         # synthetic challenges are half malicious by construction; the live feed is nearly all benign
         p = model.predict(a.features, SYNTHETIC_PRIOR if artifact else self.prior)
@@ -74,7 +79,7 @@ class HonestStrategy:
             ev.append(Evidence(signal=sig, detail=det[:240]))
         if a.error:
             ev.append(Evidence(signal="analysis_error", detail=a.error[:240]))
-        return Decision(probability=p, evidence=ev[:12], model=self.synthetic_name if artifact else self.name)
+        return Decision(probability=p, evidence=ev[:12], model=name)
 
     def decide(self, challenge: Challenge, budget_s: float) -> Decision:
         key = challenge.release.key()

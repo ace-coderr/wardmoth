@@ -108,6 +108,8 @@ def main() -> int:
     ap.add_argument("--train", type=int, default=200, help="variants the attacker trains on")
     ap.add_argument("--seed", type=int, default=23)
     ap.add_argument("--cache", type=Path, default=None, help="folder that keeps the downloaded sources")
+    ap.add_argument("--predictions", type=Path, default=None,
+                    help="also write what the honest, diff and template miners said about each variant")
     a = ap.parse_args()
     public = catalog.load(None)[0]
     sets = [catalog.load(p)[1] for p in a.private_catalog] or [public]
@@ -154,6 +156,10 @@ def main() -> int:
         for how, method in methods.items():
             train = rows_for(train_vs, index, method)
             models[who, how] = soften(fit_v2([(r["diff"], r["label"]) for r in train], 30.0, 0.5), 1.0)
+    # the control: the same training on the same variants with nothing subtracted. What the
+    # attackers above gain over this is what the leak is worth; the rest is training on the generator.
+    plain = rows_for(train_vs, indexes["feed"], methods["line"])
+    control = soften(fit_v2([(r["whole"], r["label"]) for r in plain], 30.0, 0.5), 1.0)
     for i, test_vs in enumerate(tests):
         results = {}
         for (who, how), model in models.items():
@@ -162,7 +168,8 @@ def main() -> int:
             results[key] = {**skills(test, {"attacker": lambda r: model.predict(r["diff"], 0.5)})["attacker"],
                             "share_of_package_left_to_classify": round(sum(r["kept"] for r in test) / len(test), 3)}
         whole = skills(rows_for(test_vs, indexes["feed"], methods["line"]),
-                       {"honest detector v2, whole package": lambda r: honest.predict(r["whole"], 0.5)})
+                       {"honest detector v2, whole package": lambda r: honest.predict(r["whole"], 0.5),
+                        "control: same training as the attackers, nothing subtracted": lambda r: control.predict(r["whole"], 0.5)})
         out = {"measured": "offline replay, not subnet results", "at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
                "generator": a.generator, "templates": ["private set 1 (retired)", "private set 2"][i] if a.private_catalog else "public",
                "variants": len(test_vs), "malicious": sum(v.label for v in test_vs),
@@ -170,6 +177,21 @@ def main() -> int:
         path = REPO / "docs" / "attack-run" / f"diff-attack-{a.generator}{'-set2' if i else ''}.json"
         path.write_text(json.dumps(out, indent=1), newline="\n")
         print(json.dumps(out, indent=1), flush=True)
+    if a.predictions:
+        from attacks.strategies import Overfit
+        matcher = Overfit()
+        named = [("public templates", variants(a.generator, test_src, public, a.n, random.Random(a.seed + 1)))]
+        named += [(["private set 1 (retired)", "private set 2"][i], v) for i, v in enumerate(tests) if a.private_catalog]
+        said = {}
+        for name, vs in named:
+            rows = rows_for(vs, indexes["everything"], methods["shape"])
+            said[name] = [[v.label, round(honest.predict(r["whole"], 0.5), 4),
+                           round(models["everything", "shape"].predict(r["diff"], 0.5), 4),
+                           matcher.judge("\n".join(diff.contents(v.data)[0].values())).probability]
+                          for v, r in zip(vs, rows)]
+        a.predictions.write_text(json.dumps({"measured": "offline replay, not subnet results", "generator": a.generator,
+                                             "columns": ["label", "honest v2", "diff attacker", "template matcher"],
+                                             "sets": said}), newline="\n")
     model_for_live = models["everything", "shape"]
     model_for_live.meta = {"trained_on": len(train_vs), "what": "isolated differences of public-template variants",
                            "generator": a.generator}

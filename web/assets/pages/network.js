@@ -1,10 +1,28 @@
 (function () {
   const { el, api } = WM;
+  function split(e, net) {
+    const box = document.getElementById("split");
+    if (!e) return box.replaceChildren(WM.empty("Not available", "This validator does not report it yet."));
+    const parts = [["Paid for synthetic challenges", Number(e.synthetic), "var(--amber)", "at most " + WM.pct(Number(e.synthetic_cap), 0) + " for all miners"],
+      ["Paid for real releases", Number(e.real), "var(--mint)", "needs a positive real-world average"],
+      ["Burned", Number(e.burned), "var(--alarm)", "unearned: to the owner UID"]];
+    const bar = el("div", { style: "display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--ink-700);margin-bottom:12px", role: "img", "aria-label": parts.map((p) => p[0] + " " + WM.pct(p[1], 1)).join(", ") },
+      parts.map((p) => el("i", { style: "width:" + p[1] * 100 + "%;background:" + p[2] })));
+    const cards = el("div", { class: "grid cols-3" }, parts.map((p) => el("div", { class: "card stat" }, el("div", { class: "num", style: "color:" + p[2] }, WM.pct(p[1], 1)), el("div", { class: "lbl" }, p[0]), el("div", { class: "muted", style: "font-size:.78rem;margin-top:6px" }, p[3]))));
+    const owner = net && net.neurons.find((x) => x.uid === net.owner_uid);
+    const next = e.next_real_round;
+    const chain = owner && net.neurons.some((x) => x.incentive > 0) ? "The chain's last epoch gave the owner UID " + WM.pct(Number(owner.incentive), 1) + " of miner incentive; it follows the weights with a delay. " : "";
+    const rounds = "Real-world rounds closed: " + e.real_rounds + ". The next needs " + next.needed + " malicious releases; " + next.malicious + " so far among " + WM.num(next.releases) + " matured ones.";
+    box.replaceChildren(bar, cards, el("p", { class: "muted", style: "margin-top:10px;font-size:.84rem" }, chain + rounds));
+    document.getElementById("split-meta").textContent = "by the weight rule, from the current averages";
+  }
+
   async function load() {
     const ids = ["neurons", "weights", "anchors", "params"].map((i) => document.getElementById(i));
     try {
       const n = await api("/v1/network");
       const net = n.network;
+      split(n.emission, net);
       const st = document.getElementById("net-stats");
       st.replaceChildren(...[["netuid", net ? net.netuid : (n.config || {}).netuid], ["block", net ? WM.num(net.block) : "–"], ["neurons", net ? net.neurons.length : 0], ["ledger entries", WM.num((n.counts.answers || 0) + (n.counts.challenges || 0))]].map(([l, v]) => el("div", { class: "card stat" }, el("div", { class: "num" }, String(v)), el("div", { class: "lbl" }, l))));
       document.getElementById("net-meta").textContent = net ? "tempo " + net.tempo + " · owner uid " + net.owner_uid : "";
@@ -42,6 +60,6 @@
     } catch (e) { box.replaceChildren(WM.fail(e, uptime)); }
   }
   WM.poll(uptime, 60000);
-  ["neurons", "weights", "anchors", "params"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
+  ["neurons", "weights", "anchors", "params", "split"].forEach((i) => document.getElementById(i).append(WM.loading(2, 80)));
   WM.poll(load, 20000);
 })();
