@@ -120,17 +120,17 @@ How to read this:
 
 A `0.0.0-stage` placeholder, or a name held with a `package.json` and a README, has no code in it. The model reads only names, metadata and code, so a new name with no repository looks to it like the start of an attack: it called **90% of these releases malicious**. Both detector paths now check the archive first ([`feeds/inert.py`](../feeds/inert.py)) and answer 0.001 with the evidence signal `no_executable_code` and the reason "nothing to run: only package.json and documentation, with no install hook, command or dependency".
 
-Measured on every benign release (not labelled malicious) that the reference miner answered on testnet and in the localnet experiment, with its answer at the time as "before" (`python -m scripts.measure_inert`, [results](attack-run/false-alarms.json)). 352 of 2,170 are inert, 345 of them `0.0.0-stage`.
+Measured on every benign release (not labelled malicious) that the reference miner answered on testnet and in the localnet experiment, with its answer at the time as "before" (`python -m scripts.measure_inert`, [results](attack-run/false-alarms.json)). 368 of 2,221 are inert, 361 of them `0.0.0-stage`.
 
 | Benign releases | Said malicious (0.5 or more) | Mean false-alarm loss | Best score a real round could then show |
 | --- | --- | --- | --- |
-| All 2,170, before | 15.9% | 0.0077 | −59 |
-| All 2,170, after | 1.2% | 0.00067 | −4.3 |
-| The 2,114 the registry still serves, before | 15.3% | 0.0074 | −57 |
-| The same 2,114, after | 0.24% | 0.00024 | −0.9 |
-| In a round after: inert ones left out, 1,762 | 0.28% | 0.00029 | −0.9 |
+| All 2,221, before | 16.8% | 0.0082 | −63 |
+| All 2,221, after | 1.9% | 0.0010 | −7.0 |
+| The 2,148 the registry still serves, before | 15.6% | 0.0076 | −58 |
+| The same 2,148, after | 0.23% | 0.00024 | −0.9 |
+| In a round after: inert ones left out, 1,780 | 0.28% | 0.00029 | −0.9 |
 
-The 56 releases that have since been removed cannot be checked and keep their old answer in the first two rows. The last column assumes every malicious release is caught with certainty, at the measured share of malicious releases; a round can bear a mean false-alarm loss of about 0.00015 ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). **So the reference detector's false alarms are about ten times cheaper than they were and still about twice too expensive** to show positive skill on live traffic.
+The 73 releases that have since been removed cannot be checked and keep their old answer in the first two rows. The last column assumes every malicious release is caught with certainty, at the measured share of malicious releases; a round can bear a mean false-alarm loss of about 0.00015 ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). **So the reference detector's false alarms are about thirty times cheaper on the releases that can still be checked, and still about twice too expensive** to show positive skill on live traffic.
 
 ## PyPI
 

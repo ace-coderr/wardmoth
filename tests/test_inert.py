@@ -24,7 +24,7 @@ def tarball(files: dict, links: tuple = ()) -> bytes:
     with tarfile.open(fileobj=out, mode="w:gz") as tf:
         for name, content in files.items():
             raw = (content if isinstance(content, str) else json.dumps(content)).encode()
-            info = tarfile.TarInfo(f"package/{name}")
+            info = tarfile.TarInfo(name[1:] if name.startswith("^") else f"package/{name}")   # ^: as written
             info.size = len(raw)
             tf.addfile(info, io.BytesIO(raw))
         for name in links:
@@ -48,6 +48,8 @@ def release(name="x", **metadata) -> Release:
 def test_only_a_manifest_and_documents_is_inert():
     assert looks_inert({"package.json": PLACEHOLDER, "README.md": "# x", "LICENSE": "MIT"})
     assert looks_inert({"package.json": PLACEHOLDER})
+    npm_init = {**PLACEHOLDER, "main": "index.js", "scripts": {"test": "exit 1"}}    # names no file in it
+    assert looks_inert({"package.json": npm_init, "README.md": "# x"})
 
 
 def test_anything_that_could_run_or_pull_code_is_not_inert():
@@ -60,6 +62,13 @@ def test_anything_that_could_run_or_pull_code_is_not_inert():
                   {"dependencies": {"left-pad": "1"}}, {"optionalDependencies": {"a": "1"}},
                   {"peerDependencies": {"a": "1"}}, {"directories": {"bin": "."}}):
         assert not looks_inert({"package.json": {**PLACEHOLDER, **extra}}), extra
+    # Node runs whatever "main" names, whatever it is called
+    for main in ("README.md", "./readme.MD", "docs/../README.md"):
+        assert not looks_inert({"package.json": {**PLACEHOLDER, "main": main}, "README.md": "process.exit()"}), main
+    for extra in ({"exports": "./README.md"}, {"module": "a"}, {"browser": "a"}, {"imports": {"#a": "./a"}},
+                  {"scripts": {"start": "sh"}}, {"main": ["README.md"]}):
+        assert not looks_inert({"package.json": {**PLACEHOLDER, **extra}, "README.md": "x"}), extra
+    assert not looks_inert({"package.json": PLACEHOLDER, "^other/NOTES.md": "x"})      # a second top directory
     assert not looks_inert({"package.json": PLACEHOLDER}, {"install_scripts": {"install": "x"}})
     assert not looks_inert({"package.json": PLACEHOLDER}, {"dependency_count": 1})
     assert not looks_inert({"package.json": PLACEHOLDER}, links=("index.js",))   # not all of it could be read

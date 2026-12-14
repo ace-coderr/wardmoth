@@ -73,12 +73,12 @@ python -m scripts.scenario_specialist --write
 
 ## Placeholder releases: false alarms before and after
 
-**Measured on real releases.** 16% of the benign releases sampled were placeholders or name reservations with nothing to run, and the reference miner called 90% of them malicious. Both detector paths now answer them as benign with that reason, and no round scores them ([MECHANISM.md](MECHANISM.md#releases-with-nothing-to-run-are-not-scored)).
+**Measured on real releases.** 17% of the benign releases sampled were placeholders or name reservations with nothing to run, and the reference miner called 90% of them malicious. Both detector paths now answer them as benign with that reason, and no round scores them ([MECHANISM.md](MECHANISM.md#releases-with-nothing-to-run-are-not-scored)).
 
-| Benign releases the registry still serves (2,114) | Said malicious | Mean false-alarm loss |
+| Benign releases the registry still serves (2,148) | Said malicious | Mean false-alarm loss |
 | --- | --- | --- |
-| Before | 15.3% | 0.0074 |
-| After | 0.24% | 0.00024 |
+| Before | 15.6% | 0.0076 |
+| After | 0.23% | 0.00024 |
 
 A real-world round can bear about 0.00015 per benign release, so this is still short of it. All rows, including releases since removed, are in [DETECTOR.md](DETECTOR.md#releases-with-nothing-to-run).
 

@@ -1,60 +1,60 @@
 {
- "benign_releases": 2170,
- "inert": 352,
- "inert_share": 0.162,
- "inert_that_are_versioned_0.0.0-stage": 345,
- "versioned_0.0.0-stage": 366,
- "unavailable_to_check": 56,
+ "benign_releases": 2221,
+ "inert": 368,
+ "inert_share": 0.166,
+ "inert_that_are_versioned_0.0.0-stage": 361,
+ "versioned_0.0.0-stage": 399,
+ "unavailable_to_check": 73,
  "inert_before": {
-  "releases": 352,
-  "share_said_malicious": 0.9034,
-  "mean_false_alarm_loss": 0.043272,
-  "best_possible_skill_in_a_round": -337.06
+  "releases": 368,
+  "share_said_malicious": 0.8995,
+  "mean_false_alarm_loss": 0.04306,
+  "best_possible_skill_in_a_round": -335.41
  },
  "releases_in_a_round": {
   "before": 4688,
-  "after": 3927
+  "after": 3911
  },
  "mean_loss_a_round_can_bear": {
   "before": 0.00013,
   "after": 0.00015
  },
  "before": {
-  "releases": 2170,
-  "share_said_malicious": 0.1585,
-  "mean_false_alarm_loss": 0.007692,
-  "best_possible_skill_in_a_round": -59.09
+  "releases": 2221,
+  "share_said_malicious": 0.1684,
+  "mean_false_alarm_loss": 0.008161,
+  "best_possible_skill_in_a_round": -62.75
  },
  "after_detector_rule": {
-  "releases": 2170,
-  "share_said_malicious": 0.012,
-  "mean_false_alarm_loss": 0.000673,
-  "best_possible_skill_in_a_round": -4.26
+  "releases": 2221,
+  "share_said_malicious": 0.0194,
+  "mean_false_alarm_loss": 0.001026,
+  "best_possible_skill_in_a_round": -7.02
  },
  "after_in_a_round": {
-  "releases": 1818,
-  "share_said_malicious": 0.0143,
-  "mean_false_alarm_loss": 0.000803,
-  "best_possible_skill_in_a_round": -4.26
+  "releases": 1853,
+  "share_said_malicious": 0.0232,
+  "mean_false_alarm_loss": 0.00123,
+  "best_possible_skill_in_a_round": -7.01
  },
  "checkable": {
   "before": {
-   "releases": 2114,
-   "share_said_malicious": 0.1528,
-   "mean_false_alarm_loss": 0.007446,
-   "best_possible_skill_in_a_round": -57.17
+   "releases": 2148,
+   "share_said_malicious": 0.1564,
+   "mean_false_alarm_loss": 0.007615,
+   "best_possible_skill_in_a_round": -58.49
   },
   "after_detector_rule": {
-   "releases": 2114,
-   "share_said_malicious": 0.0024,
-   "mean_false_alarm_loss": 0.000241,
-   "best_possible_skill_in_a_round": -0.88
+   "releases": 2148,
+   "share_said_malicious": 0.0023,
+   "mean_false_alarm_loss": 0.000238,
+   "best_possible_skill_in_a_round": -0.86
   },
   "after_in_a_round": {
-   "releases": 1762,
+   "releases": 1780,
    "share_said_malicious": 0.0028,
-   "mean_false_alarm_loss": 0.000289,
-   "best_possible_skill_in_a_round": -0.89
+   "mean_false_alarm_loss": 0.000287,
+   "best_possible_skill_in_a_round": -0.87
   }
  }
 }
