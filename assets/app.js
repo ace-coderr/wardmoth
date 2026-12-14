@@ -119,7 +119,7 @@
     requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = p == null ? "0%" : Math.max(2, p * 100) + "%"; fill.style.backgroundSize = "220px 100%"; }));
     return m;
   };
-  WM.pbar = (p) => el("div", { class: "pbar" }, WM.meter(p), el("span", { class: "pv", style: p != null && p >= 0.8 ? "color:var(--alarm)" : p != null && p >= 0.4 ? "color:var(--amber-hot)" : "" }, WM.pct(p)));
+  WM.pbar = (p) => el("div", { class: "pbar" }, WM.meter(p), el("span", { class: "pv", style: p != null && p >= 0.5 ? "color:var(--alarm)" : p != null && p >= 0.02 ? "color:var(--amber-hot)" : "" }, WM.pct(p)));
   WM.ecoBadge = (e) => el("span", { class: "badge " + (e === "npm" ? "npm" : "pypi") }, e);
   WM.countUp = function (node, to, dec = 0) {
     const from = Number(node.dataset.v || 0);
