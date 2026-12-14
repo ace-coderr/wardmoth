@@ -37,7 +37,7 @@ uid 0 is the subnet owner, uid 1 the validator, uids 2 to 7 the miners: honest, 
 btcli -n test subnets metagraph 705
 ```
 
-Until a miner has three scored rounds and a positive average, all weight goes to uid 0, whose miner share the chain burns or recycles rather than paying. The testnet endpoint sometimes misses the connection handshake; retry.
+Synthetic challenges can pay at most 30% of miner emission, all miners together, and no real-world round has closed yet, so at least 70% of the weight goes to uid 0, whose miner share the chain burns or recycles rather than paying. Until a miner has three scored rounds and a positive average, all of it does. The rule changed on 14 December: weight sets before then show the honest miner with everything. The testnet endpoint sometimes misses the connection handshake; retry.
 
 ## Verify the prediction ledger
 
@@ -54,7 +54,7 @@ It ends with `ledger verified`, after lines giving the number of entries and sig
 
 | Criterion | Evidence |
 | --- | --- |
-| Incentive mechanism robustness (30%) | [MECHANISM.md](MECHANISM.md) sections 2 to 9; [ATTACKS.md](ATTACKS.md) (measured, including where it fails); [AUDIT.md](AUDIT.md) (what still works, marked open); tests `test_scoring.py`, `test_settlement.py`, `test_families.py`, `test_synthetic.py`, `test_ledger_seal.py` |
+| Incentive mechanism robustness (30%) | [MECHANISM.md](MECHANISM.md) sections 2 to 9; [ATTACKS.md](ATTACKS.md) (measured, including where it fails); [AUDIT.md](AUDIT.md) (what still works, marked open); tests `test_weight_guarantee.py`, `test_scoring.py`, `test_settlement.py`, `test_families.py`, `test_synthetic.py`, `test_ledger_seal.py` |
 | Technical execution, mechanism matches prototype (25%) | the formulas in MECHANISM.md are `subnet/scoring/`; rounds are recomputed from the ledger by `python -m scripts.audit_rounds`; netuid 705 runs the same code; [V11_NOTES.md](V11_NOTES.md) |
 | Market relevance | [PITCH.md](PITCH.md): the gap between publish and advisory, buyers, incident context; the API and MCP server that answer a check today |
 | Why Bittensor | a race with a delayed, third-party-verifiable answer; many detectors that fail differently; originality pays for diversity; `SetWeights` with commit-reveal stops weight copying |
@@ -105,7 +105,8 @@ python -m scripts.audit_rounds --data-dir ~/.wardmoth/experiment/validator
 
 - **npm is scored; PyPI is only monitored.** No PyPI detection result is claimed.
 - **Provisional is not final.** 12-hour labels miss late advisories; day-7 settlement corrects the averages, but weights already paid stay paid.
-- **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, weight rests on it alone, and the validator that writes the challenges knows the answers.
+- **Synthetic is not real-world.** It measures telling injected behaviour from harmless edits. Until a real-world round closes, everything that is paid is paid for it (30% of miner emission at most; the rest is burned), and the validator that writes the challenges knows the answers.
+- **The weight guarantee is narrow.** Without a positive real-world average, any set of hotkeys gets at most 30% together ([MECHANISM.md](MECHANISM.md#the-guarantee), `tests/test_weight_guarantee.py`). A positive real-world average can still be luck when a round has only 3 malicious releases.
 - **The detector is a baseline.** Testnet rounds 1 to 3 ran detector v1; synthetic challenges are read by v2 from round 4, which is mixed. Held-out numbers, including where v2 is worse, are in [DETECTOR.md](DETECTOR.md); the rounds are in [ATTACKS.md](ATTACKS.md).
 - **It is a laptop.** When it sleeps, nothing runs, and it has: see the uptime log below. The dashboard then shows the last snapshot and its age.
 - **Everything on netuid 705 is ours:** one validator and six miners on one laptop. No outside miner has joined, and the miners' axon addresses are private ones, reachable only from that machine.

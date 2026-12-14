@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights_from_states
+from subnet.scoring.engine import Answer, Item, MinerState, Params, score_round, update_states, weights
 from subnet.scoring.rules import expected_loss, loss
 
 
@@ -111,9 +111,10 @@ def test_abstain_cap():
 
 def test_weights_need_min_rounds_and_positive_ema():
     st = {"a": MinerState(0.4, 3), "b": MinerState(0.2, 5), "c": MinerState(0.9, 2), "d": MinerState(-0.1, 9)}
-    w = weights_from_states(st, {"a": 1, "b": 2, "c": 3, "d": 4}, burn_uid=0)
-    assert set(w) == {1, 2} and w[1] == pytest.approx(0.8) and w[2] == pytest.approx(0.2)
-    assert weights_from_states({"d": MinerState(-1, 9)}, {"d": 4}, burn_uid=0) == {0: 1.0}
+    w = weights({}, st, {"a": 1, "b": 2, "c": 3, "d": 4}, burn_uid=0)
+    assert set(w) == {0, 1, 2} and w[1] == pytest.approx(0.3 * 0.8) and w[2] == pytest.approx(0.3 * 0.2)
+    assert w[0] == pytest.approx(0.7)                                    # no real-world result: that part is burned
+    assert weights({}, {"d": MinerState(-1, 9)}, {"d": 4}, burn_uid=0) == {0: 1.0}
 
 
 def test_ema_updates():

@@ -50,7 +50,7 @@ def main() -> None:
     for m in sorted(live, key=lambda m: -m["incentive"]):
         r = m.get("latest_round") or {}
         rows.append({"uid": m["uid"], "hotkey": m["hotkey"], "strategy": strategy_of(m.get("model")), "rounds": m["rounds"],
-                     "skill": r.get("skill"), "detector": m.get("latest_round_detector"), "real": m.get("real"), "synthetic": m.get("synthetic"), "latest_settled": m.get("latest_settled"), "ema": m["ema"], "incentive": m["incentive"],
+                     "skill": r.get("skill"), "detector": m.get("latest_round_detector"), "real": m.get("real"), "synthetic": m.get("synthetic"), "latest_settled": m.get("latest_settled"), "weight": m["weight"], "incentive": m["incentive"],
                      "emission_share": m["incentive"] / total_inc, "eligible": m["eligible"],
                      "answers": m["answers"], "failures": m["failures"]})
     honest = [r for r in rows if r["strategy"].startswith("honest")]
@@ -59,10 +59,10 @@ def main() -> None:
     real = sum(1 for p in of_round.values() if p == "real")
     what = f"{real} real-world and {len(of_round) - real} synthetic round(s)"
     if not any(m["incentive"] > 0 for m in live):
-        above = [r["strategy"] for r in rows if r["ema"] > 0]
+        above = [r["strategy"] for r in rows if r["weight"] > 0]
         verdict = (f"After {what}, no miner is being paid. "
-                   + (f"Positive average: {', '.join(above)}; the chain has not paid it yet." if above else
-                      "No miner, honest or cheating, has a positive average, so all weight goes to the owner and is burned."))
+                   + (f"Given weight by the rule: {', '.join(above)}; the chain has not paid it yet." if above else
+                      "No miner, honest or cheating, has earned weight, so it all goes to the owner and is burned."))
     elif honest and cheaters:
         best = max(cheaters, key=lambda r: r["emission_share"])
         h = max(honest, key=lambda r: r["emission_share"])
@@ -97,7 +97,7 @@ def main() -> None:
             shutil.copyfileobj(src, dst)
     print(verdict)
     for r in rows:
-        print(f"  uid {r['uid']:>2} {r['strategy']:34} rounds {r['rounds']} ema {r['ema']} share {r['emission_share']:.1%}")
+        print(f"  uid {r['uid']:>2} {r['strategy']:34} rounds {r['rounds']} weight {r['weight']:.3f} share {r['emission_share']:.1%}")
 
 
 if __name__ == "__main__":

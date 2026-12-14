@@ -12,7 +12,7 @@ import pytest
 from scripts import audit_rounds
 from subnet.protocol.ledger import Ledger, verify_chain
 from subnet.protocol.models import Challenge, Release, Sealed, sealed_commitment
-from subnet.scoring.engine import MinerState, Params, combine
+from subnet.scoring.engine import Params
 from subnet.synthetic import build, catalog
 from subnet.validator import settlement
 from subnet.validator.store import Store
@@ -194,15 +194,6 @@ def test_the_deck_is_balanced_and_a_base_is_used_once(tmp_path, monkeypatch):
     for name in [k.split(":")[1].split("@")[0] for k in used[:3]]:
         source.offer(BASE.model_copy(update={"name": name}))
     assert source.make() is None                                      # already used
-
-
-def test_real_world_weighs_more_once_both_pools_have_rounds():
-    real = {"a": MinerState(0.4, 2), "b": MinerState(0.0, 2)}
-    synth = {"a": MinerState(0.0, 3), "b": MinerState(0.4, 3)}
-    both = combine(real, synth, Params())
-    assert both["a"].ema == pytest.approx(0.28) and both["b"].ema == pytest.approx(0.12)
-    assert both["a"].rounds == 5
-    assert combine({}, synth, Params())["b"].ema == pytest.approx(0.4)        # only one pool exists: it counts alone
 
 
 def test_a_round_says_how_its_challenges_were_built_and_nothing_more(tmp_path, monkeypatch):

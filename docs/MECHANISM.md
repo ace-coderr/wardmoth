@@ -29,15 +29,20 @@ Class-weighted Brier also punishes misses harder, but it is improper: it pays mi
 
 ## 3. Skill relative to the best constant
 
-Each item `i` has a stage weight `s_i`. Stage 0 is the first look at publication, weight 1. Re-checks get 0.5, then 0.25, then 0.125. The round's baseline is the stage-weighted base rate:
+Each item `i` has a stage weight `s_i`. Stage 0 is the first look at publication, weight 1. Re-checks get 0.5, then 0.25, then 0.125. Each miner is compared with the best constant guess **on the items it answered**:
 
 ```
-b = Σ s_i y_i / Σ s_i
-gain_ij = L(b, y_i) − L(p_ij, y_i)
-SS_j = Σ_i s_i · credit_ij / Σ_i s_i · L(b, y_i)
+b   = Σ s_i y_i / Σ s_i                     over the round's items
+b_j = Σ s_i y_i / Σ s_i                     over the items miner j answered
+gain_ij = L(b_j, y_i) − L(p_ij, y_i)
+SS_j = Σ_i s_i · credit_ij / Σ_i s_i · L(b, y_i)     (denominator over the items j was sent)
 ```
 
-For any proper rule, the best constant forecast on a sample is that sample's frequency. So **every constant strategy (always 0, always 1, always 5%) has `SS ≤ 0`** (proved by `test_any_constant_forecast_has_no_skill`). Only discrimination between releases earns.
+For any proper rule, the best constant forecast on a sample is that sample's frequency. So **a miner that gives one probability to everything has `SS ≤ 0` in every round**, whichever items it was sent and whichever it abstains on, even if it could choose them knowing the labels (`test_a_constant_answer_never_has_positive_skill_whenever_it_joins_or_abstains`). Only telling releases apart earns.
+
+A round counts for a miner only if it was sent at least half of the items; a handful of items is mostly luck.
+
+Until 14 December 2026 the comparison was with the whole round's base rate, so a miner that joined after a round's malicious releases and answered "safe" to the rest scored +1.0. Found while proving the weight guarantee, and closed (`test_joining_after_the_malware_has_passed_earns_nothing`).
 
 ## 4. Originality: the copier and Sybil defence
 
@@ -67,17 +72,63 @@ Rounds closed before this rule (testnet round 1) are recorded and recomputed wit
 
 ## 6. Abstaining
 
-A miner may abstain, or fail to answer, on up to 20% of a round's items for free. Those items score as the baseline (zero credit). Every abstention beyond the cap is charged `−L(b, y_i)`, as if the miner had doubled the baseline's loss. Because skill is normalised over all items, not just answered ones, a miner cannot cherry-pick easy items. Going offline is treated the same way.
+A miner may abstain, or fail to answer, on up to 20% of a round's items for free. Those items score zero and are left out of its baseline `b_j`. Every abstention beyond the cap is charged `−L(b, y_i)`, as if the miner had doubled the baseline's loss. Because skill is normalised over all items, not just answered ones, a miner cannot cherry-pick easy items. Going offline is treated the same way.
 
 ## 7. From rounds to weights
 
+Each miner has two moving averages, one over real-world rounds (`R_j`) and one over synthetic rounds (`S_j`):
+
 ```
-E_j ← (1 − α) E_j + α SS_j             α = 0.25, per scored round
-eligible_j  ⇔  rounds_j ≥ 3  and  E_j > 0
-w_j = E_j² / Σ_eligible E_k²
+E ← (1 − α) E + α SS_j                 α = 0.25, per scored round of that kind
 ```
 
-`rounds_j` counts provisionally scored rounds. A round counts toward the three-round minimum as soon as it closes, before it is settled.
+The two never mix. Miner emission is split into two parts, and a miner takes part only after 3 scored rounds of either kind (rounds count as soon as they close, before settlement).
+
+```
+claim_j   = min(1, n_j / 3) · max(0,R_j)² / max( Σ_k max(0,R_k)²,  0.1² )     n_j = real-world rounds
+synthetic = 0.3 − 0.2 · Σ claim                                   (0 if nobody has S > 0)
+w_j       = synthetic · max(0,S_j)² / Σ_k max(0,S_k)²  +  (1 − synthetic) · claim_j
+burned    = 1 − Σ w_j                                             (paid to the owner UID)
+```
+
+Code: `shares` and `weights` in [`subnet/scoring/engine.py`](../subnet/scoring/engine.py).
+
+### The guarantee
+
+For **any set of hotkeys S**, however many, whatever they do on synthetic challenges:
+
+```
+Σ_S w_j  ≤  0.3 + 0.7 · min(1, x)          x = Σ_S ( max(0,R_j) / 0.1 )²
+```
+
+So **a set of hotkeys with no positive real-world average gets at most 30% of miner emission, all of them together.** The bound is reached (a specialist alone, with no real-world round closed, takes the full 30%), so it cannot be stated any tighter.
+
+*Proof.* Let `y = Σ claim ≤ 1` and `p` the synthetic part, `0 ≤ p ≤ 0.3`. S receives at most all of `p`, plus `(1 − p)` times its own claims, which are at most `min(1, x)` because every denominator is at least `0.1²` and at least the sum itself. `p + (1 − p)·min(1,x)` grows with `p`, so it is largest at `p = 0.3`. ∎
+
+[`tests/test_weight_guarantee.py`](../tests/test_weight_guarantee.py) checks the bound on 20,000 random states and groups, with a hundred perfect synthetic specialists, and end to end through scoring.
+
+**What it covers and what it does not.**
+
+- It binds the weights this validator's code submits. On chain they are rounded to 16 bits, and emission follows them only as far as other validators' weights agree; today there is one validator.
+- It is about synthetic challenges. It does not say a positive real-world average proves skill: with 3 malicious releases in 50, luck can produce one. A hotkey that flags one random release has about a 6% chance of catching one and coming out ahead for that round. The floor (`0.1²`) and the three-round ramp limit what that pays, and do not remove it; many hotkeys flagging different releases will have lucky ones. Measured in [ATTACKS.md](ATTACKS.md#the-synthetic-only-specialist).
+- A miner that answers one probability for every real release can never have `R > 0` (section 3), and a day-7 correction cannot lift an average above zero with a round whose final score is not positive.
+
+### Why this shape
+
+- **A cap on the synthetic part, not a gate on real skill.** Gating all pay on a non-negative real-world score would block specialists too, but real rounds need 3 malicious releases and none has closed on the subnet yet. Until one does, a gate either lets everyone through (then it guards nothing) or nobody (the honest miner starves), and one unlucky round, three missed releases, would cut off an honest miner for days.
+- **Separate parts, not one weighted average.** The earlier rule squared `0.7·R + 0.3·S`. With no real round closed, synthetic skill took 100%; "synthetic is 30%" was never true of weight.
+- **Unclaimed emission is burned**, not handed to whoever leads on synthetic. That is what makes the cap a cap.
+- **The synthetic part shrinks as real skill appears**, from 30% to 10%, so that once there is real evidence a miner with none cannot keep a large share just by being good at made-up packages.
+
+### The honest miner when real positives are rare
+
+The real-world pool is every sampled release that has matured, mostly benign ones, so false alarms are charged from the first round. But a round only closes with 3 malicious releases, so real evidence arrives slowly. What the honest miner can count on:
+
+- its synthetic pay is never gated on its own real-world results: none, unlucky or negative, it still splits the synthetic part by synthetic skill;
+- the real-world part only adds. Its first real round opens a third of it, the third round all of it;
+- nobody without real skill can take the real-world part, so what it cannot claim yet is burned rather than given to someone else.
+
+The price, stated plainly: **until real-world rounds close, at most 30% of miner emission is paid and at least 70% is burned**, the honest miner's share included.
 
 ### Day-7 settlement
 
@@ -87,13 +138,13 @@ Every release in the round is labelled again from scratch with all evidence publ
 E_j ← E_j + α (SS_j,final − SS_j,provisional)
 ```
 
-The correction is applied with the weight of a new round, not with whatever weight the old round still has inside the average. By day 7 that weight has decayed to nearly nothing, so a decayed correction would leave a miner who caught a late-labelled release with no credit. Summed over all later time, the provisional score contributes `SS_provisional` to the average and the correction adds the difference, so each round ends up counting exactly its final score. Settlement does not add to `rounds_j`.
+(applied to the real-world average; if the final score is not positive, the result is capped at `max(E_j, 0)`, so a round that never showed skill cannot create a positive average out of a harsher first score). The correction is applied with the weight of a new round, not with whatever weight the old round still has inside the average. By day 7 that weight has decayed to nearly nothing, so a decayed correction would leave a miner who caught a late-labelled release with no credit. Summed over all later time, the provisional score contributes `SS_provisional` to the average and the correction adds the difference, so each round ends up counting exactly its final score. Settlement does not add to `rounds_j`.
 
 **What this means for miners.** Provisional scores can be wrong, and they are what early weights are paid on. A miner that flags a release whose advisory comes late is marked down at first and credited at day 7; compared with an otherwise identical miner that called it safe, it ends ahead. Nothing already paid is clawed back.
 
 The scores of both stages are written to the ledger (`round` and `settlement` entries, plus one `final_label` entry per changed label).
 
-If no miner is eligible, all weight goes to the subnet owner's UID. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So when nobody has shown skill, nobody is paid, and the owner gains nothing from that case. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
+Whatever no miner earns goes to the subnet owner's UID, all of it when nobody is eligible. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So unearned emission is paid to nobody, and the owner gains nothing from it. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
 
 ## 8. Synthetic challenges
 
@@ -115,27 +166,23 @@ Until 14 December 2026 a variant was a copy of one recent release with the addit
 
 **Public and private templates.** [`subnet/synthetic/catalog.py`](../subnet/synthetic/catalog.py) is public. A miner can match its strings exactly (we built that miner, `overfit`). So each validator adds its own private templates, kept outside the repository, and a validator that has them builds its variants from them; a reveal names a private template by hash only. The public ones serve as the fallback and as training material.
 
-**Scoring.** Same loss, same originality rule. Synthetic rounds are separate (40 challenges with at least 10 malicious, no family cap), keep their own moving average and close about once an hour at 48 challenges an hour. A miner's weight comes from
+**Scoring.** Same loss, same originality rule. Synthetic rounds are separate (40 challenges with at least 10 malicious, no family cap), keep their own moving average and close about once an hour at 48 challenges an hour. What a synthetic average can pay is limited by section 7: 30% of miner emission at most, everyone together.
 
-```
-E_j = 0.7 · E_j,real + 0.3 · E_j,synthetic      once both pools have closed a round
-E_j = the only pool that has                    until then
-```
-
-**The consequence of that last line, stated plainly:** until the first real-world round closes, weight rests entirely on synthetic challenges. It rewards recognising injected behaviour in a package, which is related to, and not the same as, catching real campaigns.
+**Stated plainly:** until the first real-world round closes, everything that is paid is paid for synthetic skill. It rewards recognising injected behaviour in a package, which is related to, and not the same as, catching real campaigns.
 
 ## 9. What each design choice stops
 
 | Attack | Stopped by |
 | --- | --- |
 | Always-flag spammer | Proper rule + skill vs best constant: `SS < 0`, weight 0 |
-| Always-safe lazy miner | Same: a constant has `SS ≤ 0`, and misses cost 4× |
+| Always-safe lazy miner | Same: a constant has `SS ≤ 0` on whatever it answers, and misses cost 4× |
+| A miner that only solves synthetic challenges | Synthetic pays at most 30% of miner emission to everyone together (section 7) |
 | Copying another miner's answers | Originality: later near-duplicates get no positive credit; noisy copies lose to the source under a proper rule |
 | Sybil twins / many hotkeys, one model | Originality splits one reward; `min_rounds` plus registration burn price each new identity |
 | Reading advisories, then "predicting" | `commit_ns < label_ns` at both stages, with receive time stamped by the validator and anchored on chain |
 | Saying "safe" about everything that has no advisory yet | Day-7 settlement: a late advisory turns that into a miss, charged in full |
 | Back-dating, replaying old signatures, reusing nonces | Prediction signature bound to `challenge_id` (nonce, issue time, validator, release, stage); btauth/1 freshness, receiver binding and nonce store; no unsolicited submissions |
-| Cherry-picking easy items | Skill normalised over all round items; abstain cap with penalty |
+| Cherry-picking easy items, or joining mid-round | Baseline over the items answered; abstain cap with penalty; a round counts only with half its items |
 | Label poisoning by deleting your own package | Only third-party labels (OSV/OpenSSF reviewers, npm security team) count; PyPI deletions and npm unpublishes are ignored |
 | Gaming the replay benchmark by lookup | Replay pays nothing; only live rounds feed weights |
 | One campaign or monorepo burst dominating a round | Per-family cap: at most 5 releases per name family (scope, or longest name token) enter a round, chosen by hash so the pick cannot depend on the label |
@@ -163,7 +210,10 @@ E_j = the only pool that has                    until then
 | scored ecosystems | npm | `Params.scored_ecosystems` |
 | synthetic rate | 48 per hour on testnet | `--synthetic-per-hour` |
 | synthetic round | ≥ 40 challenges and ≥ 10 malicious | `--synthetic-round-items`, `--synthetic-round-positives` |
-| real-world share of weight | 0.7, once both pools have a round | `Params.real_share` |
+| synthetic part of miner emission | 0.3, falling to 0.1 as real-world skill fills the rest | `Params.synthetic_cap`, `Params.synthetic_cap_proven` |
+| real-world floor | 0.1 (average needed to claim the whole part) | `Params.real_floor` |
+| real-world ramp | 3 rounds | `Params.real_ramp` |
+| items a miner must be sent | half a round | `Params.min_sent` |
 | challenge window | 60 s | validator config |
 
 ## 11. Known limits (stated honestly)

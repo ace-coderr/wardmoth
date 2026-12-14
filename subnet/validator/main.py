@@ -41,7 +41,7 @@ from subnet.protocol.models import Challenge, Prediction, Release, Sealed
 from subnet.protocol.signing import SignatureError, verify_prediction
 from subnet.protocol.transport import HotkeyAuth
 from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
-from subnet.scoring.engine import MinerState, Params, weights_from_states
+from subnet.scoring.engine import Params
 
 from subnet.synthetic import reservoir
 
@@ -351,9 +351,6 @@ class Validator:
         return n + settlement.update_waiting_labels(self.store, self.ledger, self.final_labeler, final_s=self.cfg.final_s)
 
     # ---------- rounds ----------
-    def states(self) -> dict[str, MinerState]:
-        return settlement.combined_states(self.store, self.params)
-
     def maybe_close_round(self) -> Optional[int]:
         """Provisional scoring of releases that are past the provisional window."""
         uid_of = {p.hotkey: p.uid for p in self.peers}
@@ -379,7 +376,7 @@ class Validator:
     # ---------- chain writes ----------
     def set_weights(self) -> None:
         uid_of = {p.hotkey: p.uid for p in self.peers}
-        w = weights_from_states(self.states(), uid_of, self.owner_uid, self.params)
+        w = settlement.current_weights(self.store, self.params, uid_of, self.owner_uid)
         uids = sorted(w)
         vals = [w[u] for u in uids]
         try:
