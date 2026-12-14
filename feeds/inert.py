@@ -8,9 +8,11 @@ does not recognise counts as a normal package.
 A release is inert only if all of these hold:
 
 * the archive was read in full (nothing skipped for size, type or path);
-* it holds ``package.json`` and documentation or git housekeeping files, nothing else;
-* ``package.json`` declares no lifecycle script, no command (``bin``, ``directories``), no
-  dependency of any kind and no native build;
+* it holds one top directory with ``package.json`` and documentation or git housekeeping
+  files, nothing else;
+* ``package.json`` declares no script but ``test``, no command (``bin``, ``directories``), no
+  entry point, no dependency of any kind and no native build. ``main`` may name a file only if
+  the archive does not hold it: Node runs whatever it points at, a README included;
 * the registry's own metadata lists no install script and no dependency either, since npm
   resolves dependencies from that and it can differ from the file in the archive.
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import posixpath
 import re
 from pathlib import PurePosixPath
 
@@ -30,10 +33,9 @@ log = logging.getLogger("wardmoth.feeds")
 DOCUMENT = re.compile(
     r"(?:readme|license|licence|copying|notice|changelog|authors|contributing|security)(?:\.(?:md|markdown|txt|rst))?"
     r"|.*\.(?:md|markdown|txt)|\.(?:npmignore|gitignore|gitattributes|editorconfig)", re.IGNORECASE)
-HOOKS = frozenset(("preinstall", "install", "postinstall", "preuninstall", "uninstall", "postuninstall",
-                   "preprepare", "prepare", "postprepare", "prepublish"))
+HARMLESS_SCRIPTS = frozenset(("test",))     # run only by hand, inside the package; npm init writes one
 RUNS_OR_PULLS = ("bin", "directories", "dependencies", "optionalDependencies", "peerDependencies",
-                 "bundleDependencies", "bundledDependencies", "gypfile")
+                 "bundleDependencies", "bundledDependencies", "gypfile", "exports", "imports", "module", "browser")
 MAX_MANIFEST = 64 * 1024
 REASON = ("nothing to run: only package.json and documentation, with no install hook, command or dependency")
 
@@ -60,14 +62,16 @@ def check(release, client: httpx.Client) -> bool:
 def is_inert(ex: Extracted, metadata: dict) -> bool:
     if ex.skipped or metadata.get("install_scripts") or metadata.get("dependency_count"):
         return False
-    manifest = None
+    manifest, tops, inside = None, set(), set()
     for rel in ex.files:
         parts = PurePosixPath(rel).parts
+        tops.add(parts[0])
+        inside.add("/".join(parts[1:]).lower())        # npm drops the top directory; some disks ignore case
         if len(parts) == 2 and parts[1] == "package.json":
             manifest = rel
         elif not DOCUMENT.fullmatch(parts[-1]):
             return False
-    if manifest is None:
+    if manifest is None or len(tops) != 1:              # two top directories would unpack onto each other
         return False
     path = ex.root / manifest
     try:
@@ -78,5 +82,7 @@ def is_inert(ex: Extracted, metadata: dict) -> bool:
         return False
     if not isinstance(doc, dict) or any(doc.get(k) for k in RUNS_OR_PULLS):
         return False
-    scripts = doc.get("scripts") or {}
-    return isinstance(scripts, dict) and not HOOKS & set(scripts)
+    scripts, main = doc.get("scripts") or {}, doc.get("main") or ""
+    if not isinstance(scripts, dict) or set(scripts) - HARMLESS_SCRIPTS or not isinstance(main, str):
+        return False
+    return not main or posixpath.normpath(main).lower() not in inside
