@@ -57,8 +57,26 @@ POOLS = {"real": ("feed", "miner_state"), "synthetic": ("synthetic", "miner_stat
 
 
 def rule_params(params: Params, rule: str) -> Params:
-    """A round is recomputed under the originality rule it was closed with."""
-    return replace(params, originality_against=rule or "all")
+    """A round is recomputed under the rules it was closed with. ``rule`` is whose earlier answers
+    counted against originality, with "+answered" once each miner was compared with the best constant
+    over its own items. Rounds closed before 14 December lack it: they used the whole round's base
+    rate and had no lower limit on the share of a round a miner was sent."""
+    originality, _, baseline = (rule or "all").partition("+")
+    if baseline == "answered":
+        return replace(params, originality_against=originality, baseline_over="answered")
+    return replace(params, originality_against=originality, baseline_over="round", min_sent=0.0)
+
+
+def rule_of(params: Params) -> str:
+    return f"{params.originality_against}+{params.baseline_over}"
+
+
+def corrected(average: float, provisional: float, final: float, alpha: float) -> float:
+    """A moving average once day 7 replaces a round's provisional score. A correction from a very
+    bad score to a less bad one must not turn an average positive: a round whose final score is not
+    positive can never create real-world pay."""
+    new = average + alpha * (final - provisional)
+    return min(new, max(average, 0.0)) if final <= 0 else new
 
 
 def pool_params(params: Params, pool: str) -> Params:
@@ -131,7 +149,7 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
             "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head, pool, rule) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (now_ns, len(items), len({i.release for i in items}), positives, res.base_rate, json.dumps(result),
-             json.dumps({str(k): v for k, v in set_to.items()}), f"{seq}:{head}", pool, params.originality_against)).lastrowid
+             json.dumps({str(k): v for k, v in set_to.items()}), f"{seq}:{head}", pool, rule_of(params))).lastrowid
         for hk, s in states.items():
             store.db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
         for r in labelled:
@@ -224,11 +242,9 @@ def settle_rounds(store: Store, ledger: Ledger, labeler: Labeler, params: Params
                 before = provisional.get(m, {}).get("skill", 0.0)
                 metrics = res.miners[m].metrics() if m in res.miners else {"skill": 0.0}
                 adjustment = params.ema_alpha * (metrics["skill"] - before)
-                ema = states[m].ema + adjustment if m in states else 0.0
-                # A correction from a very bad score to a less bad one must not turn an average
-                # positive: a round whose final score is not positive can never create real-world pay.
-                if m in states and metrics["skill"] <= 0:
-                    ema = min(ema, max(states[m].ema, 0.0))
+                ema = 0.0
+                if m in states:
+                    ema = corrected(states[m].ema, before, metrics["skill"], params.ema_alpha)
                     adjustment = ema - states[m].ema
                 if m in states:
                     store.db.execute("UPDATE miner_state SET ema=? WHERE hotkey=?", (ema, m))
@@ -253,7 +269,7 @@ def publish_pending(store: Store, ledger: Ledger) -> None:
         miners = {m: {"score_ppm": _ppm(v["skill"]), "ema_ppm": _ppm(v["ema"]), "rounds": v["rounds"]}
                   for m, v in json.loads(r["result"]).items()}
         e = ledger.append("round", {"round_id": r["round_id"], "pool": r["pool"], "n_items": r["n_items"], "n_releases": r["n_releases"],
-                                    "n_positives": r["n_positives"], "base_rate_ppm": _ppm(r["base_rate"]),
+                                    "n_positives": r["n_positives"], "base_rate_ppm": _ppm(r["base_rate"]), "rule": r["rule"],
                                     "miners": miners})
         store.x("UPDATE rounds SET ledger_seq=? WHERE round_id=?", (e.seq, r["round_id"]))
     for r in store.rows("SELECT * FROM rounds WHERE final_ns IS NOT NULL AND final_ledger_seq IS NULL ORDER BY round_id"):

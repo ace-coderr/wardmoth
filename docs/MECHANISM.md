@@ -207,7 +207,7 @@ E_j ← E_j + α (SS_j,final − SS_j,provisional)
 
 **What this means for miners.** Provisional scores can be wrong, and they are what early weights are paid on. A miner that flags a release whose advisory comes late is marked down at first and credited at day 7; compared with an otherwise identical miner that called it safe, it ends ahead. Nothing already paid is clawed back.
 
-The scores of both stages are written to the ledger (`round` and `settlement` entries, plus one `final_label` entry per changed label).
+The scores of both stages are written to the ledger (`round` and `settlement` entries, plus one `final_label` entry per changed label). Each round also records the scoring rules it closed with, and `scripts/audit_rounds.py` recomputes it under those, so a change of rules does not rewrite earlier results.
 
 Whatever no miner earns goes to the subnet owner's UID, all of it when nobody is eligible. Subtensor does not pay miner emission to the owner's hotkeys: it burns it, or recycles it if the owner chose `Recycle`, and records the withheld share as `MinerBurned` (`distribute_dividends_and_incentives` in [`run_coinbase.rs`](https://github.com/RaoFoundation/subtensor/blob/main/pallets/subtensor/src/coinbase/run_coinbase.rs), read 2026-12-11). So unearned emission is paid to nobody, and the owner gains nothing from it. A new hotkey, including a re-registration under a fresh key, starts at `E = 0` with zero rounds. It must survive three scored rounds before it earns, and it paid the registration burn to get there. The validator submits with `bt.SetWeights`, which in v11 automatically uses timelocked commit-reveal, so other validators cannot copy weights before they are revealed.
 

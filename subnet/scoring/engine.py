@@ -20,6 +20,7 @@ class Params:
     abstain_cap: float = 0.2          # share of a round's items a miner may abstain on for free
     originality_delta: float = 1.0    # logit distance at which a later answer earns full credit
     originality_against: str = "skilled"   # whose earlier answers count: "skilled" miners, or "all" (rounds closed before)
+    baseline_over: str = "answered"   # the items a miner's constant is taken over: its "answered" ones, or the "round" (before)
     ema_alpha: float = 0.25           # weight of the newest round in the moving average
     min_rounds: int = 3               # scored rounds, of either kind, before a miner can earn weight
     min_sent: float = 0.5             # a round counts for a miner only if it was sent this share of its items
@@ -176,6 +177,8 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
                     and (a := valid_by_item[it.challenge_id].get(m)) is not None and a.p is not None]
             weight = sum(w(it.stage) for it in done)
             base_m[m] = clip(sum(w(it.stage) * it.label for it in done) / weight) if weight else base
+        if params.baseline_over == "round":       # only to recompute rounds closed under it
+            base_m = dict.fromkeys(miners, base)
         for it in sorted(items, key=lambda x: x.challenge_id):
             lb = base_loss[it.challenge_id]
             wi = w(it.stage)

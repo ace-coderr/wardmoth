@@ -10,7 +10,7 @@ from scripts import audit_rounds
 from scripts import scenario_late_label as sc
 from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
 from subnet.protocol.ledger import Ledger, verify_chain
-from subnet.scoring.engine import Params, weights
+from subnet.scoring.engine import Answer, Item, Params, score_round, weights
 from subnet.validator import settlement
 from subnet.validator.store import Store
 
@@ -173,3 +173,20 @@ def test_a_correction_to_a_non_positive_score_never_turns_an_average_positive(tm
     final = json.loads(store.one("SELECT final_result FROM rounds WHERE round_id=1")["final_result"])[sc.SAFE]
     assert final["skill"] < 0 and final["adjustment"] == pytest.approx(0.01)
     assert settlement.miner_states(store)[sc.SAFE].ema == 0.0
+
+
+def test_a_round_is_recomputed_under_the_rules_it_closed_with():
+    """A miner that answers only the benign releases: the old baseline paid it, today's does not."""
+    items = [Item(f"c{i}", 0, int(i < 3), 10**9, release=f"r{i}") for i in range(50)]
+    answers = [Answer(f"c{i}", "m", 0.0, 1) for i in range(3, 50)]
+    old, new = (settlement.rule_params(Params(), r) for r in ("skilled", settlement.rule_of(Params())))
+    assert score_round(items, answers, ["m"], old).miners["m"].skill > 0.1
+    assert score_round(items, answers, ["m"], new).miners["m"].skill <= 1e-9
+    assert (old.min_sent, new.min_sent) == (0.0, Params().min_sent)
+
+
+def test_a_correction_never_lifts_an_average_out_of_a_score_that_was_not_positive():
+    assert settlement.corrected(-0.01, -5.0, -1.0, 0.25) == 0.0
+    assert settlement.corrected(0.2, -0.5, -0.1, 0.25) == 0.2
+    assert settlement.corrected(-0.01, -0.5, 0.5, 0.25) == pytest.approx(0.24)
+    assert settlement.corrected(0.2, 0.4, -0.4, 0.25) == pytest.approx(0.0)
