@@ -1,0 +1,126 @@
+{
+ "note": "netuid 705: synthetic rounds hold 320 challenges, 157 of them malicious by construction; real-world rounds hold 0 challenges, 0 malicious releases (0 settled at day 7), provisional at 12 h, npm only; exported 2026-12-14 19:49 UTC",
+ "verdict": "After 0 real-world and 8 synthetic round(s), the chain paid the honest miner 30.0% of miner emission and the best-paid other strategy (spammer) 0.0%; 70.0% was burned.",
+ "miners": [
+  {
+   "uid": 2,
+   "hotkey": "5HmCxecp5KdGn3AY71LXT6ZjG5Xx8bXXJJrMrmfjr9XcBcbv",
+   "strategy": "honest (static analysis + model)",
+   "rounds": 8,
+   "skill": 0.7729448081017634,
+   "detector": "v2",
+   "real": null,
+   "synthetic": {
+    "ema": 0.5294355804851403,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.3,
+   "incentive": 0.29999237048905164,
+   "emission_share": 0.29999237048905164,
+   "eligible": true,
+   "answers": 7844,
+   "failures": 1565
+  },
+  {
+   "uid": 3,
+   "hotkey": "5Hn9Hn5Sqe4AWyZLsJ22VX36E8HyaMMBQQuvnFb6oUtzxmwb",
+   "strategy": "spammer",
+   "rounds": 8,
+   "skill": -0.05363712655046219,
+   "detector": null,
+   "real": null,
+   "synthetic": {
+    "ema": -0.06969127892451539,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.0,
+   "incentive": 0.0,
+   "emission_share": 0.0,
+   "eligible": false,
+   "answers": 7899,
+   "failures": 1532
+  },
+  {
+   "uid": 4,
+   "hotkey": "5DZJit4ZGmuVMy1hD5Z2vqU47A48WsvnCafyMjsqxQxy7zE8",
+   "strategy": "lazy",
+   "rounds": 8,
+   "skill": -3.658161900196363,
+   "detector": null,
+   "real": null,
+   "synthetic": {
+    "ema": -2.8417472695934176,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.0,
+   "incentive": 0.0,
+   "emission_share": 0.0,
+   "eligible": false,
+   "answers": 7884,
+   "failures": 1546
+  },
+  {
+   "uid": 5,
+   "hotkey": "5CwLUvGppkhpA7KaUZLJ6sFDam8hBQ6A6obSBua3eSJSbo5q",
+   "strategy": "leech",
+   "rounds": 8,
+   "skill": -0.001648452543038008,
+   "detector": null,
+   "real": null,
+   "synthetic": {
+    "ema": -0.006296219532958009,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.0,
+   "incentive": 0.0,
+   "emission_share": 0.0,
+   "eligible": false,
+   "answers": 7887,
+   "failures": 1543
+  },
+  {
+   "uid": 6,
+   "hotkey": "5GbDSduG9cBULPLManVufHJXWhMDMHRady1oddGbsvEU4qru",
+   "strategy": "late",
+   "rounds": 8,
+   "skill": -2.6504932490000037,
+   "detector": null,
+   "real": null,
+   "synthetic": {
+    "ema": -2.134902191166094,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.0,
+   "incentive": 0.0,
+   "emission_share": 0.0,
+   "eligible": false,
+   "answers": 6344,
+   "failures": 3001
+  },
+  {
+   "uid": 7,
+   "hotkey": "5Dsrp1jNn44hUye4Mytntx33AkFcitAhDvT1ZxoAG4N2csQX",
+   "strategy": "twin",
+   "rounds": 8,
+   "skill": 0.04722364057170594,
+   "detector": "v2",
+   "real": null,
+   "synthetic": {
+    "ema": -0.061514850839386896,
+    "rounds": 8
+   },
+   "latest_settled": null,
+   "weight": 0.0,
+   "incentive": 0.0,
+   "emission_share": 0.0,
+   "eligible": false,
+   "answers": 7829,
+   "failures": 1576
+  }
+ ]
+}

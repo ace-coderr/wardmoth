@@ -183,3 +183,21 @@ def test_the_supervisor_runs_past_a_healthy_service_and_restarts_a_stuck_one(tmp
     out = supervise(tmp_path, 'alive() { [ -f "$PIDS/$1" ]; }\nhealthy() { [ $clock -lt 100400 ]; }', 25)
     assert "failed three health checks" in out and out.count("start ") >= 2
 
+
+def test_a_slow_chain_call_does_not_hold_up_another(monkeypatch):
+    monkeypatch.setattr(chain.bt, "Subtensor", lambda first, fallback_endpoints=None: "client")
+    link = chain.Chain("test")
+    release, inside = threading.Event(), threading.Event()
+
+    def slow(sub):
+        inside.set()
+        assert release.wait(20)
+        return "slow"
+
+    worker = threading.Thread(target=link.call, args=(slow,), daemon=True)
+    worker.start()
+    assert inside.wait(5)
+    assert link.call(lambda sub: "quick") == "quick"      # answered while the submission is still waiting
+    release.set()
+    worker.join(5)
+
