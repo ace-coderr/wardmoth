@@ -200,21 +200,24 @@
   // Gate status per miner, shared by the network and miner board pages. rows: [{uid, hotkey, gate}]
   WM.gateTable = function (g, rows) {
     const { el } = WM;
-    const days = (d) => (d == null ? (g.positives_per_day == null ? "no rate measured" : "not expected at this rate") : d === 0 ? "reached" : "about " + (d < 1 ? "1 day" : Math.ceil(d) + " days"));
+    const days = (d) => (d == null ? "no rate measured" : d === 0 ? "reached" : "about " + (d < 1 ? "1 day" : Math.ceil(d) + " days"));
     const small = (p) => (p == null ? "–" : p < 0.001 ? p.toExponential(1) : p.toFixed(3));
-    const when = g.evaluated_ns ? "Last evaluated " + WM.agoNs(g.evaluated_ns) + ", over " + WM.num(g.releases) + " releases from " + g.window_days + " days." : "Not evaluated yet.";
-    const need = "To pass, a miner needs " + g.needed + " malicious releases it was asked about and a one-sided p-value of at most " + small(g.alpha_each) + " (" + WM.pct(g.alpha, 0) + " shared over " + g.hotkeys + " hotkeys).";
-    const rate = g.positives_per_day == null ? "" : " Measured on " + g.measured.slice(0, 10) + ": a window holds about " + Math.round(g.positives_per_day * g.window_days) + " distinct malicious releases.";
+    const waiting = (n) => "waiting for positives: " + n + " of " + g.needed;
+    const open = g.positives_seen >= g.needed;
+    const state = el("p", { class: "mono", style: "margin-bottom:12px" }, el("span", { class: "badge " + (open ? "ok" : "amber") }, open ? "open" : "not open yet"), " " + (open ? "Enough malicious releases to judge a miner." : waiting(g.positives_seen) + "."));
+    const when = g.evaluated_ns ? "Last evaluated " + WM.agoNs(g.evaluated_ns) + ", over " + WM.num(g.releases) + " releases from the last " + g.window_days + " days." : "Not evaluated yet.";
+    const need = "To pass, a miner needs " + g.needed + " malicious releases it was asked about and a one-sided p-value of at most " + small(g.alpha_each) + " (" + WM.pct(g.alpha, 0) + " per " + g.window_days + " days, shared over " + g.hotkeys + " hotkeys and " + g.looks + " evaluations).";
+    const rate = g.window_holds == null ? "" : " Measured on " + g.measured.slice(0, 10) + ": a " + g.window_days + "-day window usually holds " + g.window_holds + " or more distinct malicious releases, and a validator that stays up collects " + g.needed + " in about " + Math.round(g.days_to_needed_from_none) + " days.";
     const tb = el("tbody");
     rows.forEach((m) => {
       const x = m.gate || { positives: 0, auc: null, p: null, passed: false, days_to_needed: g.days_to_needed_from_none };
       tb.append(el("tr", {}, el("td", { class: "mono" }, "uid " + m.uid), el("td", { class: "mono muted" }, WM.short(m.hotkey, 6, 4)),
-        el("td", { class: "n" }, x.positives + " / " + g.needed), el("td", { class: "n" }, x.auc == null ? "–" : x.auc.toFixed(3)), el("td", { class: "n" }, small(x.p)),
-        el("td", {}, x.passed ? el("span", { class: "badge ok" }, "passed") : el("span", { class: "badge" }, x.positives < g.needed ? "too few yet" : "not passed")),
+        el("td", {}, x.passed ? el("span", { class: "badge ok" }, "passed") : el("span", { class: "badge" }, x.positives < g.needed ? waiting(x.positives) : "not passed")),
+        el("td", { class: "n" }, x.auc == null ? "–" : x.auc.toFixed(3)), el("td", { class: "n" }, small(x.p)),
         el("td", { class: "muted" }, days(x.days_to_needed))));
     });
-    const table = rows.length ? el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", "Malicious seen", "AUC", "p-value", "Gate", "Time until " + g.needed].map((h, i) => el("th", { class: i >= 2 && i <= 4 ? "n" : "" }, h)))), tb)) : WM.empty("No miners yet", "Miners appear here once they serve an endpoint.");
-    return el("div", {}, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + rate + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."));
+    const table = rows.length ? el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", "Gate", "AUC", "p-value", "Time until " + g.needed].map((h, i) => el("th", { class: i === 3 || i === 4 ? "n" : "" }, h)))), tb)) : WM.empty("No miners yet", "Miners appear here once they serve an endpoint.");
+    return el("div", {}, state, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + rate + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."));
   };
 
   function dataState(chip) {
