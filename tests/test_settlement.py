@@ -1,5 +1,7 @@
 """Two-stage settlement: provisional scores at 12 h, final scores at day 7."""
 import json
+import pytest
+
 from pathlib import Path
 
 from groundtruth.labeler import Labeler
@@ -8,7 +10,7 @@ from scripts import audit_rounds
 from scripts import scenario_late_label as sc
 from subnet.config import FINAL_HOURS, PROVISIONAL_HOURS
 from subnet.protocol.ledger import Ledger, verify_chain
-from subnet.scoring.engine import Params, weights_from_states
+from subnet.scoring.engine import Params, weights
 from subnet.validator import settlement
 from subnet.validator.store import Store
 
@@ -59,7 +61,7 @@ def test_settlement_runs_once_and_the_ledger_stays_valid(tmp_path):
 def test_one_round_is_not_enough_to_earn_weight(tmp_path):
     sc.run(tmp_path)
     states = settlement.miner_states(Store(tmp_path / "validator.sqlite"))
-    assert weights_from_states(states, {sc.HONEST: 1, sc.SAFE: 2}, 0, Params()) == {0: 1.0}
+    assert weights(states, {}, {sc.HONEST: 1, sc.SAFE: 2}, 0, Params()) == {0: 1.0}
 
 
 def test_no_final_settlement_before_day_7_or_without_a_fresh_advisory_sync(tmp_path):
@@ -152,3 +154,22 @@ def test_the_round_audit_checks_both_stages_and_catches_tampering(tmp_path):
     # pretend the late release's answer was public before anyone was asked: the stored final scores stop reproducing
     store.x("UPDATE items SET final_label_ns=? WHERE key=?", (T0 + NS, sc.key(sc.LATE[0])))
     assert any("final" in v for v in audit_rounds.audit(tmp_path, say=quiet))
+
+
+def test_a_correction_to_a_non_positive_score_never_turns_an_average_positive(tmp_path):
+    """Provisional far below zero, final below zero: applied in full, the correction would leave a
+    positive average made of rounds that never showed skill."""
+    import json
+    sc.run(tmp_path)
+    store, ledger = Store(tmp_path / "validator.sqlite"), Ledger(tmp_path / "ledger.sqlite")
+    result = json.loads(store.one("SELECT result FROM rounds WHERE round_id=1")["result"])
+    result[sc.SAFE]["skill"] = -5.0                               # as if it had first scored far worse
+    store.x("UPDATE rounds SET result=?, final_ns=NULL, final_ledger_seq=NULL WHERE round_id=1", (json.dumps(result),))
+    store.x("UPDATE miner_state SET ema=-0.01 WHERE hotkey=?", (sc.SAFE,))
+    at = T0 + 400 * HOUR
+    assert settlement.settle_rounds(store, ledger, Labeler(AdvisoryStore(tmp_path / "advisories.sqlite"),
+                                    FINAL_HOURS * 3600, client=sc.NoTakedown()), Params(),
+                                    final_s=FINAL_HOURS * 3600, synced_ns=at, now_ns=at) == [1]
+    final = json.loads(store.one("SELECT final_result FROM rounds WHERE round_id=1")["final_result"])[sc.SAFE]
+    assert final["skill"] < 0 and final["adjustment"] == pytest.approx(0.01)
+    assert settlement.miner_states(store)[sc.SAFE].ema == 0.0

@@ -29,7 +29,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from subnet.protocol.ledger import GENESIS, OPEN_SEQ_SQL, SEAL_MARGIN_NS, head_message
-from subnet.scoring.engine import MinerState, Params, combine
+from subnet.scoring.engine import MinerState, Params, shares
 
 DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" / "validator"))
 REPO = Path(__file__).resolve().parents[1]
@@ -58,17 +58,23 @@ def kv(c: sqlite3.Connection, k: str, default=None):
 
 
 def miner_weights(c) -> dict[str, dict]:
-    """Each miner's two pool averages and the combined one that sets its weight."""
+    """Each miner's two pool averages and the share of miner emission the weight rule gives it."""
     pools: dict[str, dict[str, MinerState]] = {"real": {}, "synthetic": {}}
     uid: dict[str, int] = {}
     for pool, table in (("real", "miner_state"), ("synthetic", "miner_state_synthetic")):
         for r in c.execute(f"SELECT * FROM {table}"):
             pools[pool][r["hotkey"]] = MinerState(r["ema"], r["rounds"])
             uid[r["hotkey"]] = r["uid"]
+    # as the validator does it: only hotkeys registered now take part
+    neurons = (kv(c, "network", {}) or {}).get("neurons") or []
+    registered = {n["hotkey"] for n in neurons} or set(uid)
+    weight = shares(*({hk: s for hk, s in pools[p].items() if hk in registered} for p in ("real", "synthetic")),
+                    params_of(c))
     out = {}
-    for hk, s in combine(pools["real"], pools["synthetic"], params_of(c)).items():
+    for hk in sorted(uid):
         real, syn = pools["real"].get(hk), pools["synthetic"].get(hk)
-        out[hk] = {"ema": s.ema, "rounds": s.rounds, "uid": uid[hk], "eligible": s.rounds >= MIN_ROUNDS and s.ema > 0,
+        out[hk] = {"weight": weight.get(hk, 0.0), "rounds": sum(s.rounds for s in (real, syn) if s), "uid": uid[hk],
+                   "eligible": weight.get(hk, 0.0) > 0,
                    "real": {"ema": real.ema, "rounds": real.rounds} if real else None,
                    "synthetic": {"ema": syn.ema, "rounds": syn.rounds} if syn else None}
     return out
@@ -76,7 +82,7 @@ def miner_weights(c) -> dict[str, dict]:
 
 def params_of(c) -> Params:
     saved = (kv(c, "config", {}) or {}).get("params") or {}
-    return Params(**{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+    return Params.from_config(saved)
 
 
 def source_of(r) -> str:
@@ -115,11 +121,10 @@ def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
         return {"probability_malicious": None, "stage": None, "answers": 0, "method": None, "predictions": []}
     top = rows[0]["stage"]
     latest = [r for r in rows if r["stage"] == top and not r["abstain"]]
-    ws = [(max(0.0, states.get(r["miner_hotkey"], {}).get("ema", 0)) ** 2
-           if states.get(r["miner_hotkey"], {}).get("eligible") else 0.0, r["p"]) for r in latest]
+    ws = [(states.get(r["miner_hotkey"], {}).get("weight", 0.0), r["p"]) for r in latest]
     if sum(w for w, _ in ws) > 0:
         p = sum(w * x for w, x in ws) / sum(w for w, _ in ws)
-        method = "weighted by miner skill"
+        method = "weighted by each miner's weight"
     elif latest:
         p = median(r["p"] for r in latest)
         method = "median (no miner has earned weight yet)"
@@ -129,7 +134,7 @@ def verdict(c, item_key: str, now_ns: int, states: dict) -> dict:
               "probability_malicious": r["p"], "abstain": bool(r["abstain"]), "latency_ms": r["latency_ms"],
               "model": r["model"], "detector": detector_of(r["model"]), "evidence": json.loads(r["evidence"] or "[]"),
               "ledger_seq": r["ledger_seq"],
-              "miner_ema": states.get(r["miner_hotkey"], {}).get("ema")} for r in rows]
+              "miner_weight": states.get(r["miner_hotkey"], {}).get("weight", 0.0)} for r in rows]
     return {"probability_malicious": p, "stage": top, "answers": len(latest), "method": method, "predictions": preds}
 
 
@@ -264,7 +269,7 @@ def miners():
     for n in net.get("neurons", []):
         hk = n["hotkey"]
         s = states.get(hk, {})
-        out.append({**n, "ema": s.get("ema"), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
+        out.append({**n, "weight": s.get("weight", 0.0), "rounds": s.get("rounds", 0), "eligible": s.get("eligible", False),
                     "real": s.get("real"), "synthetic": s.get("synthetic"),
                     "latest_real": per_pool["real"].get(hk), "latest_synthetic": per_pool["synthetic"].get(hk),
                     "latest_round": latest.get(hk),

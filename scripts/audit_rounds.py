@@ -109,7 +109,7 @@ def audit_seals(store: Store, ledger: Ledger, data_dir: Path, *, say=print, now_
 
 def params_of(store: Store) -> Params:
     saved = (store.get("config") or {}).get("params") or {}
-    return Params(**{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+    return Params.from_config(saved)
 
 
 def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:

@@ -21,14 +21,24 @@ class Params:
     originality_delta: float = 1.0    # logit distance at which a later answer earns full credit
     originality_against: str = "skilled"   # whose earlier answers count: "skilled" miners, or "all" (rounds closed before)
     ema_alpha: float = 0.25           # weight of the newest round in the moving average
-    min_rounds: int = 3               # scored rounds before a miner can earn weight
+    min_rounds: int = 3               # scored rounds, of either kind, before a miner can earn weight
+    min_sent: float = 0.5             # a round counts for a miner only if it was sent this share of its items
     min_items: int = 50               # items needed to close a round
     min_positives: int = 3            # malicious items needed to close a round
     sharpen: float = 2.0              # weight = max(0, EMA) ** sharpen
     threshold: float = 0.5            # decision threshold for reported precision / recall
     scored_ecosystems: tuple[str, ...] = ("npm",)   # PyPI is monitored and answered but not scored
     family_cap: int = 5               # releases per name family kept in one round (campaign and monorepo bursts)
-    real_share: float = 0.7           # weight of the real-world average once both pools have rounds
+    synthetic_cap: float = 0.3        # the most of miner emission synthetic rounds can pay, all miners together
+    synthetic_cap_proven: float = 0.1     # what that falls to as real-world skill fills the real-world part
+    real_floor: float = 0.1           # the real-world part is divided by at least this average, raised to sharpen
+    real_ramp: int = 3                # real-world rounds before a miner can draw on the whole real-world part
+
+    @classmethod
+    def from_config(cls, saved: dict) -> "Params":
+        """Parameters a validator saved, ignoring names this version no longer has."""
+        return cls(**{k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()
+                      if k in cls.__dataclass_fields__})
 
 
 @dataclass(frozen=True)
@@ -158,6 +168,14 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
         """One pass over every item, discounting only against answers from ``sources``."""
         out = {m: MinerRound(m, late=late[m]) for m in miners}
         used_abstains = {m: 0 for m in miners}
+        # A miner's answers are compared with the best constant over the items it answered, so that
+        # one probability for everything can never beat it: not by joining late, not by abstaining.
+        base_m = {}
+        for m in miners:
+            done = [it for it in items if was_asked(it, m)
+                    and (a := valid_by_item[it.challenge_id].get(m)) is not None and a.p is not None]
+            weight = sum(w(it.stage) for it in done)
+            base_m[m] = clip(sum(w(it.stage) * it.label for it in done) / weight) if weight else base
         for it in sorted(items, key=lambda x: x.challenge_id):
             lb = base_loss[it.challenge_id]
             wi = w(it.stage)
@@ -179,7 +197,7 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
                     continue
                 p = clip(a.p)
                 lm = loss(p, it.label, params.beta)
-                gain = lb - lm
+                gain = loss(base_m[m], it.label, params.beta) - lm
                 orig = originality(Answer(a.challenge_id, a.miner, p, a.commit_ns), it.release or it.challenge_id, sources)
                 credited = gain * orig if gain > 0 else gain
                 r.credited += wi * credited
@@ -208,7 +226,10 @@ def score_round(items: list[Item], answers: Iterable[Answer], miners: Iterable[s
         sources = set(miners)
     else:
         sources = {m for m, r in tally(set()).items() if r.skill > 1e-9}
-    return RoundResult(base, denom / total_w, len(items), sum(it.label for it in items), tally(sources))
+    # a miner sent only a small part of the round is not judged on it: a few items are mostly luck
+    enough = params.min_sent * len(items)
+    results = {m: r for m, r in tally(sources).items() if sum(1 for it in items if was_asked(it, m)) >= enough}
+    return RoundResult(base, denom / total_w, len(items), sum(it.label for it in items), results)
 
 
 @dataclass
@@ -225,33 +246,51 @@ def update_states(states: dict[str, MinerState], result: RoundResult, params: Pa
     return new
 
 
-def combine(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params()) -> dict[str, MinerState]:
-    """One state per miner from the two pools, which are scored and averaged separately.
+def shares(real: dict[str, MinerState], synthetic: dict[str, MinerState], params: Params = Params()) -> dict[str, float]:
+    """Hotkey -> share of miner emission. Whatever is not handed out (1 - the sum) is burned.
 
-    While only one pool has ever closed a round, it counts alone. Once both have, real-world
-    labels weigh ``real_share`` and synthetic challenges the rest, for every miner: a miner
-    with no average in one pool has zero there."""
-    share = {True: params.real_share, False: 1 - params.real_share}
-    pools = [(share[True], real), (share[False], synthetic)]
-    live = [(w, states) for w, states in pools if states]
-    total = sum(w for w, _ in live) or 1.0
-    out = {}
-    for m in sorted(set(real) | set(synthetic)):
-        out[m] = MinerState(ema=sum(w * states.get(m, MinerState()).ema for w, states in live) / total,
-                            rounds=sum(states.get(m, MinerState()).rounds for _, states in live))
+    The two kinds of round pay from separate parts, so no synthetic result can reach the
+    real-world part:
+
+    * synthetic: at most ``synthetic_cap`` for everyone together, split by squared average. It
+      is a stand-in while real-world evidence is missing, so it shrinks towards
+      ``synthetic_cap_proven`` as real-world skill takes up the real-world part;
+    * real-world: the rest, split by squared average among miners whose real-world average
+      is positive. The split divides by at least ``real_floor``², and a miner with fewer than
+      ``real_ramp`` real-world rounds draws that fraction of its part, so a little evidence,
+      which may be luck, cannot collect all of it.
+
+    Guarantee, for any set of hotkeys S: its total is at most
+    ``cap + (1 - cap) * min(1, x)`` with x = sum over S of (real average / real_floor)²
+    over positive real averages. With no positive real average, that is ``cap``.
+    """
+    none = MinerState()
+    seen = {hk: real.get(hk, none).rounds + synthetic.get(hk, none).rounds for hk in set(real) | set(synthetic)}
+
+    def squared(pool: dict[str, MinerState]) -> dict[str, float]:
+        return {hk: s.ema ** params.sharpen for hk, s in sorted(pool.items())
+                if s.ema > 0 and s.rounds > 0 and seen[hk] >= params.min_rounds}
+
+    syn, rl = squared(synthetic), squared(real)
+    denom = max(sum(rl.values()), params.real_floor ** params.sharpen)
+    claim = {hk: min(1.0, real[hk].rounds / params.real_ramp) * v / denom for hk, v in rl.items()}
+    paid = params.synthetic_cap - (params.synthetic_cap - params.synthetic_cap_proven) * sum(claim.values())
+    paid = paid if syn else 0.0
+    out = {hk: paid * v / sum(syn.values()) for hk, v in syn.items()}
+    # synthetic challenges may never have run (or nobody shows skill on them): real-world then has it all
+    for hk, c in claim.items():
+        out[hk] = out.get(hk, 0.0) + (1.0 - paid) * c
     return out
 
 
-def weights_from_states(states: dict[str, MinerState], uid_of: dict[str, int], burn_uid: int,
-                        params: Params = Params()) -> dict[int, float]:
-    """Hotkey states -> {uid: weight}. With no eligible miner, everything goes to burn_uid."""
-    raw = {}
-    for hk, s in states.items():
-        uid = uid_of.get(hk)
-        if uid is None or s.rounds < params.min_rounds or s.ema <= 0:
-            continue
-        raw[uid] = s.ema ** params.sharpen
-    total = sum(raw.values())
-    if total <= 0:
-        return {burn_uid: 1.0}
-    return {uid: v / total for uid, v in raw.items()}
+def weights(real: dict[str, MinerState], synthetic: dict[str, MinerState], uid_of: dict[str, int], burn_uid: int,
+            params: Params = Params()) -> dict[int, float]:
+    """The weights a validator submits: each registered miner's share, the remainder to ``burn_uid``."""
+    registered = [{hk: s for hk, s in pool.items() if hk in uid_of} for pool in (real, synthetic)]
+    out: dict[int, float] = {}
+    for hk, v in shares(*registered, params).items():
+        out[uid_of[hk]] = out.get(uid_of[hk], 0.0) + v
+    left = 1.0 - sum(out.values())
+    if left > 1e-9:
+        out[burn_uid] = out.get(burn_uid, 0.0) + left
+    return out

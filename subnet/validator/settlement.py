@@ -26,7 +26,7 @@ from typing import Optional
 
 from groundtruth.labeler import Labeler
 from subnet.protocol.ledger import Ledger
-from subnet.scoring.engine import Answer, MinerState, Params, combine, score_round, update_states, weights_from_states
+from subnet.scoring.engine import Answer, MinerState, Params, score_round, update_states, weights
 from subnet.scoring.rounds import build_items
 
 from .store import Store
@@ -70,9 +70,9 @@ def miner_states(store: Store, pool: str = "real") -> dict[str, MinerState]:
     return {r["hotkey"]: MinerState(r["ema"], r["rounds"]) for r in store.rows(f"SELECT * FROM {POOLS[pool][1]}")}
 
 
-def combined_states(store: Store, params: Params) -> dict[str, MinerState]:
-    """What weights are set from."""
-    return combine(miner_states(store, "real"), miner_states(store, "synthetic"), params)
+def current_weights(store: Store, params: Params, uid_of: dict[str, int], owner_uid: int) -> dict[int, float]:
+    """What the validator submits to the chain."""
+    return weights(miner_states(store, "real"), miner_states(store, "synthetic"), uid_of, owner_uid, params)
 
 
 def _score(store: Store, ledger: Ledger, params: Params, labelled: list[dict]):
@@ -123,7 +123,7 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
     with transaction(store):
         states = update_states(miner_states(store, pool), res, params)
         both = {p: (states if p == pool else miner_states(store, p)) for p in POOLS}
-        weights = weights_from_states(combine(both["real"], both["synthetic"], params), uid_of, owner_uid, params)
+        set_to = weights(both["real"], both["synthetic"], uid_of, owner_uid, params)
         seq, head = ledger.head()
         result = {m: {**r.metrics(), "ema": states[m].ema, "rounds": states[m].rounds, "uid": uid_of.get(m)}
                   for m, r in res.miners.items()}
@@ -131,7 +131,7 @@ def close_round(store: Store, ledger: Ledger, params: Params, *, uid_of: dict[st
             "INSERT INTO rounds(closed_ns, n_items, n_releases, n_positives, base_rate, result, weights, ledger_head, pool, rule) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (now_ns, len(items), len({i.release for i in items}), positives, res.base_rate, json.dumps(result),
-             json.dumps({str(k): v for k, v in weights.items()}), f"{seq}:{head}", pool, params.originality_against)).lastrowid
+             json.dumps({str(k): v for k, v in set_to.items()}), f"{seq}:{head}", pool, params.originality_against)).lastrowid
         for hk, s in states.items():
             store.db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", (hk, s.ema, s.rounds, uid_of.get(hk)))
         for r in labelled:
@@ -225,6 +225,11 @@ def settle_rounds(store: Store, ledger: Ledger, labeler: Labeler, params: Params
                 metrics = res.miners[m].metrics() if m in res.miners else {"skill": 0.0}
                 adjustment = params.ema_alpha * (metrics["skill"] - before)
                 ema = states[m].ema + adjustment if m in states else 0.0
+                # A correction from a very bad score to a less bad one must not turn an average
+                # positive: a round whose final score is not positive can never create real-world pay.
+                if m in states and metrics["skill"] <= 0:
+                    ema = min(ema, max(states[m].ema, 0.0))
+                    adjustment = ema - states[m].ema
                 if m in states:
                     store.db.execute("UPDATE miner_state SET ema=? WHERE hotkey=?", (ema, m))
                 final[m] = {**metrics, "provisional_skill": before, "adjustment": adjustment, "ema": ema,
