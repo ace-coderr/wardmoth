@@ -47,7 +47,7 @@
   <p class="lede">Neurons, stake, incentive and the weights the validator submits, read from the metagraph. The validator's ledger head is committed on chain so its history cannot be rewritten later.</p>
   <p class="mono muted">Testnet subnet: <strong>netuid 705</strong> on the Bittensor test chain. Live figures below come from whichever validator this dashboard is connected to.</p>
 </section>
-<div id="chain-state"></div>
+<div id="chain-state"></div><div id="network-state"></div>
 <div id="net-stats" class="grid cols-4"></div>
 <section class="sec" id="emission">
   <div class="sec-head"><h2>Where miner emission goes</h2><span class="muted mono" id="split-meta"></span></div>
@@ -61,7 +61,7 @@
 <section class="sec"><div class="sec-head"><h2>Real-world gate</h2></div><div id="gate"></div></section>
 <section class="sec"><div class="sec-head"><h2>Neurons</h2><span class="muted mono" id="net-meta"></span></div><div id="neurons"></div></section>
 <section class="grid cols-2 sec"><div><div class="sec-head"><h2>Weights submitted</h2></div><div id="weights"></div></div><div><div class="sec-head"><h2>Ledger anchors</h2></div><div id="anchors"></div></div></section>
-<section class="sec"><div class="sec-head"><h2>Uptime log</h2><span class="muted mono" id="uptime-meta"></span></div><p class="muted">The testnet deployment runs on one laptop, so it stops when the laptop does. Every stretch without a ledger entry is listed, split into time asleep, time the chain could not be reached and the rest; the times can be recomputed from the ledger itself.</p><div id="uptime"></div><div id="sockets"></div><div id="chain-outages"></div></section>
+<section class="sec"><div class="sec-head"><h2>Uptime log</h2><span class="muted mono" id="uptime-meta"></span></div><p class="muted">The testnet deployment runs on one laptop, so it stops when the laptop does. Every stretch without a ledger entry is listed, split into time asleep, time the chain could not be reached, time the network was slow and the rest; the times can be recomputed from the ledger itself.</p><div id="uptime"></div><div id="sockets"></div><div id="chain-outages"></div><div id="network-log"></div></section>
 <section class="sec"><div class="sec-head"><h2>Mechanism parameters</h2></div><div id="params"></div></section>
 
 </main>

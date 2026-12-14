@@ -48,7 +48,7 @@
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
-  const KIND = { "laptop asleep": "amber", "chain unreachable": "bad" };
+  const KIND = { "laptop asleep": "amber", "chain unreachable": "bad", "slow network": "amber" };
   const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
   const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
   const table = (heads, body) => el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, heads.map((h) => el("th", { class: h === "For" ? "n" : "" }, h)))), body));
@@ -75,12 +75,30 @@
     box.replaceChildren(el("p", { class: "muted", style: "margin-top:10px;font-size:.84rem" }, "Open sockets, counted every five minutes: " + WM.num(Number(s.latest.host_tcp) + Number(s.latest.host_udp)) + " on the laptop and " + sum(s.latest.services) + " in Wardmoth's three services at the last count; the most seen were " + WM.num(Number(s.most_host)) + " and " + Number(s.most_services) + ". Windows has " + WM.num(Number(s.ports)) + " outgoing ports."));
   }
 
+  const ms = (v) => (v == null ? "failed" : WM.num(Number(v)) + " ms");
+
+  function network(u) {
+    const n = u.network, banner = document.getElementById("network-state"), box = document.getElementById("network-log");
+    if (!n) return void (banner.replaceChildren(), box.replaceChildren());
+    banner.replaceChildren(...(n.slow_since_ms ? [el("div", { class: "callout", role: "status", style: "border-color:var(--amber)" },
+      el("span", { class: "badge amber" }, "slow network"), " since " + at(n.slow_since_ms) + " UTC. Name lookups or connections from the laptop are taking seconds, so feeds, downloads and chain calls lag.")] : []));
+    const parts = [el("h3", { style: "margin:18px 0 8px" }, "Slow network"),
+      el("p", { class: "muted" }, "Timed once a minute. The last, at " + at(n.latest.at_ms) + " UTC: name lookup " + ms(n.latest.dns_ms) + ", connection to the chain endpoint " + ms(n.latest.chain_ms) + ". Slow means a lookup of " + ms(n.slow_at.dns_ms) + " or more, or failed, or a connection of " + ms(n.slow_at.chain_ms) + " or more, " + Number(n.slow_at.samples) + " times in a row.")];
+    if (n.slow.length) {
+      const tb = el("tbody");
+      n.slow.slice().reverse().forEach((o) => tb.append(el("tr", {}, el("td", { class: "mono" }, at(o.from_ms)), el("td", { class: "mono" }, at(o.to_ms)), el("td", { class: "n" }, long(Number(o.seconds))))));
+      parts.push(table(["From (UTC)", "Until (UTC)", "For"], tb));
+    } else parts.push(el("p", { class: "muted" }, "No slow stretch recorded."));
+    box.replaceChildren(...parts);
+  }
+
   async function uptime() {
     const box = document.getElementById("uptime");
     try {
       const u = await api("/v1/uptime");
       chainState(u);
       chainLog(u);
+      network(u);
       sockets(u);
       document.getElementById("uptime-meta").textContent = u.up_fraction == null ? "" : "up " + WM.pct(Number(u.up_fraction), 1) + " since " + at(u.since_ms) + " UTC";
       if (!u.gaps.length) return box.replaceChildren(WM.empty("No gaps", "Nothing has stopped since the ledger began."));
