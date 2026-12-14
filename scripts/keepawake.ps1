@@ -19,8 +19,10 @@ New-Item -ItemType Directory -Force $home_ | Out-Null
 function Write-Log($m) { "$(Get-Date -Format s)  keepawake: $m" | Out-File -FilePath $log -Append -Encoding utf8 }
 
 function Get-Name($path) { if ($path) { ($path -split '\\')[-1] } else { 'an unnamed program' } }
+# The uptime log is public: it names Windows' own programs only. Others are named in the local log.
+function Get-PublicName($who) { if ($who -match '^(MoNotificationUx|MoUsoCoreWorker|TrustedInstaller|svchost|winlogon|SystemSettings|StartMenuExperienceHost)\.exe$') { $who } else { 'another program' } }
 
-# Events newer than $after, as @{when; cause}. Causes name programs, never users or folders: they are published.
+# Events newer than $after, as @{when; cause; program}. No user names or folders.
 function Get-PowerNotes([datetime]$after) {
   $events = Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{
     LogName = 'System'; StartTime = $after.AddMinutes(-5); Id = 1, 41, 42, 187, 1074, 6008
@@ -30,6 +32,7 @@ function Get-PowerNotes([datetime]$after) {
   foreach ($e in $events) {
     $msg = ($e.Message -replace '\s+', ' ')
     $cause = $null
+    $program = $null
     if ($e.Id -eq 187) {
       $data = ([xml]$e.ToXml()).Event.EventData.Data | Where-Object { $_.Name -eq 'ApiCallerName' }
       $asked = @{ who = (Get-Name $data.'#text'); when = $e.TimeCreated }
@@ -42,7 +45,8 @@ function Get-PowerNotes([datetime]$after) {
         'Hibernate from Sleep*' { 'it moved from sleep to hibernation after the time set in the power plan' }
         'Application API' {
           if ($asked -and ($e.TimeCreated - $asked.when).TotalSeconds -lt 60) {
-            if ($asked.who -eq 'StartMenuExperienceHost.exe') { 'Sleep was chosen in the Start menu' } else { "$($asked.who) asked for it" }
+            $program = $asked.who
+            if ($asked.who -eq 'StartMenuExperienceHost.exe') { 'Sleep was chosen in the Start menu' } else { "$(Get-PublicName $asked.who) asked for it" }
           } else { 'a program asked for it' }
         }
         default { 'see the reason' }
@@ -54,17 +58,17 @@ function Get-PowerNotes([datetime]$after) {
       $cause = "The laptop woke (Windows wake source: $source)."
     }
     elseif ($e.Id -eq 1074 -and $msg -match '^The process (.+?) \(.*?has initiated the (restart|shutdown|power off)') {
-      $who = Get-Name $Matches[1]; $what = $Matches[2]
+      $who = Get-Name $Matches[1]; $what = $Matches[2]; $program = $who
       $reason = if ($msg -match 'for the following reason: (.+?) Reason Code') { $Matches[1] } else { 'not given' }
       $by = switch -Regex ($who) {
         '^(MoNotificationUx|MoUsoCoreWorker|TrustedInstaller|svchost)\.exe$' { "Windows Update or the system ($who)" }
         '^StartMenuExperienceHost\.exe$' { 'someone, from the Start menu' }
-        default { $who }
+        default { Get-PublicName $who }
       }
       $cause = "A $what was started by $by (reason: $reason)."
     }
     elseif ($e.Id -eq 41 -or $e.Id -eq 6008) { $cause = 'The laptop had lost power or crashed, and has started again.' }
-    if ($cause -and $e.TimeCreated -gt $after) { @{ when = $e.TimeCreated; cause = $cause } }
+    if ($cause -and $e.TimeCreated -gt $after) { @{ when = $e.TimeCreated; cause = $cause; program = $program } }
   }
 }
 
@@ -102,7 +106,7 @@ while ($true) {
     ($notes | ForEach-Object { ConvertTo-Line $_ }) | & wsl.exe -e bash -c 'mkdir -p ~/.wardmoth/testnet/validator && cat >> ~/.wardmoth/testnet/validator/power.jsonl'
     if ($LASTEXITCODE -eq 0) {                    # otherwise they are tried again on the next pass
       $notes[-1].when.ToString('o') | Out-File -FilePath $mark -Encoding ascii
-      $notes | ForEach-Object { Write-Log "recorded: $($_.cause)" }
+      $notes | ForEach-Object { Write-Log "recorded: $($_.cause)$(if ($_.program) { " [$($_.program)]" })" }
     }
   }
   Start-Sleep -Seconds 60
