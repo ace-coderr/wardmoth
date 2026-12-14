@@ -14,6 +14,8 @@ function Write-Log($m) { "$(Get-Date -Format s)  $m" | Out-File -FilePath $log -
 $mutex = New-Object System.Threading.Mutex($false, 'Local\wardmoth-autostart')
 if (-not $mutex.WaitOne(0)) { exit 0 }
 Write-Log 'autostart running'
+# Holds off idle sleep while the supervisor runs, and logs sleep and wake. A second copy exits at once.
+Start-Process -WindowStyle Hidden powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',('"{0}"' -f (Join-Path $PSScriptRoot 'keepawake.ps1'))
 
 if (-not (Test-Path (Join-Path $pages '.git'))) {
   & git -C $repo fetch origin gh-pages 2>$null

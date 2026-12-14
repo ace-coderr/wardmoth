@@ -81,11 +81,18 @@ healthy() {  # name
   esac
 }
 
+keep_awake() {  # hosted on Windows through WSL: hold off idle sleep and log sleep and wake (scripts/keepawake.ps1)
+  local ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+  [ -x "$ps" ] || return 0
+  "$ps" -NoProfile -Command "Start-Process -WindowStyle Hidden powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"$(wslpath -w "$REPO_ROOT/scripts/keepawake.ps1")\"'" > /dev/null 2>&1 < /dev/null
+}
+
 supervise() {
-  local name
+  local name round=0
   declare -A fails since
   echo "$(date '+%F %T') supervising netuid $NETUID on $EXT_IP"
   while true; do
+    if [ $(( round++ % 20 )) -eq 0 ]; then keep_awake; fi      # every 10 minutes; a second copy exits at once
     for name in "${SERVICES[@]}"; do
       if ! alive "$name"; then
         "start_$name"; since[$name]=$(date +%s); fails[$name]=0

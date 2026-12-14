@@ -1,5 +1,7 @@
 [
- {"at": "2026-12-13T10:16:00Z", "cause": "The laptop running the validator and miners rebooted. Services came back by themselves."},
- {"at": "2026-12-13T12:16:00Z", "cause": "The laptop went to sleep and stayed asleep. No server: the whole testnet deployment runs on it."},
- {"at": "2026-12-13T15:16:00Z", "cause": "Still the same sleep, after a wake of 17 seconds."}
+ {"at": "2026-12-13T10:16:00Z", "cause": "The laptop running the validator and miners was restarted from the Start menu. Services came back by themselves."},
+ {"at": "2026-12-13T12:16:00Z", "cause": "The lid was closed, or a power or sleep button pressed, and the laptop went to sleep. No server: the whole testnet deployment runs on it."},
+ {"at": "2026-12-13T15:17:00Z", "cause": "Still the same sleep: after a few seconds awake it moved to hibernation."},
+ {"at": "2026-12-14T02:17:00Z", "cause": "The validator could not reach the testnet chain, exited as it started and was started again every 30 seconds."},
+ {"at": "2026-12-14T02:47:00Z", "cause": "The validator could not reach the testnet chain, exited as it started and was started again every 30 seconds, until the laptop slept."}
 ]

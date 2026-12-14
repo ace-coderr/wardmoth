@@ -1,5 +1,8 @@
 """Running on a laptop: one process for the miners, and a validator that survives stops, sleep and hangs."""
+import threading
 from types import SimpleNamespace
+
+import pytest
 
 from subnet.miner import host
 from subnet.protocol.ledger import Ledger, verify_chain
@@ -62,3 +65,25 @@ def test_a_backlog_after_a_pause_is_not_fired_all_at_once(tmp_path):
     assert v.take_due(now, 0) == []
     left = v.store.one("SELECT COUNT(*) c FROM schedule WHERE done=0")["c"]
     assert left == 50 - (main.MAX_OPEN - 1)
+
+
+def test_an_unreachable_chain_does_not_stop_the_validator(tmp_path, monkeypatch):
+    def down(endpoint):
+        raise ConnectionError("no handshake")
+
+    monkeypatch.setattr(main.bt, "Subtensor", down)
+    v = validator(tmp_path)
+    v.cfg, v.hotkey, v.peers = SimpleNamespace(endpoint="test", netuid=705), "me", []
+    v._sub, v._sub_lock = None, threading.Lock()
+    with pytest.raises(ConnectionError):                 # never connected: nobody to ask, so fail as before
+        v.first_peers()
+    v.store.put("network", {"owner_uid": 0, "neurons": [
+        {"uid": 2, "hotkey": "miner", "coldkey": "c", "axon": "10.0.0.1:8201", "validator_permit": False, "stake": 0.0},
+        {"uid": 1, "hotkey": "me", "coldkey": "c", "axon": None, "validator_permit": True, "stake": 1.0}]})
+    v.first_peers()
+    assert [p.hotkey for p in v.miners()] == ["miner"]
+    with pytest.raises(ConnectionError):                 # and the next chain call tries again
+        v.chain()
+    monkeypatch.setattr(main.bt, "Subtensor", lambda endpoint: "connected")
+    assert v.chain() == "connected"
+
