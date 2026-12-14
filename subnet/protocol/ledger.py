@@ -88,12 +88,20 @@ class Ledger:
             raise ValueError(f"unknown ledger kind {kind}")
         canonical_json(body)  # validates: no floats, string keys
         with self._lock:
-            seq, prev = self._head()
-            seq += 1
-            ts = ts_ns if ts_ns is not None else time.time_ns()
-            h = entry_hash(seq, kind, ts, prev, body)
-            self._db.execute("INSERT INTO ledger(seq, kind, ts_ns, prev, hash, body) VALUES (?,?,?,?,?,?)",
-                             (seq, kind, ts, prev, h, canonical_json(body).decode("utf-8")))
+            # Take the file's write lock before reading the head, so a second process that appends
+            # (two validators started by mistake) waits instead of claiming the same place.
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                seq, prev = self._head()
+                seq += 1
+                ts = ts_ns if ts_ns is not None else time.time_ns()
+                h = entry_hash(seq, kind, ts, prev, body)
+                self._db.execute("INSERT INTO ledger(seq, kind, ts_ns, prev, hash, body) VALUES (?,?,?,?,?,?)",
+                                 (seq, kind, ts, prev, h, canonical_json(body).decode("utf-8")))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
             return Entry(seq, kind, ts, prev, body, h)
 
     def entries(self, start: int = 0, limit: Optional[int] = None) -> Iterator[Entry]:

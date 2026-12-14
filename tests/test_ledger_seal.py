@@ -1,4 +1,5 @@
 """Answers to a challenge that is still open are not published, so they cannot be copied."""
+import threading
 import time
 
 import pytest
@@ -64,3 +65,25 @@ def test_reads_from_other_threads_never_make_an_append_reuse_a_sequence_number(t
             t.join()
     assert not errors and ledger.head()[0] == 2499
     assert [e.seq for e in ledger.entries()] == list(range(2500)) and len(list(ledger.entries(5, 1200))) == 1200
+
+
+def test_two_writers_on_one_file_never_claim_the_same_place(tmp_path):
+    """Two processes would each open the file themselves; two Ledger objects do the same."""
+    a, b = Ledger(tmp_path / "ledger.sqlite"), Ledger(tmp_path / "ledger.sqlite")
+    errors: list = []
+
+    def write(ledger, who):
+        try:
+            for i in range(150):
+                ledger.append("void", {"challenge_id": f"{who}-{i}", "reason": "test"})
+        except Exception as e:                      # surfaced by the assertion below
+            errors.append(e)
+
+    threads = [threading.Thread(target=write, args=(x, n)) for n, x in enumerate((a, b))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    report = verify_chain(a.entries(), check_signatures=False)
+    assert report.ok and report.head_seq == 299
