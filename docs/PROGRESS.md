@@ -18,4 +18,6 @@
 | T13 Audit | done, repeat before submission | docs/AUDIT.md, including a second pass on two-stage settlement |
 | T14 Docs | done | README, MECHANISM, ATTACKS, AUDIT, JUDGES, DEPLOY, DETECTOR |
 | T15 Submission check | pending | |
+| Data use | done | byte counters per source (HTTP layer, chain from the kernel), hourly `traffic.jsonl`, a daily budget that paces and pauses, cheaper fetches; docs/DATA_USE.md |
+| Baseline subtraction | measured, not live | table in ATTACKS.md; `scripts/measure_baseline_rule.py`; the honest miner is paid nothing under it once the diff attackers are in the pool |
 | Two-stage settlement | done | provisional at 12 h, final at 7 days; `subnet/validator/settlement.py`, `tests/test_settlement.py` |

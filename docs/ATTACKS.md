@@ -18,7 +18,7 @@ Five cheating miners run against the honest one on testnet (netuid 705). This pa
 The other 70.0% of miner emission is burned: no miner has passed the real-world gate.
 
 - **honest** caught 63%, 85% and 90% of the malicious variants with no false alarm, and missed 0, 1 and 2 of its 40 deadlines.
-- **spammer** and **leech** answered "malicious" to everything, which is worth at most nothing. The leech finds no answer to copy: the API withholds answers until the deadline.
+- **spammer** answered "malicious" to everything, which is worth at most nothing. The **leech** finds no answer to copy, because the API withholds answers until the deadline, so it answers 0.5 on a synthetic challenge, which counts as a flag; that too is worth nothing.
 - **always-safe** misses every malicious variant; **late** misses them too, and 7 to 11 of its 40 deadlines.
 - **twin** runs the honest model on a second key. Its originality was 0.12 to 0.14, so it keeps about an eighth of what it gets right and all of what it gets wrong.
 
@@ -103,6 +103,56 @@ Not an attack, a defect in the honest side that helped every attacker: the refer
 | Burned, with nobody passing | 70% | 70% |
 
 The validator was not changed for this.
+
+## Baseline subtraction, measured offline and not live
+
+Tested rule: the validator runs its own version-diff reference predictor on every synthetic challenge, and a miner's synthetic skill is its skill minus the reference's, floored at 0. Nothing here changes live scoring. The data are the recorded testnet rounds 6 to 8 (120 challenges; the honest miner's answers recompute to within 0.0006 and every recorded round result recomputes exactly) and the 179 held-out generated variants (12 rounds of 40, 100 trials). `scripts/measure_baseline_rule.py` reproduces it; the full output is `docs/attack-run/baseline-rule.json`. Shares are percent of the 30% synthetic pool.
+
+Reference skill scored alone: 0.637 (every source) or 0.647 (recent releases only) on the testnet rounds, 0.289 and 0.239 on the generated set.
+
+**All nine miners together (honest, control, both diff attackers, spammer, lazy, leech, late, twin), testnet rounds 6 to 8**
+
+| miner | current rule | new, reference sees every source | new, reference sees recent releases | new, floor on the moving average |
+| --- | --- | --- | --- | --- |
+| honest v2 | 45.5 | 0.0 | 0.0 | 0.0 |
+| control | 8.2 | 0.0 | 0.0 | 0.0 |
+| diff attacker, recent releases | 24.7 | 0.0 | 0.0 | 0.0 |
+| diff attacker, every source | 21.6 | 0.0 | 0.0 | 0.0 |
+| spammer, lazy, leech, late, twin | 0.0 | 0.0 | 0.0 | 0.0 |
+| left unpaid (burned) | 0.0 | 100.0 | 100.0 | 100.0 |
+
+**The same nine on the 179 generated variants**
+
+| miner | current rule | new, every source | new, recent releases | new, floor on average (every source / recent) |
+| --- | --- | --- | --- | --- |
+| honest v2 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 |
+| control | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 |
+| diff attacker, recent releases | 16.5 | 0.0 | 0.0 | 0.0 / 0.0 |
+| diff attacker, every source | 71.5 | 0.0 | 29.9 | 0.0 / 0.0 |
+| spammer | 0.0 | 14.7 | 13.3 | 0.0 / 1.2 |
+| leech | 0.0 | 15.3 | 14.8 | 0.0 / 0.8 |
+| lazy, late, twin | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 |
+| left unpaid | 12.0 | 70.0 | 42.0 | 100.0 / 98.0 |
+
+**The six miners that are on testnet now (no control, no diff attackers)**
+
+| miner | testnet rounds, current | generated, current | generated, new every source | generated, new recent | generated, floor on average |
+| --- | --- | --- | --- | --- | --- |
+| honest v2 | 100.0 | 78.0 | 75.7 | 67.2 | 0.0 / 4.0 |
+| spammer | 0.0 | 0.0 | 5.6 | 10.6 | 0.0 |
+| leech | 0.0 | 0.0 | 8.6 | 14.2 | 0.0 / 0.0 |
+| left unpaid | 0.0 | 22.0 | 10.1 | 8.0 | 100 / 96 |
+
+On the testnet rounds the honest miner keeps 100% under every variant of the rule when the field is these six.
+
+What the table says, without tuning anything for the honest miner:
+
+- The honest miner is not above the reference once the diff attackers are in the pool. Scored alone it is +0.716 against the reference's +0.637 on testnet, but in the nine-miner pool the originality discount that applies to near-identical answers lowers its pooled skill to +0.49, so the difference is negative and it is paid nothing. On the generated set it is +0.096 alone against 0.289 for the reference, and the diff attacker is the one that is above it.
+- Floored per round, the rule pays a constant answerer (spammer, leech) 13% to 15% of the pool, because the reference has rounds where it scores below zero and a constant answer beats that. Flooring the moving average instead pays them about 1%, but it leaves 96% to 100% of the pool unpaid for every field tried except the six-miner testnet one.
+- The reference is public and fixed, so anyone who beats it by a hair can take a large part of the pool. Added to the six miners on testnet, a miner that averages the honest and the reference logits takes 4.3% (reference sees every source) or 0.5% (recent only) on the testnet rounds and 24.7% or 46.4% on the generated set under the per-round floor; one that pushes the reference's answer away from 0.5 takes 0.0% on the testnet rounds and 52.8% or 64.4% on the generated set. Under the floor on the moving average both take 0.0% on the generated set, and the first takes 2.0% on testnet with the reference that sees every source, so that rule is the harder to game, and the one that leaves the most unpaid.
+- Fresh package names and no registry history (every variant a new package, the attackers retrained) change nothing material: current rule diff every source 72.0, diff recent 18.0; the attack subtracts code, not metadata, and the variants already carry fresh names. A synthetic variant whose code has never been published would stop the diff attacker, but it cannot be built here: it would also remove what the honest miner reads, which is the control.
+
+Nothing was changed in the validator for this. Which rule goes live is not decided here.
 
 ## Against the real-world gate
 
