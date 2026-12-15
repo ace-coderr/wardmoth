@@ -31,6 +31,8 @@ from typing import Callable, Optional
 
 import httpx
 
+from subnet import traffic
+
 from feeds.download import UnsafeArchive, fetch
 from subnet.protocol.ledger import Ledger
 from subnet.protocol.models import Release, sealed_commitment
@@ -59,7 +61,7 @@ class Source:
         self.public, self.private = catalog.load(private_catalog)
         self.private_share = private_share if self.private else 0.0
         self.rng = rng or random.SystemRandom()
-        self.client = client or httpx.Client(follow_redirects=False)
+        self.client = client or traffic.client("synthetic", follow_redirects=False)
         self.bases: deque[Release] = deque(maxlen=300)
         self.deck: list[int] = []
         self.seed = store.get("synthetic_seed")

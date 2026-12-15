@@ -27,6 +27,8 @@ from typing import Optional
 
 import httpx
 
+from subnet import traffic
+
 from feeds.registry import NPM_REGISTRY, UA, npm_path
 from .osv import AdvisoryStore, parse_ts, to_ns
 
@@ -48,7 +50,7 @@ class Label:
 
 def npm_takedown_ns(name: str, client: Optional[httpx.Client] = None) -> Optional[int]:
     """Time npm security replaced the package with a holding package, if it did."""
-    client = client or httpx.Client(timeout=20)
+    client = client or traffic.client(timeout=20)
     r = client.get(f"{NPM_REGISTRY}/{npm_path(name)}", headers=UA)
     if r.status_code == 404:
         return None
@@ -80,7 +82,7 @@ class Labeler:
     def __init__(self, store: AdvisoryStore, maturity_s: float, client: Optional[httpx.Client] = None):
         self.store = store
         self.maturity_s = maturity_s
-        self.client = client or httpx.Client(timeout=20)
+        self.client = client or traffic.client(timeout=20)
 
     def label(self, *, ecosystem: str, name: str, version: str, published_ns: int, now_ns: int) -> Label:
         advs = self.store.lookup(ecosystem, name, version)

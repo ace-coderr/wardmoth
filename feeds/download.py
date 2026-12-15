@@ -35,6 +35,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from subnet import traffic
+
 ALLOWED_HOSTS = {"registry.npmjs.org", "files.pythonhosted.org"}
 
 
@@ -71,7 +73,7 @@ def fetch(url: str, integrity: Optional[str], caps: Caps = DEFAULT_CAPS,
     if u.scheme != "https" or u.hostname not in ALLOWED_HOSTS or u.username or u.password or (u.port not in (None, 443)):
         raise UnsafeArchive(f"refusing download from {u.hostname!r}")
     own = client is None
-    client = client or httpx.Client(follow_redirects=False)
+    client = client or traffic.client(follow_redirects=False)
     try:
         with client.stream("GET", url, timeout=caps.timeout_s,
                            headers={"User-Agent": "wardmoth-static-analysis/0.1"}) as r:
@@ -97,7 +99,7 @@ def fetch_artifact(url: str, sha256: str, caps: Caps = DEFAULT_CAPS, client: Opt
     """A synthetic artifact from the validator that challenged us: plain HTTP to its own address,
     no redirects, a small cap, and the hash the signed challenge names."""
     own = client is None
-    client = client or httpx.Client(follow_redirects=False)
+    client = client or traffic.client(follow_redirects=False)
     try:
         with client.stream("GET", url, timeout=caps.timeout_s) as r:
             if r.status_code != 200:

@@ -21,6 +21,8 @@ from typing import Iterable, Optional
 
 import httpx
 
+from subnet import traffic
+
 log = logging.getLogger("wardmoth.groundtruth")
 
 OSV_BUCKET = "https://osv-vulnerabilities.storage.googleapis.com"
@@ -147,25 +149,59 @@ class AdvisoryStore:
         return self._db.execute("SELECT COUNT(*) FROM advisory").fetchone()[0]
 
 
+FIRST_RANGE = 32 * 1024     # the list is newest first, so the first 32 KB almost always reaches the last cursor
+
+
+def modified_rows(client: httpx.Client, eco: str, cur: int, etag: Optional[str]) -> tuple[Optional[list[tuple[int, str]]], Optional[str]]:
+    """Rows of ``modified_id.csv`` newer than ``cur``, newest first (``None`` if the list has not changed), and its ETag.
+
+    The whole list is about 9 MB for npm, so this asks for its first 32 KB with the last ETag, and asks for
+    four times as much only if that did not reach a row at or before ``cur``."""
+    url = f"{OSV_BUCKET}/{eco}/modified_id.csv"
+    size = FIRST_RANGE
+    while True:
+        headers = {**UA, "Range": f"bytes=0-{size - 1}"}
+        if size == FIRST_RANGE and etag:
+            headers["If-None-Match"] = etag
+        r = client.get(url, headers=headers)
+        if r.status_code == 304:
+            return None, etag
+        r.raise_for_status()
+        total = r.headers.get("content-range", "").rpartition("/")[2]
+        lines = r.text.splitlines()
+        partial = r.status_code == 206 and total.isdigit() and len(r.content) < int(total)
+        if partial:
+            lines = lines[:-1]            # the last line is cut off
+        rows, reached = [], not partial
+        for row in csv.reader(lines):
+            if len(row) != 2:
+                continue
+            ns = to_ns(parse_ts(row[0]))
+            if ns <= cur:
+                reached = True
+                break
+            rows.append((ns, row[1]))
+        if reached:
+            return rows, r.headers.get("etag") if size == FIRST_RANGE else None
+        size *= 4
+
+
 def sync(store: AdvisoryStore, client: Optional[httpx.Client] = None, *, lookback_hours: float = 48,
          max_fetch: int = 5000) -> dict[str, int]:
     """Pull MAL- advisories modified since the last cursor (or a lookback window)."""
-    client = client or httpx.Client(timeout=60)
+    client = client or traffic.client(timeout=60)
     stats = {}
+    etags = store.__dict__.setdefault("etags", {})
     for eco in ECOSYSTEMS:
         cur = store.cursor(eco)
         if cur is None:
             cur = to_ns(datetime.now(timezone.utc) - timedelta(hours=lookback_hours))
-        r = client.get(f"{OSV_BUCKET}/{eco}/modified_id.csv", headers=UA)
-        r.raise_for_status()
+        rows, etag = modified_rows(client, eco, cur, etags.get(eco))
+        if rows is None:
+            stats[eco] = 0
+            continue
         newest, fetched = cur, 0
-        for row in csv.reader(io.StringIO(r.text)):
-            if len(row) != 2:
-                continue
-            ts, vid = row
-            ns = to_ns(parse_ts(ts))
-            if ns <= cur:
-                break  # file is sorted newest first
+        for ns, vid in rows:
             newest = max(newest, ns)
             if not vid.startswith("MAL-") or fetched >= max_fetch:
                 continue
@@ -176,6 +212,7 @@ def sync(store: AdvisoryStore, client: Optional[httpx.Client] = None, *, lookbac
             store.upsert(parse_advisory(d.json()))
             fetched += 1
         store.set_cursor(eco, newest)
+        etags[eco] = etag          # only now: a failed fetch above must be tried again, not answered "unchanged"
         stats[eco] = fetched
         log.info("osv sync %s: %d MAL advisories", eco, fetched)
     return stats
@@ -183,7 +220,7 @@ def sync(store: AdvisoryStore, client: Optional[httpx.Client] = None, *, lookbac
 
 def query_api(eco: str, name: str, version: str, client: Optional[httpx.Client] = None) -> list[Advisory]:
     """Point lookup against api.osv.dev (fallback when the local index lags)."""
-    client = client or httpx.Client(timeout=30)
+    client = client or traffic.client(timeout=30)
     r = client.post(OSV_API, json={"package": {"name": name, "ecosystem": eco}, "version": version}, headers=UA)
     r.raise_for_status()
     out = []

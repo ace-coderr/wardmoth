@@ -1,0 +1,55 @@
+{
+ "names": 60,
+ "changes_page_300_bytes": 5521,
+ "full": {
+  "mean": 204231,
+  "median": 45506,
+  "p90": 638974,
+  "max": 3175400,
+  "total": 12253866
+ },
+ "abbreviated": {
+  "mean": 118686,
+  "median": 34230,
+  "p90": 453175,
+  "max": 1204172,
+  "total": 7121137
+ },
+ "one_version": {
+  "mean": 2257,
+  "median": 2019,
+  "p90": 3134,
+  "max": 8208,
+  "total": 135441
+ },
+ "agreement": {
+  "version": 30,
+  "version_last_key": 60,
+  "count": 60,
+  "first_publish": 60,
+  "modified_within_10min": 53,
+  "manifest": 60,
+  "n": 60
+ },
+ "osv_modified_csv": {
+  "full_get_wire_bytes": 8902606,
+  "full_text_bytes": 8901656,
+  "range_32k_wire_bytes": 33776,
+  "range_status": 206,
+  "conditional_status": 304,
+  "conditional_wire_bytes": 523,
+  "etag": true
+ },
+ "revision": {
+  "rows_in_page": 142,
+  "names_checked": 141,
+  "new_packages": 3,
+  "new_package_revisions": [
+   1,
+   1,
+   2
+  ],
+  "updates": 138,
+  "update_revisions_below_5": 7
+ }
+}
