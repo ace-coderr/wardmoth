@@ -92,7 +92,7 @@
     box.replaceChildren(...parts);
   }
 
-  const SOURCE = { npm_changes: "npm changes feed", npm_documents: "npm package documents", npm_tarballs: "npm package files", npm_documents_synthetic: "npm documents for synthetic sources", npm_tarballs_synthetic: "npm files for synthetic sources", pypi: "PyPI",
+  const SOURCE = { npm_changes: "npm changes feed", npm_documents: "npm package documents", npm_tarballs: "npm package files", npm_documents_synthetic: "npm documents for synthetic sources", npm_tarballs_synthetic: "npm files for synthetic sources", osv_synthetic: "OSV for synthetic sources", npm_changes_synthetic: "npm changes feed for synthetic sources", pypi: "PyPI",
     osv: "OSV advisories", chain: "chain", miners: "miners (on this machine)", api_clients: "this site's visitors", other: "other" };
   function size(b) { b = Number(b) || 0; return b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? (b / 1e3).toFixed(0) + " kB" : b + " B"; }
 
