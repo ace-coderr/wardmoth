@@ -132,3 +132,13 @@ def test_uptime_names_a_slow_network_apart_from_sleep_and_chain_outages(tmp_path
     gap, = u["gaps"]
     assert {p["kind"]: p["seconds"] for p in gap["parts"]} == {"slow network": 180, "not recorded": 420}
     assert u["network"]["latest"]["chain_ms"] is None and u["network"]["slow_since_ms"] is None
+
+
+def test_nothing_is_exported_while_publishing_is_on_hold(tmp_path, monkeypatch):
+    hold = tmp_path / "hold-publishing"
+    monkeypatch.setattr(snap, "HOLD", hold)
+    monkeypatch.setattr(snap, "export", lambda *a, **k: {"block": 1, "ledger_seq": 1, "counts": {}})
+    monkeypatch.setattr("sys.argv", ["export_snapshot", "--out", str(tmp_path / "site")])
+    assert snap.main() == 0
+    hold.write_text("")
+    assert snap.main() == 3

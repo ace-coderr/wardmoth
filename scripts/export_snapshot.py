@@ -18,6 +18,7 @@ from pathlib import Path
 import httpx
 
 REPO = Path(__file__).resolve().parents[1]
+HOLD = REPO / ".git" / "hold-publishing"       # while this file exists, nothing is exported or pushed
 FRESH_S = 600
 FEED_ITEMS, LEDGER_ENTRIES, ROUNDS = 40, 200, 200
 SITE = (".html", ".js", ".css", ".png", ".ico", ".svg", ".webmanifest", ".json", ".txt")
@@ -99,6 +100,9 @@ def main() -> int:
     ap.add_argument("--api", default="http://127.0.0.1:8001")
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
+    if HOLD.exists():
+        print("publishing is on hold: remove", HOLD.name, "to resume")
+        return 3
     meta = export(a.api.rstrip("/"), a.out)
     if not meta:
         return 3
