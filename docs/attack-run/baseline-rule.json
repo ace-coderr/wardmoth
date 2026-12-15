@@ -1,0 +1,682 @@
+{
+ "measured": "offline, on recorded and generated variants; live scoring is unchanged",
+ "at": "2026-12-15 22:33 UTC",
+ "rule under test": "a miner's skill in a round minus the reference's score on the same challenges, floored at 0",
+ "shares are of": "the synthetic pool (30% of miner emission); what no miner is paid is burned",
+ "testnet sources indexed": 366,
+ "testnet sources no longer obtainable": 0,
+ "testnet rounds 6-8": {
+  "current": {
+   "control": 0.082,
+   "diff, every source": 0.216,
+   "diff, recent releases": 0.247,
+   "honest v2": 0.455,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: every source": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: every source, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: recent releases": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: recent releases, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "skills": {
+   "honest v2": 0.491,
+   "control": 0.163,
+   "diff, recent releases": 0.358,
+   "diff, every source": 0.341,
+   "spammer": -0.068,
+   "lazy": -3.28,
+   "leech": -0.002,
+   "late": -2.528,
+   "twin": -0.066
+  },
+  "skills scored alone": {
+   "honest v2": 0.716,
+   "control": 0.765,
+   "diff, recent releases": 0.647,
+   "diff, every source": 0.637,
+   "spammer": -0.068,
+   "lazy": -3.28,
+   "leech": -0.001,
+   "late": -2.528,
+   "twin": 0.711
+  },
+  "reference skill": {
+   "diff, every source": 0.637,
+   "diff, recent releases": 0.647
+  },
+  "honest answers, offline against recorded: mean difference": 0.0006,
+  "challenges": 120,
+  "recorded round results recomputed, largest difference": 0.0
+ },
+ "offline set": {
+  "current": {
+   "control": 0.0,
+   "diff, every source": 0.715,
+   "diff, recent releases": 0.165,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: every source": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.153,
+   "spammer": 0.147,
+   "twin": 0.0
+  },
+  "above reference: every source, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: recent releases": {
+   "control": 0.0,
+   "diff, every source": 0.299,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.148,
+   "spammer": 0.133,
+   "twin": 0.0
+  },
+  "above reference: recent releases, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.008,
+   "spammer": 0.012,
+   "twin": 0.0
+  },
+  "skills": {
+   "honest v2": -0.212,
+   "control": -0.214,
+   "diff, recent releases": -0.0,
+   "diff, every source": 0.049,
+   "spammer": -0.077,
+   "lazy": -3.418,
+   "leech": -0.028,
+   "late": -2.761,
+   "twin": -0.444
+  },
+  "skills scored alone": {
+   "honest v2": 0.096,
+   "control": 0.097,
+   "diff, recent releases": 0.239,
+   "diff, every source": 0.289,
+   "spammer": -0.077,
+   "lazy": -3.418,
+   "leech": -0.013,
+   "late": -2.761,
+   "twin": 0.094
+  },
+  "reference skill": {
+   "diff, every source": 0.289,
+   "diff, recent releases": 0.239
+  },
+  "variants": 179
+ },
+ "offline set, every variant a new package": {
+  "current": {
+   "control": 0.0,
+   "diff, every source": 0.72,
+   "diff, recent releases": 0.18,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: every source": {
+   "control": 0.017,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.123,
+   "spammer": 0.14,
+   "twin": 0.0
+  },
+  "above reference: every source, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.0,
+   "spammer": 0.0,
+   "twin": 0.0
+  },
+  "above reference: recent releases": {
+   "control": 0.002,
+   "diff, every source": 0.301,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.145,
+   "spammer": 0.132,
+   "twin": 0.0
+  },
+  "above reference: recent releases, floor on the average": {
+   "control": 0.0,
+   "diff, every source": 0.0,
+   "diff, recent releases": 0.0,
+   "honest v2": 0.0,
+   "late": 0.0,
+   "lazy": 0.0,
+   "leech": 0.008,
+   "spammer": 0.012,
+   "twin": 0.0
+  },
+  "skills": {
+   "honest v2": -0.217,
+   "control": -0.207,
+   "diff, recent releases": 0.007,
+   "diff, every source": 0.055,
+   "spammer": -0.077,
+   "lazy": -3.418,
+   "leech": -0.028,
+   "late": -2.761,
+   "twin": -0.45
+  },
+  "skills scored alone": {
+   "honest v2": 0.087,
+   "control": 0.095,
+   "diff, recent releases": 0.235,
+   "diff, every source": 0.283,
+   "spammer": -0.077,
+   "lazy": -3.418,
+   "leech": -0.013,
+   "late": -2.761,
+   "twin": 0.085
+  },
+  "reference skill": {
+   "diff, every source": 0.283,
+   "diff, recent releases": 0.235
+  },
+  "variants": 179
+ },
+ "without the control and the diff attackers (the field on testnet now)": {
+  "testnet rounds 6-8": {
+   "current": {
+    "honest v2": 1.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: every source": {
+    "honest v2": 1.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: every source, floor on the average": {
+    "honest v2": 1.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: recent releases": {
+    "honest v2": 1.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: recent releases, floor on the average": {
+    "honest v2": 1.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "skills": {
+    "honest v2": 0.716,
+    "spammer": -0.068,
+    "lazy": -3.28,
+    "leech": -0.002,
+    "late": -2.528,
+    "twin": -0.042
+   },
+   "skills scored alone": {
+    "honest v2": 0.716,
+    "spammer": -0.068,
+    "lazy": -3.28,
+    "leech": -0.001,
+    "late": -2.528,
+    "twin": 0.711
+   },
+   "reference skill": {
+    "diff, every source": 0.637,
+    "diff, recent releases": 0.647
+   },
+   "honest answers, offline against recorded: mean difference": 0.0006,
+   "challenges": 120,
+   "recorded round results recomputed, largest difference": 0.0
+  },
+  "offline set": {
+   "current": {
+    "honest v2": 0.78,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: every source": {
+    "honest v2": 0.757,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.086,
+    "spammer": 0.056,
+    "twin": 0.0
+   },
+   "above reference: every source, floor on the average": {
+    "honest v2": 0.0,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "above reference: recent releases": {
+    "honest v2": 0.672,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.142,
+    "spammer": 0.106,
+    "twin": 0.0
+   },
+   "above reference: recent releases, floor on the average": {
+    "honest v2": 0.04,
+    "late": 0.0,
+    "lazy": 0.0,
+    "leech": 0.0,
+    "spammer": 0.0,
+    "twin": 0.0
+   },
+   "skills": {
+    "honest v2": 0.125,
+    "spammer": -0.083,
+    "lazy": -3.327,
+    "leech": -0.019,
+    "late": -2.695,
+    "twin": -0.362
+   },
+   "skills scored alone": {
+    "honest v2": 0.125,
+    "spammer": -0.083,
+    "lazy": -3.327,
+    "leech": -0.015,
+    "late": -2.695,
+    "twin": 0.122
+   },
+   "reference skill": {
+    "diff, every source": 0.304,
+    "diff, recent releases": 0.254
+   },
+   "variants": 179
+  }
+ },
+ "one more miner added to the field on testnet now": {
+  "reference and honest, averaged": {
+   "testnet rounds 6-8": {
+    "current": {
+     "honest v2": 0.537,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.463,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source": {
+     "honest v2": 0.957,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.043,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source, floor on the average": {
+     "honest v2": 0.98,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.02,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases": {
+     "honest v2": 0.995,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.005,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases, floor on the average": {
+     "honest v2": 0.91,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "skills": {
+     "honest v2": 0.651,
+     "spammer": -0.068,
+     "lazy": -3.28,
+     "leech": -0.002,
+     "late": -2.528,
+     "twin": -0.043,
+     "reference and honest, averaged": 0.608
+    },
+    "skills scored alone": {
+     "honest v2": 0.716,
+     "spammer": -0.068,
+     "lazy": -3.28,
+     "leech": -0.001,
+     "late": -2.528,
+     "twin": 0.711,
+     "reference and honest, averaged": 0.768
+    },
+    "reference skill": {
+     "diff, every source": 0.637,
+     "diff, recent releases": 0.647
+    },
+    "honest answers, offline against recorded: mean difference": 0.0006,
+    "challenges": 120,
+    "recorded round results recomputed, largest difference": 0.0
+   },
+   "offline set": {
+    "current": {
+     "honest v2": 0.038,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.942,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source": {
+     "honest v2": 0.075,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.184,
+     "reference and honest, averaged": 0.247,
+     "spammer": 0.134,
+     "twin": 0.0
+    },
+    "above reference: every source, floor on the average": {
+     "honest v2": 0.0,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases": {
+     "honest v2": 0.11,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.184,
+     "reference and honest, averaged": 0.464,
+     "spammer": 0.162,
+     "twin": 0.0
+    },
+    "above reference: recent releases, floor on the average": {
+     "honest v2": 0.0,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference and honest, averaged": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "skills": {
+     "honest v2": -0.034,
+     "spammer": -0.08,
+     "lazy": -3.364,
+     "leech": -0.021,
+     "late": -2.71,
+     "twin": -0.443,
+     "reference and honest, averaged": 0.168
+    },
+    "skills scored alone": {
+     "honest v2": 0.102,
+     "spammer": -0.08,
+     "lazy": -3.364,
+     "leech": -0.014,
+     "late": -2.71,
+     "twin": 0.099,
+     "reference and honest, averaged": 0.267
+    },
+    "reference skill": {
+     "diff, every source": 0.293,
+     "diff, recent releases": 0.243
+    },
+    "variants": 179
+   }
+  },
+  "reference, pushed away from 0.5": {
+   "testnet rounds 6-8": {
+    "current": {
+     "honest v2": 0.658,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.342,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source": {
+     "honest v2": 0.63,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source, floor on the average": {
+     "honest v2": 0.07,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases": {
+     "honest v2": 0.39,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases, floor on the average": {
+     "honest v2": 0.0,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "skills": {
+     "honest v2": 0.591,
+     "spammer": -0.068,
+     "lazy": -3.28,
+     "leech": -0.002,
+     "late": -2.528,
+     "twin": -0.052,
+     "reference, pushed away from 0.5": 0.435
+    },
+    "skills scored alone": {
+     "honest v2": 0.716,
+     "spammer": -0.068,
+     "lazy": -3.28,
+     "leech": -0.001,
+     "late": -2.528,
+     "twin": 0.711,
+     "reference, pushed away from 0.5": 0.782
+    },
+    "reference skill": {
+     "diff, every source": 0.637,
+     "diff, recent releases": 0.647
+    },
+    "honest answers, offline against recorded: mean difference": 0.0006,
+    "challenges": 120,
+    "recorded round results recomputed, largest difference": 0.0
+   },
+   "offline set": {
+    "current": {
+     "honest v2": 0.066,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.854,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: every source": {
+     "honest v2": 0.11,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.144,
+     "reference, pushed away from 0.5": 0.528,
+     "spammer": 0.097,
+     "twin": 0.0
+    },
+    "above reference: every source, floor on the average": {
+     "honest v2": 0.0,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "above reference: recent releases": {
+     "honest v2": 0.058,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.162,
+     "reference, pushed away from 0.5": 0.644,
+     "spammer": 0.115,
+     "twin": 0.0
+    },
+    "above reference: recent releases, floor on the average": {
+     "honest v2": 0.0,
+     "late": 0.0,
+     "lazy": 0.0,
+     "leech": 0.0,
+     "reference, pushed away from 0.5": 0.0,
+     "spammer": 0.0,
+     "twin": 0.0
+    },
+    "skills": {
+     "honest v2": -0.021,
+     "spammer": -0.08,
+     "lazy": -3.364,
+     "leech": -0.019,
+     "late": -2.71,
+     "twin": -0.419,
+     "reference, pushed away from 0.5": 0.126
+    },
+    "skills scored alone": {
+     "honest v2": 0.102,
+     "spammer": -0.08,
+     "lazy": -3.364,
+     "leech": -0.014,
+     "late": -2.71,
+     "twin": 0.099,
+     "reference, pushed away from 0.5": 0.232
+    },
+    "reference skill": {
+     "diff, every source": 0.293,
+     "diff, recent releases": 0.243
+    },
+    "variants": 179
+   }
+  }
+ }
+}
