@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pushes are held while .git/hold-publishing exists. Create and remove that file by hand.
+hold="$(git rev-parse --git-common-dir)/hold-publishing"
+if [ -e "$hold" ]; then
+  echo "push held: $hold exists" >&2
+  exit 1
+fi
