@@ -28,6 +28,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from subnet import traffic
 from subnet.protocol.ledger import GENESIS, OPEN_SEQ_SQL, SEAL_MARGIN_NS, head_message
 from subnet.scoring.engine import MinerState, Params, parts, shares
 
@@ -44,6 +45,38 @@ NAME_RX = re.compile(r"^(@[a-z0-9][\w.-]*/)?[A-Za-z0-9][\w.-]{0,213}$")
 
 app = FastAPI(title="Wardmoth API", version="1.0", docs_url="/docs", redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
+
+API_METER = traffic.Meter()
+API_TRAFFIC = traffic.Traffic(DATA, 0, meter=API_METER, log_name="traffic_api.jsonl", state_name="traffic_api_state.json") \
+    if DATA.exists() else None
+
+
+class CountBytes:
+    """Counts what this API receives and sends to its callers, and writes it out once a minute at most."""
+
+    def __init__(self, inner):
+        self.inner, self.last = inner, 0.0
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        API_METER.add("api_clients", rx=sum(len(k) + len(v) + 4 for k, v in scope["headers"]) + len(scope["path"]) + 16, n=1)
+
+        async def counted(message):
+            size = (sum(len(k) + len(v) + 4 for k, v in message["headers"]) + 15 if message["type"] == "http.response.start"
+                    else len(message.get("body", b"")) if message["type"] == "http.response.body" else 0)
+            API_METER.add("api_clients", tx=size)
+            await send(message)
+        await self.inner(scope, receive, counted)
+        if API_TRAFFIC is not None and time.time() - self.last > 60:
+            self.last = time.time()
+            try:
+                API_TRAFFIC.sample()
+            except OSError:
+                pass
+
+
+app.add_middleware(CountBytes)
 
 
 def db(name: str = "validator.sqlite") -> sqlite3.Connection:
@@ -582,6 +615,39 @@ def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], s
     return [{"kind": k, "seconds": n // 1_000_000_000} for k, n in parts if n >= 1_000_000_000]
 
 
+def traffic_record(now_ns: int) -> Optional[dict]:
+    """What the validator and this API took from and gave to the network: today against the budget, and by the hour."""
+    def state(name):
+        try:
+            return json.loads((DATA / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+    mine, api = state("traffic_state.json"), state("traffic_api_state.json")
+    if not mine:
+        return None
+    hours: dict[str, dict] = {}
+    for name in ("traffic.jsonl", "traffic_api.jsonl"):
+        for r in json_lines(DATA / name)[-72:]:
+            h = hours.setdefault(r["at"], {"at": r["at"], "sources": {}, "counts": {}, "interface": {"rx": 0, "tx": 0}})
+            h["sources"].update(r.get("sources", {}))
+            h["counts"].update(r.get("counts", {}))
+            if r.get("interface") and name == "traffic.jsonl":
+                h["interface"] = r["interface"]
+    def split(s):
+        return {k: {"rx": v[0], "tx": v[1], "requests": v[2], "local": k in traffic.LOCAL} for k, v in sorted(s["today"].items())}
+    today = split(mine)
+    if api and api.get("day") == mine.get("day"):
+        today.update(split(api))
+    spent = sum(v["rx"] + v["tx"] for k, v in today.items() if not v["local"] and k != "api_clients")
+    listed = sorted(hours.values(), key=lambda h: h["at"])[-48:]
+    cut = time.strftime("%Y-%m-%dT%H", time.gmtime(now_ns / 1e9 - 86400))
+    last24 = sum(v["rx"] + v["tx"] for h in listed if h["at"][:13] >= cut for k, v in h["sources"].items()
+                 if k not in traffic.LOCAL and k != "api_clients")
+    return {"day": mine.get("day"), "budget_bytes": mine.get("budget"), "status": mine.get("status"),
+            "used_today_bytes": spent, "today": today, "counts_today": mine.get("events_today", {}),
+            "last_24h_bytes": last24, "hours": listed, "updated_s": mine.get("at")}
+
+
 def socket_record() -> Optional[dict]:
     """The latest and highest of the socket counts ``scripts/keepawake.ps1`` takes every five minutes."""
     rows = [r for r in json_lines(DATA / "sockets.jsonl")[-2000:] if isinstance(r.get("services"), dict)]
@@ -621,7 +687,7 @@ def uptime():
             "chain": {"unreachable_since_ms": since // 1_000_000 if since else None,
                       "outages": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
                                   for x, y in outages]},
-            "sockets": socket_record(), "network": network_record(now)}
+            "sockets": socket_record(), "network": network_record(now), "traffic": traffic_record(now)}
 
 
 @app.get("/v1/replay")

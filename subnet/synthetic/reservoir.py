@@ -14,11 +14,13 @@ from typing import Optional
 
 import httpx
 
+from subnet import traffic
+
 from feeds.registry import NpmFeed
 from groundtruth.labeler import SECURITY_HOLDING
 from groundtruth.osv import query_api
 from subnet.protocol.models import Release
-from subnet.synthetic.build import suitable_base
+from subnet.synthetic.build import MAX_FILES, suitable_base
 
 log = logging.getLogger("wardmoth.synthetic")
 MIN_AGE = timedelta(days=90)       # long out of the recent feed, and long enough for an advisory
@@ -33,12 +35,20 @@ def established(rel: Release, now: datetime) -> bool:
     return suitable_base(rel) and rel.version != SECURITY_HOLDING and now - published >= MIN_AGE
 
 
+def small_enough(manifest: Optional[dict]) -> bool:
+    """From the 2 kB manifest of the latest version: could this be a source release? Most are not, and the
+    whole package document, which is far larger, is then never fetched."""
+    dist = (manifest or {}).get("dist") or {}
+    return bool(dist.get("tarball")) and (dist.get("fileCount") or 0) <= MAX_FILES and 0 < (dist.get("unpackedSize") or 0) <= 600 * 1024
+
+
 def sample(n: int, client: Optional[httpx.Client] = None, rnd: Optional[random.Random] = None,
            attempts: Optional[int] = None) -> list[Release]:
     """Up to ``n`` established releases with no malicious-package advisory."""
-    client = client or httpx.Client(follow_redirects=False)
+    client = client or traffic.client("synthetic", follow_redirects=False)
     rnd = rnd or random.SystemRandom()
     feed = NpmFeed(client=client, workers=12)
+    feed.screen = lambda name: small_enough(feed.manifest(name))
     head = feed.head_seq()
     now = datetime.now(timezone.utc)
     out: list[Release] = []

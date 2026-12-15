@@ -92,6 +92,35 @@
     box.replaceChildren(...parts);
   }
 
+  const SOURCE = { npm_changes: "npm changes feed", npm_documents: "npm package documents", npm_tarballs: "npm package files", npm_documents_synthetic: "npm documents for synthetic sources", npm_tarballs_synthetic: "npm files for synthetic sources", pypi: "PyPI",
+    osv: "OSV advisories", chain: "chain", miners: "miners (on this machine)", api_clients: "this site's visitors", other: "other" };
+  function size(b) { b = Number(b) || 0; return b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? (b / 1e3).toFixed(0) + " kB" : b + " B"; }
+
+  // Data taken from the network, by source, against the day's budget.
+  function usage(u) {
+    const t = u.traffic, box = document.getElementById("data-use");
+    if (!t) return void box.replaceChildren(el("p", { class: "muted" }, "No byte counts yet."));
+    const used = Number(t.used_today_bytes) || 0, budget = Number(t.budget_bytes) || 0;
+    const cls = t.status === "paused" ? "bad" : t.status === "saving" ? "amber" : "";
+    const rows = Object.entries(t.today).sort((a, b) => (b[1].rx + b[1].tx) - (a[1].rx + a[1].tx));
+    const tb = el("tbody");
+    rows.forEach(([k, v]) => tb.append(el("tr", {}, el("td", {}, SOURCE[k] || k, v.local ? el("span", { class: "muted" }, " (not network)") : ""), el("td", { class: "n mono" }, size(v.rx)), el("td", { class: "n mono" }, size(v.tx)), el("td", { class: "n mono" }, String(v.requests)))));
+    const counts = t.counts_today || {};
+    const hours = t.hours.slice().reverse().slice(0, 24), hb = el("tbody");
+    hours.forEach((h) => {
+      const net = Object.entries(h.sources).filter(([k]) => k !== "miners" && k !== "api_clients").reduce((a, [, v]) => a + v.rx + v.tx, 0);
+      hb.append(el("tr", {}, el("td", { class: "mono" }, h.at.replace("T", " ").slice(0, 13) + ":00"), el("td", { class: "n mono" }, size(net)), el("td", { class: "n mono" }, h.interface && (h.interface.rx + h.interface.tx) ? size(h.interface.rx + h.interface.tx) : "n/a")));
+    });
+    box.replaceChildren(
+      el("p", {}, el("span", { class: "badge " + cls }, t.status === "paused" ? "paused for today" : t.status === "saving" ? "saving" : "within budget"),
+        " " + size(used) + " of " + (budget ? size(budget) : "no limit") + " used on " + t.day + " (UTC). The last 24 whole hours: " + size(t.last_24h_bytes) + "."),
+      el("p", { class: "muted" }, "Spending is paced over the day. Past that pace the validator stops fetching ordinary updates; at 85% of the budget it also stops following PyPI, which is only watched; at 100% it stops following the registries until midnight UTC, then starts again from near the head. New packages are always looked at while it is following. Documents fetched: " + (counts.docs_new_revision || 0) + " for new packages, " + (counts.docs_sampled || 0) + " sampled updates; " + (counts.npm_changes_seen || 0) + " changes seen; " + (counts.npm_changes_skipped || 0) + " skipped after a stop."),
+      table(["Source today", "Received", "Sent", "Requests"], tb),
+      el("h3", { style: "margin:18px 0 8px" }, "By hour"),
+      el("p", { class: "muted" }, "Counted at the HTTP layer from the validator's own requests (headers and compressed bodies), and from the kernel for the chain connection. The machine column is every program on the laptop's network card, so it shows what the counts leave out."),
+      table(["Hour (UTC)", "Counted", "Whole machine"], hb));
+  }
+
   async function uptime() {
     const box = document.getElementById("uptime");
     try {
@@ -99,6 +128,7 @@
       chainState(u);
       chainLog(u);
       network(u);
+      usage(u);
       sockets(u);
       document.getElementById("uptime-meta").textContent = u.up_fraction == null ? "" : "up " + WM.pct(Number(u.up_fraction), 1) + " since " + at(u.since_ms) + " UTC";
       if (!u.gaps.length) return box.replaceChildren(WM.empty("No gaps", "Nothing has stopped since the ledger began."));

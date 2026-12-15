@@ -38,7 +38,7 @@ from feeds import inert
 from feeds.registry import NpmFeed, PypiFeed
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
-from subnet import netprobe
+from subnet import netprobe, traffic
 from subnet.chain import Chain, ChainUnreachable, Peer, execute, load_wallet, peers, tao
 from subnet.protocol.ledger import OPEN_SEQ_SQL, SEAL_MARGIN_NS, Ledger, head_message, prediction_body
 from subnet.protocol.models import Challenge, Prediction, Release, Sealed
@@ -62,7 +62,8 @@ CHAIN_OUTAGE_S = 120           # a shorter failure to reach the chain is not log
 # how long one pass of each loop may run before the process is restarted: a chain or network
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
 STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
-                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600, "network": 300}
+                 "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600, "network": 300,
+                 "traffic": 300}
 
 
 @dataclass
@@ -79,6 +80,9 @@ class Config:
     stages_s: tuple[float, ...] = (0, 1800, 4 * 3600, 24 * 3600)
     max_per_min: int = 6
     update_sample: float = 0.05
+    pypi_update_sample_ratio: float = 0.2     # PyPI is only watched, so its updates are sampled at this fraction of npm's rate
+    max_update_unpacked: int = 3_000_000      # an update bigger than this (unpacked) is not downloaded; a new package always is
+    daily_bytes: int = 1_000_000_000          # the most it uses from the network in a UTC day; 0 is no limit
     ecosystems: tuple[str, ...] = ("npm", "PyPI")
     weights_every_s: float = 1500            # testnet accepts weights about every 100 blocks (20 min)
     anchor_every_s: float = 3600
@@ -118,8 +122,9 @@ class Validator:
         self.final_labeler = Labeler(self.advisories, cfg.final_s)
         self.peers: list[Peer] = []
         self.owner_uid = 0
-        self.npm = NpmFeed(since=self.store.get("npm_seq"))
-        self.pypi = PypiFeed(since=self.store.get("pypi_serial"))
+        self.traffic = traffic.Traffic(cfg.data_dir, cfg.daily_bytes)
+        self.npm = NpmFeed(since=self.store.get("npm_seq"), pick=self.pick_update)
+        self.pypi = PypiFeed(since=self.store.get("pypi_serial"), pick=lambda name: self.pick_update(name, self.cfg.pypi_update_sample_ratio))
         self.bucket = float(cfg.max_per_min)
         self.bucket_at = time.monotonic()
         self.rng = random.Random()
@@ -203,6 +208,14 @@ class Validator:
             return True
         return False
 
+    def pick_update(self, name: str, scale: float = 1.0) -> bool:
+        """Whether to fetch the document of a package that was updated (not created). A fixed share of them,
+        and fewer when the day's data budget is being used faster than the day passes."""
+        if self.traffic.state() == "paused" or not self.traffic.pace_allows():
+            traffic.METER.count("updates_not_fetched_for_budget")
+            return False
+        return self.rng.random() < self.cfg.update_sample * scale
+
     def admit(self, rel: Release, forced: bool = False) -> bool:
         if rel.version == SECURITY_HOLDING or self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
             return False     # npm's own holding package is a takedown notice, not a release
@@ -210,7 +223,15 @@ class Validator:
         if known_inert and not forced:
             return False
         first = bool(rel.metadata.get("first_publish_of_name"))
-        if not forced and not first and self.rng.random() >= self.cfg.update_sample:
+        chosen = rel.name in (self.npm.sampled if rel.ecosystem == "npm" else self.pypi.sampled)   # sampled before its documents were fetched
+        if not forced and not first and not chosen and self.rng.random() >= self.cfg.update_sample:
+            return False
+        if not forced and not first and (rel.metadata.get("unpacked_size") or 0) > self.cfg.max_update_unpacked:
+            traffic.METER.count("not_downloaded_too_big")
+            return False
+        # the package file is the dearest download: an update waits for the day's pace, a new package only for the cap
+        if not forced and (self.traffic.state() == "paused" or (not first and not self.traffic.pace_allows())):
+            traffic.METER.count("not_downloaded_for_budget")
             return False
         if not rel.tarball_url or (not forced and not self._take_token()):
             return False
@@ -252,26 +273,39 @@ class Validator:
 
     def poll_feeds(self) -> int:
         n = 0
-        if "npm" in self.cfg.ecosystems:
+        paused = self.traffic.state() == "paused"
+        if paused:
+            traffic.METER.count("polls_paused_for_budget")
+        now = time.time()
+        # after a stop, an outage or a pause the backlog is not replayed: a release that old is past its first looks
+        stale = now - self.store.get("feeds_polled_at", now) > 600
+        if "npm" in self.cfg.ecosystems and not paused:
             try:
-                if self.npm.since is not None and self.store.get("npm_head_checked", 0) < time.time() - 300:
-                    head = self.npm.head_seq()
-                    self.store.put("npm_head_checked", time.time())
-                    if head - self.npm.since > 20000:   # fell far behind: skip to near-live
-                        log.warning("npm feed %d changes behind; skipping ahead", head - self.npm.since)
-                        self.npm.since = head - 500
+                if self.npm.since is not None and (stale or self.store.get("npm_head_checked", 0) < now - 300):
+                    self.store.put("npm_head_checked", now)
+                    skipped = self.npm.skip_ahead()
+                    if skipped:
+                        traffic.METER.count("npm_changes_skipped", skipped)
+                        log.warning("npm feed %d changes behind; skipping ahead", skipped)
                 for rel in self.npm.poll(limit=300):
                     n += self.admit(rel)
                 self.store.put("npm_seq", self.npm.since)
             except Exception as exc:
                 log.warning("npm poll failed: %s", exc)
-        if "PyPI" in self.cfg.ecosystems:
+        if "PyPI" in self.cfg.ecosystems and not paused and self.traffic.state() == "ok":     # PyPI is only watched: first to go
             try:
+                if self.pypi.since is not None and stale:
+                    skipped = self.pypi.skip_ahead()
+                    if skipped:
+                        traffic.METER.count("pypi_changes_skipped", skipped)
+                        log.warning("PyPI feed %d changes behind; skipping ahead", skipped)
                 for rel in self.pypi.poll(limit=300):
                     n += self.admit(rel)
                 self.store.put("pypi_serial", self.pypi.since)
             except Exception as exc:
                 log.warning("pypi poll failed: %s", exc)
+        if not paused:
+            self.store.put("feeds_polled_at", now)
         return n
 
     def drain_requests(self) -> int:
@@ -322,6 +356,7 @@ class Validator:
                 async with slot:
                     sent = time.time_ns()
                     r = await self.post_capped(url, body, m.hotkey)
+            traffic.METER.add("miners", rx=len(r.content), tx=len(body), n=1)
             received = time.time_ns()
             if received > ch.deadline_ns:
                 raise ValueError("answer after deadline")
@@ -489,6 +524,13 @@ class Validator:
         self.store.x("INSERT INTO anchors VALUES (?,?,?,?,?)", (time.time_ns(), seq, h, ok, detail))
         log.info("ledger head %d %s… anchored=%s %s", seq, h[:12], bool(ok), detail)
 
+    def log_traffic(self) -> None:
+        """Once a minute: fold the byte counts into the day's totals, and once an hour write them to ``traffic.jsonl``."""
+        if self.traffic.kernel is None and self._link is not None:
+            from urllib.parse import urlsplit
+            self.traffic.kernel = traffic.Kernel(urlsplit(self._link.endpoints[0]).hostname)
+        self.traffic.sample()
+
     def log_network(self) -> None:
         """One line a minute in ``network.jsonl``: how long the lookup and the connection took."""
         if self._link is None:
@@ -585,6 +627,7 @@ class Validator:
             self.every(self.cfg.anchor_every_s, self.anchor, "anchor", 20),
             self.every(30, self.sign_head, "head", 35),
             self.every(60, self.log_network, "network", 15),
+            self.every(60, self.log_traffic, "traffic", 20),
         )
 
 
@@ -603,6 +646,8 @@ def main() -> None:
     ap.add_argument("--stages", default="0,1800,14400,86400", help="stage offsets in seconds")
     ap.add_argument("--max-per-min", type=int, default=6)
     ap.add_argument("--update-sample", type=float, default=0.05)
+    ap.add_argument("--max-update-mb", type=float, default=3, help="largest unpacked size of an update that is downloaded")
+    ap.add_argument("--daily-mb", type=float, default=1000, help="most megabytes taken from the network in a UTC day (0: no limit)")
     ap.add_argument("--ecosystems", default="npm,PyPI")
     ap.add_argument("--weights-every", type=float, default=1500)
     ap.add_argument("--gate-every-hours", type=float, default=24, help="how often the real-world gate is evaluated")
@@ -620,7 +665,7 @@ def main() -> None:
     cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
                  maturity_s=a.maturity_hours * 3600, final_s=a.final_hours * 3600, window_s=a.window_s,
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
-                 update_sample=a.update_sample, ecosystems=tuple(a.ecosystems.split(",")),
+                 update_sample=a.update_sample, daily_bytes=int(a.daily_mb * 1_000_000), max_update_unpacked=int(a.max_update_mb * 1_000_000), ecosystems=tuple(a.ecosystems.split(",")),
                  weights_every_s=a.weights_every, gate_every_s=a.gate_every_hours * 3600, anchor_every_s=a.anchor_every,
                  round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
                  synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,
