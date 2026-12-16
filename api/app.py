@@ -36,7 +36,7 @@ DATA = Path(os.environ.get("WARDMOTH_VALIDATOR_DATA", Path.home() / ".wardmoth" 
 REPO = Path(__file__).resolve().parents[1]
 REPLAY_PUBLIC = REPO / "docs" / "replay"
 UPTIME_NOTES = REPO / "docs" / "uptime-notes.json"
-POSITIVE_RATE = REPO / "docs" / "attack-run" / "real-positive-rate.json"     # scripts/measure_real_rate.py
+GATE_PROJECTION = REPO / "docs" / "attack-run" / "gate-projection.json"     # scripts/measure_gate_projection.py
 GAP_S = 120                      # a running validator writes to the ledger many times a minute
 SLOW_DNS_MS, SLOW_CHAIN_MS = 1000, 3000      # a usual lookup or connection here takes well under half a second
 SLOW_SAMPLES = 3                 # slow timings a minute apart before it is called a slow stretch
@@ -126,20 +126,62 @@ def days_until(have: int, needed: int, per_day: Optional[float]) -> Optional[flo
     return (needed - have) / per_day if per_day else None
 
 
+_UPTIME = [0.0, None]
+
+
+def uptime_fraction() -> Optional[float]:
+    """Share of the ledger's life with an entry at least every ``GAP_S``; refreshed every five minutes."""
+    if time.monotonic() - _UPTIME[0] < 300:
+        return _UPTIME[1]
+    try:
+        c = db("ledger.sqlite")
+        first, last = c.execute("SELECT MIN(ts_ns), MAX(ts_ns) FROM ledger").fetchone()
+        down = c.execute("SELECT COALESCE(SUM(ts_ns - before), 0) FROM (SELECT ts_ns, LAG(ts_ns) OVER (ORDER BY seq) AS before FROM ledger) "
+                         "WHERE ts_ns - before > ?", (GAP_S * 1_000_000_000,)).fetchone()[0]
+        frac = round(1 - down / (last - first), 4) if first and last > first else None
+    except (HTTPException, sqlite3.Error):
+        frac = None
+    _UPTIME[:] = [time.monotonic(), frac]
+    return frac
+
+
+def at_uptime(cells: dict, u: float) -> float:
+    """A measured quantity at the uptimes the projection simulated ("27%", "60%", ...), read at ``u`` by straight lines."""
+    points = [(0.0, 0.0)] + sorted((float(k.rstrip("%")) / 100, v) for k, v in cells.items())
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if u <= x1:
+            return y0 + (y1 - y0) * (u - x0) / (x1 - x0)
+    return points[-1][1]
+
+
+def projection_view(needed: int, uptime: Optional[float]) -> Optional[dict]:
+    """What scripts/measure_gate_projection.py measured: how many distinct malicious releases a validator that
+    challenges the way this one does would hold in a window, in the days since the last wave of them, and how
+    long it took in the wave before. None if that has not been run."""
+    try:
+        doc = json.loads(GATE_PROJECTION.read_text(encoding="utf-8"))
+        now = doc["options"]["now"]
+        regime, wave = doc["registry_malicious_answerable"]["quiet"], doc["registry_malicious_answerable"]["wave"]
+        per_window = {k: v["quiet"]["distinct_in_14_days"] for k, v in now.items()}
+        full = per_window["100%"]
+        here = round(at_uptime(per_window, uptime), 1) if uptime is not None else None
+        days_at_90 = (now["90%"]["wave"].get("to_20") or {}).get("median_days")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return {"measured": doc["measured"], "since": regime["from"], "until": regime["to"], "wave_from": wave["from"], "wave_to": wave["to"],
+            "needed": needed, "uptime": uptime, "per_window_never_stopping": full, "per_window_at_uptime": here,
+            "opens": bool(here is not None and here >= needed), "opens_if_never_stopping": full >= needed,
+            "wave_per_window_never_stopping": now["100%"]["wave"]["distinct_per_day"] * 14, "wave_days_at_90_percent_uptime": days_at_90}
+
+
 def gate_view(c) -> dict:
     """Who has passed the real-world gate, and what it takes."""
     p = params_of(c)
     rows = gate_rows(c)
-    measured, per_day, holds = None, None, None
-    try:
-        doc = json.loads(POSITIVE_RATE.read_text(encoding="utf-8"))
-        side = doc["advisory_side"]["positives_in_a_gate_window"]
-        median = side["new_validator"][str(p.gate_positives)]["median_days"]
-        per_day = p.gate_positives / median           # from a standing start: advisory delays included
-        holds = side[f"{p.gate_window_days:g} days"]["grouped_also_by_publish_hour"]["median"]
-        measured = doc.get("gate_window_measured") or doc["measured"]
-    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
-        pass
+    projection = projection_view(p.gate_positives, uptime_fraction())
+    per_day = None
+    if projection and projection["opens"]:
+        per_day = projection["per_window_at_uptime"] / p.gate_window_days
     miners = {r["hotkey"]: {"positives": r["positives"], "auc": r["auc"], "p": r["p"], "passed": bool(r["passed"]),
                             "originality": r["originality"],
                             "days_to_needed": days_until(r["positives"], p.gate_positives, per_day)}
@@ -147,9 +189,8 @@ def gate_view(c) -> dict:
     return {"window_days": p.gate_window_days, "needed": p.gate_positives, "alpha": p.gate_alpha, "hotkeys": p.gate_hotkeys,
             "looks": p.gate_looks, "alpha_each": p.gate_alpha / (p.gate_hotkeys * p.gate_looks),
             "evaluated_ns": rows[0]["at_ns"] if rows else None, "releases": rows[0]["releases"] if rows else None,
-            "positives_seen": max((r["positives"] for r in rows), default=0), "window_holds": holds,
-            "positives_per_day": per_day, "measured": measured,
-            "days_to_needed_from_none": days_until(0, p.gate_positives, per_day), "miners": miners}
+            "positives_seen": max((r["positives"] for r in rows), default=0), "projection": projection,
+            "positives_per_day": per_day, "days_to_needed_from_none": days_until(0, p.gate_positives, per_day), "miners": miners}
 
 
 def emission_split(c, now_ns: int) -> dict:

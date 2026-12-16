@@ -200,14 +200,15 @@
   // Gate status per miner, shared by the network and miner board pages. rows: [{uid, hotkey, gate}]
   WM.gateTable = function (g, rows) {
     const { el } = WM;
-    const days = (d) => (d == null ? "no rate measured" : d === 0 ? "reached" : "about " + (d < 1 ? "1 day" : Math.ceil(d) + " days"));
+    const pr = g.projection;
+    const days = (d) => (d == null ? (pr && !pr.opens ? "not at the current rate" : "no rate measured") : d === 0 ? "reached" : "about " + (d < 1 ? "1 day" : Math.ceil(d) + " days"));
     const small = (p) => (p == null ? "–" : p < 0.001 ? p.toExponential(1) : p.toFixed(3));
     const waiting = (n) => "waiting for positives: " + n + " of " + g.needed;
     const open = g.positives_seen >= g.needed;
     const state = el("p", { class: "mono", style: "margin-bottom:12px" }, el("span", { class: "badge " + (open ? "ok" : "amber") }, open ? "open" : "not open yet"), " " + (open ? "Enough malicious releases to judge a miner." : waiting(g.positives_seen) + "."));
     const when = g.evaluated_ns ? "Last evaluated " + WM.agoNs(g.evaluated_ns) + ", over " + WM.num(g.releases) + " releases from the last " + g.window_days + " days." : "Not evaluated yet.";
     const need = "To pass, a miner needs " + g.needed + " malicious releases it was asked about and a one-sided p-value of at most " + small(g.alpha_each) + " (" + WM.pct(g.alpha, 0) + " per " + g.window_days + " days, shared over " + g.hotkeys + " hotkeys and " + g.looks + " evaluations).";
-    const rate = g.window_holds == null ? "" : " Measured on " + g.measured.slice(0, 10) + ": a " + g.window_days + "-day window usually holds " + g.window_holds + " or more distinct malicious releases, and a validator that stays up collects " + g.needed + " in about " + Math.round(g.days_to_needed_from_none) + " days.";
+    const rate = !pr ? "" : " Projection (measured " + pr.measured.slice(0, 10) + " from public advisories, no package downloaded): since " + pr.since + " about " + pr.per_window_never_stopping + " distinct malicious releases per " + g.window_days + " days reach a validator that never stops, " + (pr.per_window_at_uptime == null ? "" : "about " + pr.per_window_at_uptime + " one that is up " + Math.round(pr.uptime * 100) + "% of the time (this one), ") + "against the " + g.needed + " the gate needs, so at this rate the gate " + (pr.opens ? "can open" : "stays closed") + ". In the wave of malicious first releases before " + pr.wave_to + " about " + Math.round(pr.wave_per_window_never_stopping) + " per window arrived, and a validator up 90% of the time took " + (pr.wave_days_at_90_percent_uptime == null ? "more than 9" : "about " + pr.wave_days_at_90_percent_uptime) + " days to hold " + g.needed + ". Another wave would open it; nothing here lowers the " + g.needed + ".";
     const tb = el("tbody");
     rows.forEach((m) => {
       const x = m.gate || { positives: 0, auc: null, p: null, passed: false, days_to_needed: g.days_to_needed_from_none };
