@@ -21,3 +21,4 @@
 | Data use | done | byte counters per source (HTTP layer, chain from the kernel), hourly `traffic.jsonl`, a daily budget that paces and pauses, cheaper fetches; docs/DATA_USE.md |
 | Baseline subtraction | measured, not live | table in ATTACKS.md; `scripts/measure_baseline_rule.py`; the honest miner is paid nothing under it once the diff attackers are in the pool |
 | Two-stage settlement | done | provisional at 12 h, final at 7 days; `subnet/validator/settlement.py`, `tests/test_settlement.py` |
+| Gate projection | measured, change proposed not made | `scripts/measure_gate_projection.py`; the gate holds about 20 distinct malicious releases per 14 days at best since 3 December (6 at this validator's uptime), against 20 needed; enriching which updates are challenged would give 21 at 60% uptime; MECHANISM.md |

@@ -119,7 +119,7 @@ Each evaluation is a `gate` entry in the ledger naming the settings, the malicio
 | 14 days, pessimistic | 22 | 50 | 67 | 23 |
 | 14 days, grouped by what is known | 27 | 59 | 80 | 23 |
 
-A 7-day window often holds fewer than 20, and in a quiet week almost none. A 14-day window never held fewer than 22. **K = 20** is below that, so in this data a validator that stayed up would always have had enough. K does not affect the false-pass bound, which the permutation test gives for any number of positives. It decides how much evidence a pass rests on: at 20, a miner needs an observed AUC of about 0.77.
+A 7-day window often holds fewer than 20, and in a quiet week almost none. The 14-day window held at least 22 **in that month (7 November to 7 December), which was a wave of malicious first releases**; since 3 December the same measure gives about 20 for a validator that never stops (below). **K = 20** is not changed to make the gate open. K does not affect the false-pass bound, which the permutation test gives for any number of positives. It decides how much evidence a pass rests on: at 20, a miner needs an observed AUC of about 0.77.
 
 ### From the gate to weights
 
@@ -191,7 +191,34 @@ Several passing miners add their claims, so the burn can only be lower.
 
 **The gate does not by itself end the burn.** It decides who may be paid. A passing miner whose real-world average is below zero is paid for only part of what it could claim. Until 14 December the reference miner assumed a 2% share of malicious releases, 25 times the measured one, and its expected real-world score was about −1.3: 60% would have been burned with it passing. With the prior [corrected in the miner](DETECTOR.md#calibration-to-the-live-rate) the expected score is **+0.08 to +0.20**, which burns nothing once it passes. That is an estimate from held-out training rows, not from scored rounds, and the margin is small: somewhat weaker catches on live malware would put it below zero again.
 
-**When the gate can first open.** From a standing start, a validator that never stops holds 20 distinct malicious releases after a median of **7 days**, within 10 days in nine cases out of ten, and in under 2% of cases not within 14 (pessimistic grouping, simulated on the same data). The testnet validator started on 13 December, so at the measured rate the gate can open around **20 December**, and most likely by 23 December. That assumes no downtime, which this laptop has not managed, and the days before this was written were quiet, at about one malicious release a day. **It may not have opened by Checkpoint #2.** Opening is not passing: a miner still has to rank them.
+**When the gate can first open (re-measured on 16 December).** The earlier statement here, "a median of 7 days, so about 20 December", was the rate of the month it was measured on. It does not hold now, and the numbers below say why. Everything is from public advisory and registry metadata and the validator's own database (`scripts/measure_gate_projection.py`, [results](attack-run/gate-projection.json), [the 3,766 malicious releases](attack-run/malicious-releases.json)); nothing is a guess except where it says so.
+
+| Step | Measured |
+| --- | --- |
+| Releases the validator challenges per day of uptime | **4,373**: 228 first releases with something to run, 4,144 updates (the 5% sample). A further 1,352 first releases a day are set aside as empty. From 20.7 hours of uptime, 3,777 challenged |
+| Malicious releases a day that were public late enough for a miner to answer first | 25.5 in the wave (9 November to 2 December), 21.1 since (3 to 12 December) |
+| Of those, first releases a day | **6.35 in the wave, 1.44 since** |
+| Distinct ones a day after one-per-campaign, for a validator that never stops and takes every first release and 5% of updates | **4.73 in the wave, 1.43 since** |
+| That per challenged release | 0.108% in the wave, **0.033%** since (0.155% and 0.045% before one-per-campaign) |
+| Needed in a 14-day window | 20, that is **1.43 a day** |
+| The gate's window on 16 December | 1,743 releases, 0 malicious; at 0.033% a never-stopping validator would hold about 0.6, this one (up 24.5% of the time) less |
+
+Reconciling the two figures. The 7-day estimate used 4.7 distinct releases a day, which was true of 9 November to 2 December, when first releases arrived at 6 a day; 20 take 4.2 days to arrive and about two more to be published as advisories (the median wait is 38 hours), so about 7. Since 3 December first releases came at 1.4 a day and updates (sampled at 5%) add 0.2, so a validator that never stopped would hold 20 per window only on average and, started on 13 December, would not have opened it. Of the 134 npm advisories published since the validator started, 180 malicious versions were published: 7 first releases and 173 updates. 121 of them were already public, or became public within two minutes of being published, so no miner could answer first. The 59 that could count were 2 first releases and 57 updates; 24 were published while the validator was up. At the sampling it uses, a validator up all the time would have been asked about 4.8 of them, this one 2.2, and it was asked about none.
+
+The weekly count of first releases that could count, per day: 1.1, 4.9, 8.7, 6.1, then **0.7, 1.7** (the last week is incomplete, because an advisory arrives a median 38 hours after the release and for one in ten more than 5.5 days).
+
+**What each option changes.** Distinct malicious releases per 14 days since 3 December (needs 20), and in the wave the median days to 20 (within 9 days; "–" is not within 9 for most starts). A validator that is up 27%, 60% and 90% of the time, with stops of 3.8 hours as measured:
+
+| Option | 27% up | 60% up | 90% up | 100% up |
+| --- | --- | --- | --- | --- |
+| now: every first release while up, 5% of updates | 6.9 (wave –) | 12.6 (wave –) | 18.2 (wave 8 d) | 20.0 |
+| a: also look at first releases published in the last 24 hours when it comes back, with the 1.3 kB manifest and the feed (+69, +38, +9 MB a day at these uptimes) | 12.7 (wave 9 d) | 15.4 (wave 8 d) | 19.2 (wave 8 d) | 20.2 |
+| b: the same count of updates, taken from packages less than 7 days old, with at most 6 earlier versions, unscoped; 1% of the rest at random | 10.5 (wave –) | **21.0 (wave 9 d)** | **27.3 (wave 7 d)** | 30.4 |
+| a and b | 17.2 (wave 8 d) | 22.0 (wave 7 d) | 28.8 (wave 7 d) | 30.2 |
+
+At 27% up nothing opens the gate if the quiet continues. With option b, 60% up gives 21 per window (about 16 days, so around 1 January) and 90% gives 27 (about 12 days, 28 December). A new wave of first releases would open it in 7 to 9 days at 90% up under any option. Opening is not passing: a miner still has to rank them. Nothing here lowers K or alpha.
+
+Why b. The facts it uses are free in the registry's own feed and document: revision (few versions), age of the package, and a scope. Among the 723 malicious updates that could count, 82% were on packages less than a week old, against 17% of the 3,578 benign updates challenged; 52% were unscoped, against 16%; together with at most 6 earlier versions, 35% against 3.5%, so taking all of them and 1% of the rest costs 4.5% of updates instead of 5% and sees 35% of malicious updates instead of 5%. Typosquat similarity (an edit away from a popular name) is no use here: 14% of malicious updates and 15% of benign ones, and 3% of malicious first releases against 10% of benign ones. An install script is a stronger sign (25% of malicious updates whose manifest remains, against 6%) but needs a manifest for every changed package, about 120,000 requests a day, and the manifest is gone for most removed malware (it is known for 293 of the 723), so it is not used. Data: documents for updates (revision 8 or lower, and a blind 1%) come to about 111 MB a day, against 336 MB for the 5% sample now; real npm falls from about 445 MB a day to about 212 (the costs and where each figure was measured are in `COST` in the script). Calibration: the share of challenged releases that turn out malicious rises from 0.045% to 0.13% since 3 December (0.155% to 0.28% in the wave); the reference miner's assumed share is 0.08%, so it stays within a factor of 2 in quiet times and 3.5 in a wave; the validator's own base rate is computed from each round's labels, so scoring needs no change. A miner gains nothing from ranking by those facts: all but a hundredth of the updates challenged share them, and the gate compares like with like on the others. The 1% of updates taken at random is how a change in what those facts miss would show.
 
 ### An alternative for the amount, not implemented
 

@@ -1,0 +1,634 @@
+{
+ "measured": "2026-12-16 22:28 UTC",
+ "releases_file": "2026-12-16 22:02 UTC",
+ "validator": {
+  "from": "2026-12-13 09:13 UTC",
+  "to": "2026-12-16 22:28 UTC",
+  "hours_total": 85.2,
+  "hours_up": 20.9,
+  "up_fraction": 0.2453,
+  "gaps": 17,
+  "mean_down_spell_h": 3.78,
+  "npm_releases_challenged": 3809,
+  "of_which_first_releases": 199,
+  "of_which_updates": 3610,
+  "first_releases_set_aside_as_empty": 1178,
+  "labelled_malicious": 0,
+  "per_up_hour": {
+   "challenged": 182.2,
+   "first_releases_challenged": 9.5,
+   "updates_challenged": 172.7,
+   "first_releases_set_aside": 56.3
+  },
+  "per_full_day": {
+   "challenged": 4373,
+   "first_releases_challenged": 228,
+   "updates_challenged": 4144,
+   "first_releases_set_aside": 1352
+  },
+  "updates_published_per_day_in_the_registry_est": 82889
+ },
+ "registry_malicious_answerable": {
+  "wave": {
+   "from": "2026-11-09",
+   "to": "2026-12-02",
+   "first_releases_per_day": 6.35,
+   "updates_per_day": 19.17,
+   "distinct_first_per_day": 4.17,
+   "distinct_updates_per_day": 4.0
+  },
+  "quiet": {
+   "from": "2026-12-03",
+   "to": "2026-12-12",
+   "first_releases_per_day": 1.44,
+   "updates_per_day": 19.67,
+   "distinct_first_per_day": 1.0,
+   "distinct_updates_per_day": 4.89
+  }
+ },
+ "by_week": {
+  "11-04 to 11-11": {
+   "first_per_day": 1.14,
+   "updates_per_day": 4.57
+  },
+  "11-11 to 11-18": {
+   "first_per_day": 4.86,
+   "updates_per_day": 21.71
+  },
+  "11-18 to 11-25": {
+   "first_per_day": 8.71,
+   "updates_per_day": 20.0
+  },
+  "11-25 to 12-02": {
+   "first_per_day": 6.14,
+   "updates_per_day": 16.86
+  },
+  "12-02 to 12-09": {
+   "first_per_day": 0.71,
+   "updates_per_day": 16.86
+  },
+  "12-09 to 12-16": {
+   "first_per_day": 1.71,
+   "updates_per_day": 23.29
+  }
+ },
+ "by_week_note": "the last week is incomplete: an advisory arrives a median 38 hours, and for one in ten more than 5.5 days, after the release",
+ "since_start": {
+  "since": "2026-12-13 09:13 UTC",
+  "days": 3.55,
+  "advisories_published_since": 134,
+  "names": 134,
+  "malicious_versions_published_since": 180,
+  "first_releases": 7,
+  "updates": 173,
+  "public_before_anyone_could_answer": 121,
+  "answerable": 59,
+  "answerable_first_releases": 2,
+  "answerable_updates": 57,
+  "distinct_answerable": 20,
+  "distinct_first_releases": 1,
+  "distinct_updates": 20,
+  "answerable_published_while_the_validator_was_up": 24,
+  "expected_seen_with_full_uptime_and_all_new_packages": 4.8,
+  "expected_seen_at_the_measured_uptime": 2.2,
+  "actually_challenged_and_malicious": 0
+ },
+ "free_facts": {
+  "malicious_updates": 723,
+  "benign_updates": 3610,
+  "malicious_updates_with_a_manifest_left": 293,
+  "single_facts": {
+   "few_before": {
+    "malicious": 0.555,
+    "benign": 0.1388
+   },
+   "few_before_7": {
+    "malicious": 0.632,
+    "benign": 0.1831
+   },
+   "young": {
+    "malicious": 0.824,
+    "benign": 0.1659
+   },
+   "unscoped": {
+    "malicious": 0.517,
+    "benign": 0.1562
+   },
+   "squat": {
+    "malicious": 0.141,
+    "benign": 0.1476
+   },
+   "install_script": {
+    "malicious": 0.246,
+    "benign": 0.056,
+    "malicious_n": 293
+   }
+  },
+  "filters": {
+   "few_versions": {
+    "share_of_malicious_updates_passed": 0.555,
+    "share_of_benign_updates_passed": 0.1388,
+    "lift": 4.0,
+    "take": 0.298,
+    "updates_challenged_share": 0.05,
+    "malicious_updates_seen_share": 0.17
+   },
+   "new_package_unscoped": {
+    "share_of_malicious_updates_passed": 0.349,
+    "share_of_benign_updates_passed": 0.0349,
+    "lift": 10.0,
+    "take": 1.0,
+    "updates_challenged_share": 0.0446,
+    "malicious_updates_seen_share": 0.355
+   }
+  }
+ },
+ "squat_on_first_releases": {
+  "malicious": 0.0307,
+  "malicious_n": 163,
+  "benign_challenged": 0.1005,
+  "benign_n": 199
+ },
+ "options": {
+  "now": {
+   "27%": {
+    "wave": {
+     "answerable_per_day": 1.87,
+     "distinct_per_day": 1.51,
+     "distinct_in_14_days": 21.1,
+     "windows_with_20": 0.7,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": null,
+      "p90_days": null,
+      "share_not_reached": 0.987,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 0.61,
+     "distinct_per_day": 0.49,
+     "distinct_in_14_days": 6.9
+    }
+   },
+   "60%": {
+    "wave": {
+     "answerable_per_day": 4.01,
+     "distinct_per_day": 3.01,
+     "distinct_in_14_days": 42.1,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": null,
+      "p90_days": null,
+      "share_not_reached": 0.673,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.18,
+     "distinct_per_day": 0.9,
+     "distinct_in_14_days": 12.6
+    }
+   },
+   "90%": {
+    "wave": {
+     "answerable_per_day": 5.99,
+     "distinct_per_day": 4.26,
+     "distinct_in_14_days": 59.6,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 8,
+      "p90_days": null,
+      "share_not_reached": 0.263,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.75,
+     "distinct_per_day": 1.3,
+     "distinct_in_14_days": 18.2
+    }
+   },
+   "100%": {
+    "wave": {
+     "answerable_per_day": 6.79,
+     "distinct_per_day": 4.73,
+     "distinct_in_14_days": 66.2,
+     "windows_with_20": 1.0
+    },
+    "quiet": {
+     "answerable_per_day": 1.96,
+     "distinct_per_day": 1.43,
+     "distinct_in_14_days": 20.0
+    }
+   }
+  },
+  "a_catch_up": {
+   "27%": {
+    "wave": {
+     "answerable_per_day": 5.78,
+     "distinct_per_day": 4.4,
+     "distinct_in_14_days": 61.6,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 9,
+      "p90_days": null,
+      "share_not_reached": 0.353,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.38,
+     "distinct_per_day": 0.91,
+     "distinct_in_14_days": 12.7
+    }
+   },
+   "60%": {
+    "wave": {
+     "answerable_per_day": 6.2,
+     "distinct_per_day": 4.52,
+     "distinct_in_14_days": 63.3,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 8,
+      "p90_days": null,
+      "share_not_reached": 0.25,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.57,
+     "distinct_per_day": 1.1,
+     "distinct_in_14_days": 15.4
+    }
+   },
+   "90%": {
+    "wave": {
+     "answerable_per_day": 6.63,
+     "distinct_per_day": 4.66,
+     "distinct_in_14_days": 65.2,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 8,
+      "p90_days": null,
+      "share_not_reached": 0.128,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.88,
+     "distinct_per_day": 1.37,
+     "distinct_in_14_days": 19.2
+    }
+   },
+   "100%": {
+    "wave": {
+     "answerable_per_day": 6.72,
+     "distinct_per_day": 4.73,
+     "distinct_in_14_days": 66.2,
+     "windows_with_20": 1.0
+    },
+    "quiet": {
+     "answerable_per_day": 1.96,
+     "distinct_per_day": 1.44,
+     "distinct_in_14_days": 20.2
+    }
+   }
+  },
+  "b_few_versions": {
+   "27%": {
+    "wave": {
+     "answerable_per_day": 2.2,
+     "distinct_per_day": 1.6,
+     "distinct_in_14_days": 22.4,
+     "windows_with_20": 0.73,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": null,
+      "p90_days": null,
+      "share_not_reached": 0.987,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 0.83,
+     "distinct_per_day": 0.64,
+     "distinct_in_14_days": 9.0
+    }
+   },
+   "60%": {
+    "wave": {
+     "answerable_per_day": 5.01,
+     "distinct_per_day": 3.22,
+     "distinct_in_14_days": 45.1,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": null,
+      "p90_days": null,
+      "share_not_reached": 0.571,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.86,
+     "distinct_per_day": 1.22,
+     "distinct_in_14_days": 17.1
+    }
+   },
+   "90%": {
+    "wave": {
+     "answerable_per_day": 7.23,
+     "distinct_per_day": 4.39,
+     "distinct_in_14_days": 61.5,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 8,
+      "p90_days": null,
+      "share_not_reached": 0.147,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 2.76,
+     "distinct_per_day": 1.81,
+     "distinct_in_14_days": 25.3
+    }
+   },
+   "100%": {
+    "wave": {
+     "answerable_per_day": 8.13,
+     "distinct_per_day": 4.85,
+     "distinct_in_14_days": 67.9,
+     "windows_with_20": 1.0
+    },
+    "quiet": {
+     "answerable_per_day": 3.08,
+     "distinct_per_day": 1.97,
+     "distinct_in_14_days": 27.6
+    }
+   }
+  },
+  "b_new_package_unscoped": {
+   "27%": {
+    "wave": {
+     "answerable_per_day": 3.08,
+     "distinct_per_day": 1.76,
+     "distinct_in_14_days": 24.6,
+     "windows_with_20": 0.86,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": null,
+      "p90_days": null,
+      "share_not_reached": 0.974,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 1.44,
+     "distinct_per_day": 0.75,
+     "distinct_in_14_days": 10.5
+    }
+   },
+   "60%": {
+    "wave": {
+     "answerable_per_day": 6.76,
+     "distinct_per_day": 3.32,
+     "distinct_in_14_days": 46.5,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 9,
+      "p90_days": null,
+      "share_not_reached": 0.442,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 3.27,
+     "distinct_per_day": 1.5,
+     "distinct_in_14_days": 21.0
+    }
+   },
+   "90%": {
+    "wave": {
+     "answerable_per_day": 10.04,
+     "distinct_per_day": 4.57,
+     "distinct_in_14_days": 64.0,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 7,
+      "p90_days": 9,
+      "share_not_reached": 0.077,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 4.58,
+     "distinct_per_day": 1.95,
+     "distinct_in_14_days": 27.3
+    }
+   },
+   "100%": {
+    "wave": {
+     "answerable_per_day": 11.07,
+     "distinct_per_day": 4.95,
+     "distinct_in_14_days": 69.3,
+     "windows_with_20": 1.0
+    },
+    "quiet": {
+     "answerable_per_day": 5.17,
+     "distinct_per_day": 2.17,
+     "distinct_in_14_days": 30.4
+    }
+   }
+  },
+  "a_plus_b": {
+   "27%": {
+    "wave": {
+     "answerable_per_day": 6.97,
+     "distinct_per_day": 4.46,
+     "distinct_in_14_days": 62.4,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 8,
+      "p90_days": null,
+      "share_not_reached": 0.212,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 2.33,
+     "distinct_per_day": 1.23,
+     "distinct_in_14_days": 17.2
+    }
+   },
+   "60%": {
+    "wave": {
+     "answerable_per_day": 8.83,
+     "distinct_per_day": 4.71,
+     "distinct_in_14_days": 65.9,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 7,
+      "p90_days": 9,
+      "share_not_reached": 0.09,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 3.51,
+     "distinct_per_day": 1.57,
+     "distinct_in_14_days": 22.0
+    }
+   },
+   "90%": {
+    "wave": {
+     "answerable_per_day": 10.47,
+     "distinct_per_day": 4.84,
+     "distinct_in_14_days": 67.8,
+     "windows_with_20": 1.0,
+     "to_20": {
+      "starts": 13,
+      "runs": 156,
+      "median_days": 7,
+      "p90_days": 9,
+      "share_not_reached": 0.0,
+      "within_days": 9
+     }
+    },
+    "quiet": {
+     "answerable_per_day": 4.84,
+     "distinct_per_day": 2.06,
+     "distinct_in_14_days": 28.8
+    }
+   },
+   "100%": {
+    "wave": {
+     "answerable_per_day": 11.06,
+     "distinct_per_day": 4.96,
+     "distinct_in_14_days": 69.4,
+     "windows_with_20": 1.0
+    },
+    "quiet": {
+     "answerable_per_day": 5.18,
+     "distinct_per_day": 2.16,
+     "distinct_in_14_days": 30.2
+    }
+   }
+  }
+ },
+ "cost_and_calibration": {
+  "now": {
+   "releases_challenged_per_day": 4375,
+   "updates_share_challenged": 0.05,
+   "real_npm_mb_per_day": 445,
+   "catch_up_mb_per_day_at_uptime": {},
+   "share_malicious_of_challenged_pct": {
+    "wave": 0.155,
+    "quiet": 0.045
+   },
+   "distinct_share_pct": {
+    "wave": 0.108,
+    "quiet": 0.033
+   }
+  },
+  "a_catch_up": {
+   "releases_challenged_per_day": 4375,
+   "updates_share_challenged": 0.05,
+   "real_npm_mb_per_day": 445,
+   "catch_up_mb_per_day_at_uptime": {
+    "27%": 69,
+    "60%": 38,
+    "90%": 9
+   },
+   "share_malicious_of_challenged_pct": {
+    "wave": 0.154,
+    "quiet": 0.045
+   },
+   "distinct_share_pct": {
+    "wave": 0.108,
+    "quiet": 0.033
+   }
+  },
+  "b_few_versions": {
+   "releases_challenged_per_day": 4375,
+   "updates_share_challenged": 0.05,
+   "real_npm_mb_per_day": 220,
+   "catch_up_mb_per_day_at_uptime": {},
+   "share_malicious_of_challenged_pct": {
+    "wave": 0.186,
+    "quiet": 0.07
+   },
+   "distinct_share_pct": {
+    "wave": 0.111,
+    "quiet": 0.045
+   }
+  },
+  "b_new_package_unscoped": {
+   "releases_challenged_per_day": 3927,
+   "updates_share_challenged": 0.0446,
+   "real_npm_mb_per_day": 212,
+   "catch_up_mb_per_day_at_uptime": {},
+   "share_malicious_of_challenged_pct": {
+    "wave": 0.282,
+    "quiet": 0.132
+   },
+   "distinct_share_pct": {
+    "wave": 0.126,
+    "quiet": 0.055
+   }
+  },
+  "a_plus_b": {
+   "releases_challenged_per_day": 3927,
+   "updates_share_challenged": 0.0446,
+   "real_npm_mb_per_day": 212,
+   "catch_up_mb_per_day_at_uptime": {
+    "27%": 69,
+    "60%": 38,
+    "90%": 9
+   },
+   "share_malicious_of_challenged_pct": {
+    "wave": 0.282,
+    "quiet": 0.132
+   },
+   "distinct_share_pct": {
+    "wave": 0.126,
+    "quiet": 0.055
+   }
+  }
+ },
+ "everything_seen_by_a_validator_that_never_stops": {
+  "wave": {
+   "answerable_per_day": 25.52,
+   "distinct_per_day": 5.17
+  },
+  "quiet": {
+   "answerable_per_day": 21.11,
+   "distinct_per_day": 5.56
+  }
+ }
+}
