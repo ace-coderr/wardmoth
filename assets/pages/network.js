@@ -48,7 +48,7 @@
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
-  const KIND = { "laptop asleep": "amber", "chain unreachable": "bad", "slow network": "amber" };
+  const KIND = { "laptop asleep": "amber", "not started after a restart": "bad", "chain unreachable": "bad", "slow network": "amber" };
   const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
   const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
   const table = (heads, body) => el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, heads.map((h) => el("th", { class: h === "For" ? "n" : "" }, h)))), body));
