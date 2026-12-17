@@ -6,7 +6,7 @@ One Docker image, two modes. You need no wallet, no TAO, no account and none of 
 | --- | --- | --- |
 | What it does | Unpacks a recording of our testnet run, audits it, and serves the dashboard and API on it | Starts a throwaway Bittensor chain, makes wallets inside the container, registers a subnet, and runs the validator, six miners, the API and the dashboard on it |
 | Network needed | none once the image is on your machine | none once both images are on your machine; the live npm feed only if you switch it on |
-| Time | about 10 seconds once the image is on your machine, the audit included (7 s in CI) | 2 to 3 minutes (2 minutes in CI, 3 minutes 12 seconds on our laptop) to a running subnet |
+| Time | about 10 seconds once the image is on your machine, the audit included (7 s in CI) | 2 to 3 minutes (2 minutes in CI, 3 minutes 12 seconds on our laptop) to a running subnet; first closed round after about 5 minutes and first weights after about 7 (CI) |
 | Memory | under 1 GB | about 3 GB |
 | Command | `docker compose up` | `docker compose -f docker-compose.chain.yml up` |
 
@@ -128,7 +128,7 @@ What happens, in order:
 - every payload is static text. Each script file starts with a deliberate syntax error, every install script is disabled, the package is `private` and installable on no platform, and every host is a reserved name (`*.invalid`) or a documentation address. The miners only read the files; nothing is installed, imported or run;
 - labels are sealed exactly as on the testnet: the validator commits to each label in the ledger before it asks, and reveals it after the deadline.
 
-Rounds are small so they close quickly: **24 challenges with at least 8 malicious** (the testnet's synthetic rounds are 40 and 10), a 15-second answer window, one challenge every 3 seconds.
+Rounds are small so they close quickly: a round closes once it holds **24 challenges with at least 8 malicious** (the testnet's synthetic rounds need 40 and 10; in CI they held 29 to 30), with a 15-second answer window, a challenge every 2 seconds and a round closed at most once a minute. The scoring rules are the testnet's own, including the rule that a miner earns weight only after three scored rounds.
 
 ### What you should see
 
@@ -138,7 +138,17 @@ Run, in a second terminal while it starts:
 docker compose -f docker-compose.chain.yml exec stack python docker/first_round.py
 ```
 
-It waits for the first closed round and the first weights, then prints a timeline and each miner's score. **First-round figures from CI (2-vCPU runner), on a chain that is new each time: DEMO_FIGURES**
+It waits for the first closed round and the first weights, then prints a timeline and each miner's score. **Timeline on a 2-vCPU CI runner, seconds after the container started** (a fresh chain each time; the last two runs differed by under a minute):
+
+| Step | Seconds | Minutes |
+|---|---|---|
+| Subnet registered, validator and six miners starting | 128 | 2:08 |
+| First challenge asked | 191 | 3:11 |
+| **First round closed** (29 challenges, 14 malicious) | **280** | **4:40** |
+| Second and third rounds closed (one a minute) | 340, 400 | |
+| **Weights on the chain** (a miner earns nothing before its third scored round) | **411** | **6:51** |
+
+The honest miner's score in round 1 was 0.70; the others were between 0 and -3. The weights were the owner 0.700 (the burn share) and `wm-miner-1` 0.300. A laptop with more cores is faster, one with less is slower.
 
 In the dashboard:
 
