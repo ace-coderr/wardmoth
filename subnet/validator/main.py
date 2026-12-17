@@ -735,7 +735,7 @@ class Validator:
         more = []
         if self.synthetic:
             synthetic.serve_artifacts(self.synthetic.dir, self.cfg.artifact_host, self.cfg.artifact_port)
-            more = [self.every(3600 / self.cfg.synthetic_per_hour, self.make_synthetic, "synthetic", 60),
+            more = [self.every(3600 / self.cfg.synthetic_per_hour, self.make_synthetic, "synthetic", 5 if getattr(self.cfg, "demo", False) else 60),
                     self.every(10, self.reveal_synthetic, "reveal", 20)]
         if not self.store.get("inert_backlog_done"):
             more.append(asyncio.to_thread(self.exclude_inert_backlog))

@@ -94,7 +94,17 @@ What is in it and what is not, plainly:
 - **Left out on purpose:** sealed labels that were not yet revealed at the cut, the seed that draws the validator's future synthetic challenges, the names of the private templates, downloaded packages, logs and wallet files. The audit still passes without them, and `docker compose run --rm replay test` checks that none is shipped.
 - **Not checked offline:** the on-chain commitment (it needs the test chain). Run `python -m scripts.verify_ledger` on a machine with internet to check the validator's commitment against the chain.
 
-How it was made is `scripts/export_recorded_run.py`; the file is `recorded/netuid705-first-14-hours.tar.xz` (about 5 MB).
+### Re-cut the recording
+
+One command cuts, checks and writes it (the details are in [scripts/cut_recording.py](../scripts/cut_recording.py)):
+
+```bash
+python -m scripts.cut_recording --data-dir ~/.wardmoth/testnet/validator
+```
+
+It takes the newest ledger head the validator signed (or `--head FILE_OR_HTTPS_ADDRESS`, e.g. a published snapshot's `ledger.json`), checks that the head's signature is the validator's and that the ledger has that entry with that hash, cuts the run exactly there, withholds public IP addresses from the network record, runs the full audit on the cut and **refuses to write anything if it fails**, then writes `recorded/recording.tar.xz` and `recorded/recording.json` (what it holds, with checksums). The image, the tamper demo and the tests read those two files, so a new cut needs no other change. `--verify` cuts again and says whether the recording on disk says what this data says. Rounds that were settled for good before the head stay settled in the cut.
+
+Cost of a cut on the testnet's own data: the recording of the first 14 hours is 5 MB and cuts in 80 seconds; the whole 108 hours to 17 December is 34 MB and takes about 8 minutes (almost all of it the signature audit). Cutting later and longer makes the image bigger by about that much: keep the download under 200 MB by cutting a window, or the head you want, rather than the newest.
 
 ## Mode 2: a throwaway local chain
 
@@ -111,7 +121,35 @@ What happens, in order:
 3. It funds them from the chain's public development account, registers a subnet, registers the validator and the miners, and stakes the validator. `shielded inner call expired, retry` lines are normal on a chain this fast.
 4. The validator, six miners (honest, spammer, lazy, copier, late, twin), the API and the dashboard start.
 
-**With the live feed off (the default) nothing is read from the internet.** The validator runs with `--offline`: no registry feed, no advisory sync, no synthetic challenges. So the subnet is up and registered, the miners are serving, the Network page and the Miner Board show the chain, but there are no challenges and no rounds, because there are no releases to challenge. That is the honest state of a subnet with no input.
+**With the live feed off (the default) nothing is read from the internet, and rounds still close.** The validator runs with `--offline --demo`: no registry feed, no advisory sync, and its challenges come from a demo corpus that is built into the image (`subnet/synthetic/demo.py`). The corpus is made of nothing from the outside:
+
+- the packages are small libraries written for the demo (nothing from any third-party package, nothing fetched);
+- every challenge splices three of them, refactors them, and adds one of 16 **demo templates**: 8 inert payload shapes (a key read, an environment dump, a wallet-file scan, a base64 `new Function`, a cron persistence line, a clipboard read, a DNS beacon, a shell stager) and 8 benign shapes (notes, a dependency, a banner, a health check, ...). The demo templates are their own public set (ids start with `demo-`); they are not the live catalog and not any private one;
+- every payload is static text. Each script file starts with a deliberate syntax error, every install script is disabled, the package is `private` and installable on no platform, and every host is a reserved name (`*.invalid`) or a documentation address. The miners only read the files; nothing is installed, imported or run;
+- labels are sealed exactly as on the testnet: the validator commits to each label in the ledger before it asks, and reveals it after the deadline.
+
+Rounds are small so they close quickly: **24 challenges with at least 8 malicious** (the testnet's synthetic rounds are 40 and 10), a 15-second answer window, one challenge every 3 seconds.
+
+### What you should see
+
+Run, in a second terminal while it starts:
+
+```bash
+docker compose -f docker-compose.chain.yml exec stack python docker/first_round.py
+```
+
+It waits for the first closed round and the first weights, then prints a timeline and each miner's score. **First-round figures from CI (2-vCPU runner), on a chain that is new each time: DEMO_FIGURES**
+
+In the dashboard:
+
+- **Miner Board**: the honest miner (`wm-miner-1`) clearly first. The spammer, the copier, the lazy miner and the late one are at or below zero, because the round pays only for being right before the label is known.
+- **Weights**: `docker compose -f docker-compose.chain.yml exec stack grep "weights set" /data/logs/validator.log` shows what the validator wrote to the chain: the owner's burn share and the rest to the miners that earned it, the honest one first.
+- **Live Feed**: the demo challenges as they are asked.
+- **Ledger** (press *Verify*): every commit, challenge, answer, reveal and round, hash-chained, checked in your browser.
+
+The static detector catches about 6 in 10 of the demo's malicious shapes and flags none of the benign ones (measured offline on 60 packages), so the honest miner does not score 1.0: it misses the shapes it was not trained on, and the board says so. Everything above runs with no internet; `grep -c "osv\|npmjs" /data/logs/validator.log` is 0 in CI.
+
+Switch the corpus off with `WARDMOTH_DEMO=0` (the subnet then stays idle, as in the first version of this guide). To read the demo packages yourself: `docker compose -f docker-compose.chain.yml exec stack ls /data/validator/artifacts`.
 
 ### Turn the live npm feed on
 
@@ -121,7 +159,7 @@ WARDMOTH_LIVE_FEED=1 docker compose -f docker-compose.chain.yml up
 
 Now the validator reads the public npm changes feed and registry, and draws synthetic challenges from real packages (one an hour per `WARDMOTH_SYNTHETIC_PER_HOUR`, default 60). It only downloads packages and analyses them statically, in an unpacked temporary folder; nothing from a package is installed, imported or run. Budget: **1 GB a day on by default** (`WARDMOTH_DAILY_MB`); the validator slows down at 85% and stops reading at 100%, and says so in `/data/logs/validator.log`. Measured use with the same settings is in [DATA_USE.md](DATA_USE.md).
 
-Challenges start within a minute. The first synthetic round (40 challenges) closes in about 40 minutes at 60 an hour. Real-world rounds need real advisories and take days, as on the testnet.
+Challenges start within a minute. The first synthetic round (40 challenges) closes in about 40 minutes at 60 an hour. Real-world rounds need real advisories and take days, as on the testnet. With the live feed on, the demo corpus is not used.
 
 ```bash
 docker compose -f docker-compose.chain.yml logs -f stack

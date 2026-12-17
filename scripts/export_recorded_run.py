@@ -1,7 +1,8 @@
 """Cut a recorded run out of a validator's data directory, so anyone can replay and audit it offline.
 
+    (scripts/cut_recording.py does all of this in one command, and checks the result)
     python -m scripts.export_recorded_run --data-dir ~/.wardmoth/testnet/validator \
-        --head head.json --out recorded/netuid705-first-14-hours.tar.xz
+        --head head.json --out recorded/recording.tar.xz
 
 ``head.json`` is a signed ledger head the validator itself published (the ``signed_head`` of a
 snapshot under ``data/snapshot/ledger.json``). The run is cut exactly at that head, so the head's
