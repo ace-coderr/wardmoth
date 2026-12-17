@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the testnet validator, API and miners on one machine (WSL 2 or Linux).
 #   bash scripts/testnet.sh start     supervisor, which keeps the three services running
+#   bash scripts/testnet.sh ensure    start it and wait up to 60 s until the supervisor and all three services run
 #   bash scripts/testnet.sh status    what is running, with memory use
 #   bash scripts/testnet.sh stop
 #   bash scripts/testnet.sh restart [validator|miners|api]
@@ -140,6 +141,21 @@ socket_counts() {  # open sockets of each service, as JSON
   echo "{$out}"
 }
 
+ensure_up() {  # seconds: start the supervisor and wait until it and the three services run; start it again if it dies meanwhile
+  local limit="${1:-60}" begin name missing starts=0
+  begin=$(date +%s)
+  while true; do
+    if ! alive supervisor; then launch supervisor bash "$REPO_ROOT/scripts/testnet.sh" supervise; starts=$((starts + 1)); fi
+    sleep "${ENSURE_POLL:-5}"
+    missing=""
+    for name in supervisor "${SERVICES[@]}"; do
+      alive "$name" || [ -f "$NET/hold-$name" ] || missing="$missing $name"      # a held service is meant to be down
+    done
+    if [ -z "$missing" ]; then echo "up after $(( $(date +%s) - begin )) s (supervisor started $starts times)"; return 0; fi
+    if [ $(( $(date +%s) - begin )) -ge "$limit" ]; then echo "FAILED after $limit s: not running:$missing"; return 1; fi
+  done
+}
+
 stop_all() {
   local n
   stop_one supervisor
@@ -147,6 +163,7 @@ stop_all() {
 }
 
 case "${1:-status}" in
+  ensure) ensure_up "${2:-60}" ;;
   start) launch supervisor bash "$REPO_ROOT/scripts/testnet.sh" supervise ;;
   supervise) echo $$ > "$PIDS/supervisor"; supervise ;;
   stop) stop_all ;;
@@ -163,5 +180,5 @@ case "${1:-status}" in
     [ -n "${2:-}" ] || { echo "usage: testnet.sh hold <name>"; exit 2; }
     date -u +%FT%TZ > "$NET/hold-$2"; stop_one "$2"; echo "$2 is held: nothing starts it until: testnet.sh release $2" ;;
   release) rm -f "$NET/hold-${2:?usage: testnet.sh release <name>}"; alive supervisor && echo "$2 released: the supervisor starts it within 30 s" || { "start_$2"; } ;;
-  *) echo "usage: testnet.sh start|stop|restart [name]|status|sockets|hold <name>|release <name>"; exit 2 ;;
+  *) echo "usage: testnet.sh start|ensure [seconds]|stop|restart [name]|status|sockets|hold <name>|release <name>"; exit 2 ;;
 esac

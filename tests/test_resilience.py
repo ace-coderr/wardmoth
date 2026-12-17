@@ -241,3 +241,33 @@ def test_the_network_probe_times_a_lookup_and_a_websocket_upgrade():
     server.close()
     assert netprobe.probe(f"ws://127.0.0.1:{port}", timeout=2)["chain_ms"] is None      # nothing listens now
     assert netprobe.probe("wss://no-such-name.invalid:443") == {"dns_ms": None, "chain_ms": None}
+
+
+def ensure(tmp_path, stubs: str, limit: int = 4) -> subprocess.CompletedProcess:
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "testnet.sh").read_text()
+    fn = script[script.index("ensure_up() {"):script.index("stop_all() {")]
+    run = (f"NET='{tmp_path}'; REPO_ROOT=/x; SERVICES=(api miners validator); ENSURE_POLL=1\n"
+           f"alive() {{ [ -f '{tmp_path}'/up-$1 ]; }}\n" + stubs + "\n" + fn + f"\nensure_up {limit}")
+    return subprocess.run(["bash", "-c", run], capture_output=True, text=True, timeout=30)
+
+
+def test_ensure_returns_once_the_supervisor_and_all_three_services_run(tmp_path):
+    started = f"launch() {{ echo $1 >> '{tmp_path}'/launches; touch '{tmp_path}'/up-supervisor '{tmp_path}'/up-api '{tmp_path}'/up-miners '{tmp_path}'/up-validator; }}"
+    r = ensure(tmp_path, started)
+    assert r.returncode == 0 and "up after" in r.stdout and "started 1 times" in r.stdout
+
+
+def test_ensure_starts_the_supervisor_again_when_it_dies_and_says_what_is_missing_when_it_cannot(tmp_path):
+    # the first start leaves a supervisor that is gone one second later; the second start works
+    flaky = (f"launch() {{ echo x >> '{tmp_path}'/launches; if [ \"$(wc -l < '{tmp_path}'/launches)\" -ge 2 ]; "
+             f"then touch '{tmp_path}'/up-supervisor '{tmp_path}'/up-api '{tmp_path}'/up-miners '{tmp_path}'/up-validator; fi; }}")
+    r = ensure(tmp_path, flaky, limit=10)
+    assert r.returncode == 0 and "started 2 times" in r.stdout
+    never = ensure(tmp_path / "x", "launch() { :; }", limit=3) if (tmp_path / "x").mkdir() is None else None
+    assert never.returncode == 1 and "FAILED after 3 s: not running: supervisor api miners validator" in never.stdout
+
+
+def test_a_held_service_is_not_waited_for(tmp_path):
+    (tmp_path / "hold-validator").write_text("x")
+    fine = f"launch() {{ touch '{tmp_path}'/up-supervisor '{tmp_path}'/up-api '{tmp_path}'/up-miners; }}"
+    assert ensure(tmp_path, fine).returncode == 0
