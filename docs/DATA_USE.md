@@ -109,7 +109,7 @@ What it says, plainly:
 - **The second window is short and untidy.** It is 1.3 hours up and contains five restarts (the code changes of that day and the stop test), each of which refills the synthetic generator's sources and skips the feed ahead. A steady figure needs a day without restarts.
 - **The catch-up** read 2,085 feed rows and 153 package documents in the two passes below: a few hundred kilobytes to a megabyte (documents of a few kB each), too small to separate from the rest.
 
-The full day under the selection, from 09:16 UTC on 17 December, can be taken when 24 hours of uptime have accumulated: `python scripts/measure_traffic_day.py --since 2026-12-17T09:00:00Z --write docs/data-use/traffic-new-policy.json`, and this table updated from it.
+The full day under the selection is taken from 13:00 UTC on 17 December, after the 24-hour catch-up test below (which would otherwise sit in it), once 24 hours of uptime have accumulated: `python scripts/measure_traffic_day.py --since 2026-12-17T13:00:00Z --write docs/data-use/traffic-new-policy.json`, and the right-hand column is then replaced from it.
 
 ### The catch-up, tried on a real stop
 
@@ -125,3 +125,21 @@ The validator was stopped on purpose from 10:11:13 to 10:20:44 UTC on 17 Decembe
 | 0 challenged | 0 challenged |
 
 No advisory was known for any of them at that point, none had its version removed from a document the registry still serves, none had been replaced by npm's security holding package, and none had been unpublished (all four counters read zero). That is a real result about nine and a half minutes of new packages, mostly empty placeholders; the guards are exercised by `tests/test_selection.py`, not by this run. No item has the source `catchup`, so none could have entered a provisional round.
+
+### The catch-up over a full 24 hours
+
+To see the worst case, the same catch-up was queued over the longest range it will read (450,000 feed sequence numbers, a day), with the whole stack pinned to one core. It read about 74,800 feed rows (2,000 to a page) and 7,070 packages at their first revision, and took 36 minutes.
+
+| outcome | packages |
+| --- | --- |
+| nothing in them to run (set aside) | about 3,280 |
+| first published over 24 hours ago | about 3,240 |
+| already set aside earlier | about 495 |
+| replaced by npm's security holding package | 2 |
+| no longer served by the registry (404) | 5 |
+| already challenged | 1 |
+| advisory known, version removed, unpublished | 0, 0, 0 |
+| **challenged** | **8** |
+
+The cost on the wire, read as the excess of the two hourly records it ran in over the neighbouring hours: about 15 MB in all (documents of about 2 kB; the feed pages 2 MB). That is a fifth of what the earlier estimate gave for a stop of this length. The 8 challenged releases have the source `catchup`; none was in a provisional round.
+

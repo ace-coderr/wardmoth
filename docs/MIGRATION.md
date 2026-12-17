@@ -8,10 +8,10 @@ Nothing has been bought or moved. This is the plan for the day a server exists (
 
 ## A. Dry run (before the day; nothing here starts a validator under the real hotkey)
 
-- [ ] **A1. Server up.** Ubuntu 24.04 (Python 3.12), 2 vCPU, 3 GB or more, 10 GB free. TCP 8201 to 8206 open to the internet (miners; on Oracle both the security list and the image's own firewall), 8001 closed (the API stays on localhost). `TESTNET_IP` will be the server's *public* address: on Oracle and similar the machine only sees a private one.
+- [ ] **A1. Server up.** Ubuntu 24.04 (Python 3.12), 1 vCPU and 2 GB is enough (measured in [DEPLOY.md](DEPLOY.md#plan-an-always-on-server-nothing-bought): about 30% of memory free in the worst case), with 2 GB of swap; on Oracle's free shape, 2 OCPUs and 3 GB (its idle rule). 10 GB free. TCP 8201 to 8206 open to the internet (miners; on Oracle both the security list and the image's own firewall), 8001 closed (the API stays on localhost). `TESTNET_IP` will be the server's *public* address: on Oracle and similar the machine only sees a private one.
 - [ ] **A2. Test suite first, before anything else, especially on ARM.**
   `git clone https://github.com/ace-coderr/wardmoth && cd wardmoth && python3 -m venv ~/.venvs/wardmoth && ~/.venvs/wardmoth/bin/pip install -r requirements.txt -e . && ~/.venvs/wardmoth/bin/python -m pytest -q`
-  Expected: all pass (210 on 17 December, about two minutes on the laptop). A failure on ARM ends the dry run: record it, do not work around it.
+  Expected: all pass (210 on 17 December, about two minutes on the laptop). A failure on ARM ends the dry run: record it, do not work around it. On a 2 GB machine run it with the services stopped: the two together are the 1.4 GB case.
 - [ ] **A3. A consistent copy of the data, taken while everything runs.** SQLite's backup call, not `cp` (the files are in WAL mode):
   ```python
   import sqlite3, os

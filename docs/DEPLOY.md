@@ -41,7 +41,25 @@ From 03:01 to 06:57 local time the laptop was awake and the chain was out of rea
 
 **What it has to run** (measured on the laptop on 17 December, resident memory): validator 188 MB, API 166 MB, the six miners in one process 457 MB, supervisor 4 MB; 815 MB in all. CPU averages about a quarter of one core (miners 13.6%, validator 6.1%, API 1.9% of a core), with bursts while archives are unpacked. The data directory is 244 MB after four days; the ledger grows about 35 MB a day, so about 1.2 GB more by 16 January. Network: the validator is held to 1 GB a day received (about 30 GB a month); the API and miners add little.
 
-**Smallest size that fits.** 2 vCPU and 2 GB of RAM with 2 GB of swap leaves about 1 GB free for the system and a burst. One vCPU would queue challenges behind unpacking; 4 GB removes the swap. Disk: 10 GB is enough to 16 January, 40 GB is what most plans come with.
+**Smallest size that fits: 1 vCPU and 2 GB passes** (measured 17 December; the 2 vCPU row in the table below is the comfortable size, not the minimum). The whole stack was pinned to a single core of the laptop (`taskset`, supervisor first so its children inherit it) and given the worst case on top of itself: a catch-up over a full 24 hours of the changes feed (it read about 74,800 feed rows, then 7,070 first-revision names and as many package documents, and challenged 8 first releases, in 36 minutes), and at the same time the full test suite. Samples every 2 seconds.
+
+| | Measured | Against 1 vCPU / 2 GB |
+| --- | --- | --- |
+| Resident memory, validator | 138 MB in the 24-hour catch-up (it did not grow with it); 188 MB highest seen on other days | |
+| API | 180 MB | |
+| Six miners, one process | 159 MB after a restart, 454 to 483 MB after days up (it grows) | |
+| **Services together, worst** | **about 855 MB** (188 + 180 + 483 + 4) | |
+| Test suite | 169 MB peak, 178 s on one core (92 s unpinned) | |
+| Operating system | about 350 MB (this machine's used memory with the services subtracted; a server image is of the same order, not measured) | |
+| **Worst case together** | **about 1.4 GB** (services 855 + suite 169 + system 350) | **about 600 MB (30%) free of 2 GB**; about 800 MB (40%) with the suite not running |
+| CPU, whole stack | mean 0.19 of a core over the run; validator 0.04, API under 0.01, miners 0.06 (0.12 while reading the feed pages) | **about 5 times the average** |
+| CPU, bursts | the miners' process reached 1.1 cores for 2 seconds; the whole machine peaked at 1.2 cores and was at 1.08 cores or more for 5% of the time while the suite ran; during the catch-up's document phase it was at 0.53 at the 95th percentile | the core is full for seconds at a time and was never a queue for minutes |
+| What did not change | 6 of 6 miners answered in 77% of challenges on one core (127 of 164), against 77% (290 of 377) and 82% (152 of 185) in two windows before; the one that misses is the deliberately late miner. No error, no voided challenge, ledger head continuing. | |
+| What the catch-up cost on the wire | about 15 MB for the whole 24 hours (documents were about 2 kB each; 46% of the names it fetched were first published over a day ago, which is waste but small) | the day's budget has room for it |
+
+**Verdict: yes, with those margins: 30 to 40% of memory and about five times the average CPU.** Three conditions, all cheap: 2 GB of swap on the disk (it was not needed here, but 30% is the whole margin); run the test suite *before* the services start on the first boot, not beside them, since together they are the 1.4 GB case; and expect the first `pip install` to be the one thing not measured (it ran before this stack existed and was not sampled).
+
+What this does not show: the laptop core is faster than a shared cloud vCPU, and Akamai's `Linode 2 GB` is a shared one, so the same work may take up to a few times longer there. Nothing in the measurement shows a deadline depending on that (answers did not change when the work took twice as long), but it is the one input I could not test without renting the machine. If it does turn out slow, the next size ($24, 2 vCPU, 4 GB) is a resize, not a rebuild.
 
 **x86 or ARM.** Both work on paper. Every dependency of `pyproject.toml` resolves to a binary wheel for 64-bit ARM (CPython 3.12, `manylinux_2_28_aarch64` or `manylinux2014_aarch64`: `bittensor` 11.3.11, `bittensor-core`, `cryptography`, `tree-sitter` and the rest; checked on 17 December by asking pip to resolve them, nothing installed or run). That does not show it runs: the first thing to do on an ARM machine is the test suite (about two minutes here).
 
@@ -55,7 +73,7 @@ Cheapest plan at each provider with at least 2 vCPUs and 2 GB, priced for 30 day
 | Hetzner Cloud, Regular Performance `CPX22` (2 vCPU AMD, 4 GB, 80 GB NVMe), Helsinki | 20 TB (the traffic tier in that data) | x86 | **€16.49** ($19.49), incl. IPv4 | [Hetzner price calculator data](https://www.hetzner.com/_resources/app/data/bench/cloud_data.json), shown by the [Cloud page](https://www.hetzner.com/cloud/). **Every plan page says "currently unavailable", so it cannot be ordered today.** CPX11 (2 vCPU, 2 GB) is listed only for the US sites, at €17.49 ($20.49). The cheaper Cost-Optimized plans (CAX11, CX23) carry no price and are marked unavailable. |
 | Akamai Cloud (Linode), Shared CPU `Linode 4 GB` | 2 vCPU, 4 GB, 80 GB, 4 TB | x86 | **$24** ($0.036 an hour) | [Akamai cloud CPU pricing](https://www.akamai.com/cloud/pricing/cpu) (North America prices). `Linode 2 GB` has 1 vCPU, at $12. |
 
-With one vCPU instead of two (what the measured load, a quarter of a core, would run on, though not the bursts): Vultr `vc2-1c-2gb` $10, DigitalOcean 2 GiB $12, Akamai `Linode 2 GB` $12. I would not go below two: challenges would queue behind unpacking. Running a paid plan from 20 December to 16 January is 27 days: DigitalOcean $17.36, Vultr $13.61 at the hourly rate. A domain name for a public API with TLS is the only other cost and is optional (the dashboard keeps working from its snapshot without one); its price has not been checked.
+With one vCPU instead of two (measured to work, see above): Vultr `vc2-1c-2gb` $10, DigitalOcean 2 GiB $12, Akamai `Linode 2 GB` $12. It passes the measurement above, so it is an option, not just a floor. Running a paid plan from 20 December to 16 January is 27 days: DigitalOcean $17.36, Vultr $13.61 at the hourly rate. A domain name for a public API with TLS is the only other cost and is optional (the dashboard keeps working from its snapshot without one); its price has not been checked.
 
 **Oracle Always Free: idle reclamation, upgrading and signup (read 17 December 2026).**
 - **The rule.** "Idle Always Free compute instances may be reclaimed by Oracle." An instance is idle if, during a 7-day period, CPU utilization at the 95th percentile is below 20%, network utilization is below 20%, and (A1 shapes only) memory utilization is below 20% ([Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)). All three conditions must hold, so keeping one of them at or above 20% keeps the instance out of the rule.
