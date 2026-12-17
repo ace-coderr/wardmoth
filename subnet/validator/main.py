@@ -102,6 +102,7 @@ class Config:
     artifact_host: str = "0.0.0.0"
     artifact_port: int = 8300
     private_catalog: Optional[Path] = None
+    demo: bool = False                        # offline demo source: the synthetic challenges are made from the bundled demo corpus
     offline: bool = False                     # nothing is read from the internet: no feeds, no advisory sync, no synthetic source
 
 
@@ -142,7 +143,10 @@ class Validator:
         self.slots: dict[str, asyncio.Semaphore] = {}
         self.busy: dict[str, float] = {}      # loop name -> monotonic start of the pass now running
         self.synthetic = None
-        if cfg.synthetic_per_hour > 0:
+        if cfg.demo:
+            from subnet.synthetic import demo
+            self.synthetic = demo.DemoSource(self.store, self.ledger, cfg.data_dir)
+        elif cfg.synthetic_per_hour > 0:
             self.synthetic = synthetic.Source(self.store, self.ledger, cfg.data_dir, private_catalog=cfg.private_catalog,
                                               supply=reservoir.sample)
         policy = {"selection": cfg.update_selection, "blind_sample": cfg.blind_sample, "catch_up_hours": cfg.catch_up_hours}
@@ -585,7 +589,7 @@ class Validator:
     def make_synthetic(self) -> None:
         """The generator is the first thing to give way to the day's budget: it stops at a share of the pace line
         that real releases are still allowed to pass."""
-        if self.traffic.state() != "ok" or not self.traffic.pace_allows(share=SYNTHETIC_PACE):
+        if not getattr(self.cfg, "demo", False) and (self.traffic.state() != "ok" or not self.traffic.pace_allows(share=SYNTHETIC_PACE)):
             traffic.METER.count("synthetic_not_made_for_budget")
             return
         if self.miners():
@@ -788,11 +792,14 @@ def main() -> None:
     ap.add_argument("--synthetic-round-positives", type=int, default=10)
     ap.add_argument("--artifact-port", type=int, default=8300)
     ap.add_argument("--private-catalog", default=None, help="JSON file of templates kept out of the repository")
+    ap.add_argument("--demo", action="store_true",
+                    help="with --offline: make the synthetic challenges from the bundled demo corpus (subnet/synthetic/demo.py), no network")
     ap.add_argument("--offline", action="store_true",
                     help="read nothing from the internet: no registry feeds, no advisory sync, no synthetic challenges")
     a = ap.parse_args()
     if a.offline:
-        a.ecosystems, a.synthetic_per_hour, a.catch_up_hours = "", 0, 0
+        a.ecosystems, a.catch_up_hours = "", 0
+        a.synthetic_per_hour = a.synthetic_per_hour if a.demo else 0
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
@@ -804,7 +811,7 @@ def main() -> None:
                  round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
                  synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,
                  synthetic_round_positives=a.synthetic_round_positives, artifact_port=a.artifact_port,
-                 private_catalog=Path(a.private_catalog) if a.private_catalog else None, offline=a.offline)
+                 private_catalog=Path(a.private_catalog) if a.private_catalog else None, offline=a.offline, demo=a.demo)
     asyncio.run(Validator(cfg).run())
 
 

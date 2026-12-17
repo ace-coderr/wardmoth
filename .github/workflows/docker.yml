@@ -115,6 +115,11 @@ jobs:
           PY
           docker compose -f docker-compose.chain.yml exec -T stack bash -c 'tail -5 /data/logs/validator.log; ! grep -q "osv\|npmjs" /data/logs/validator.log'
           echo "local chain smoke test passed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Offline demo corpus, a round closes and the validator sets weights
+        run: |
+          docker compose -f docker-compose.chain.yml exec -T stack python docker/first_round.py --timeout 540 | tee first-round.txt
+          { echo '### Local chain, offline demo corpus'; echo '```'; cat first-round.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          docker compose -f docker-compose.chain.yml exec -T stack bash -c '! grep -q "osv\|npmjs" /data/logs/validator.log'
       - if: failure()
         run: docker compose -f docker-compose.chain.yml logs --tail 200
       - if: always()

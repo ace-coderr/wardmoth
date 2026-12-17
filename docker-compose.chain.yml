@@ -4,7 +4,8 @@
 #   WARDMOTH_LIVE_FEED=1 docker compose -f docker-compose.chain.yml up       reads the live npm feed, 1 GB a day at most
 #   docker compose -f docker-compose.chain.yml down -v                       throws everything away, wallets included
 #
-# Without WARDMOTH_LIVE_FEED nothing is read from the internet (the image and the chain image are pulled once).
+# Without WARDMOTH_LIVE_FEED nothing is read from the internet (the image and the chain image are pulled once):
+# the challenges come from a bundled demo corpus, so rounds open, close, score and set weights offline.
 # The wallets are made inside the stack container, have no password and never leave it.
 name: wardmoth-chain
 
@@ -24,6 +25,7 @@ services:
     environment:
       LOCALNET_ENDPOINT: ws://chain:9944
       WARDMOTH_LIVE_FEED: ${WARDMOTH_LIVE_FEED:-0}
+      WARDMOTH_DEMO: ${WARDMOTH_DEMO:-1}
       WARDMOTH_DAILY_MB: ${WARDMOTH_DAILY_MB:-1000}
       WARDMOTH_SYNTHETIC_PER_HOUR: ${WARDMOTH_SYNTHETIC_PER_HOUR:-60}
     ports:
