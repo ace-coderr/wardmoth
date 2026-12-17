@@ -2,6 +2,8 @@
 
 About five minutes. Dashboard: **https://ace-coderr.github.io/wardmoth/** ([Start here](https://ace-coderr.github.io/wardmoth/start.html)).
 
+**Without our laptop:** `docker compose up` audits a recorded run and serves the dashboard and API on it at `localhost:8000`; `docker compose -f docker-compose.chain.yml up` starts a throwaway local chain with the validator and six miners. Prerequisites, commands, what you should see and common errors: [TRY_IT.md](TRY_IT.md).
+
 ## What it is
 
 Wardmoth is a Bittensor subnet where miners race to say how likely a fresh npm release is to be malicious. The validator challenges every miner the moment a release appears and writes each signed answer into a hash-chained ledger that it anchors on chain. Truth arrives later from third parties (OSV advisories, npm security takedowns) and is scored at 12 hours and again at 7 days, with a strictly proper rule that pays calibrated, early and original answers. Because real malware is rare, a second source of clearly labelled **synthetic challenges** with sealed labels closes rounds about hourly. On top sit a dashboard, an HTTP API and an MCP server that a coding agent can ask before installing.
@@ -84,7 +86,7 @@ It ends with `ledger verified`, after lines giving the number of entries and sig
 
 ## Reproduce it locally
 
-Linux, macOS or WSL 2.
+With Docker (any OS, Intel or Apple silicon): [TRY_IT.md](TRY_IT.md). Without it, Linux, macOS or WSL 2:
 
 ```bash
 git clone https://github.com/ace-coderr/wardmoth.git && cd wardmoth
