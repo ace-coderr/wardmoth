@@ -120,6 +120,9 @@ jobs:
           docker compose -f docker-compose.chain.yml exec -T stack python docker/first_round.py --timeout 540 | tee first-round.txt
           { echo '### Local chain, offline demo corpus'; echo '```'; cat first-round.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           docker compose -f docker-compose.chain.yml exec -T stack bash -c '! grep -q "osv\|npmjs" /data/logs/validator.log'
+      - name: What the validator logged about rounds and weights
+        if: always()
+        run: docker compose -f docker-compose.chain.yml exec -T stack bash -c 'grep -n "round [0-9]* closed\|weights set\|set weights\|waits:" /data/logs/validator.log | head -40' || true
       - if: failure()
         run: docker compose -f docker-compose.chain.yml logs --tail 200
       - if: always()
