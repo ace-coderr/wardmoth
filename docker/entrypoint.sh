@@ -81,6 +81,7 @@ chain() {
   export LOCALNET_WALLET_PATH="$DATA/wallets/localnet" WARDMOTH_MINERS=6
   rm -rf "$DATA/wallets" "$DATA/localnet-state.json" "$RUN"       # the chain is new every time, so are the wallets
   mkdir -p "$DATA"
+  date +%s > "$DATA/started-at"                                    # docker/first_round.py measures from here
   say "waiting for the local chain at $endpoint"
   python - "$endpoint" <<'PY'
 import json, sys, time, urllib.request
@@ -113,8 +114,14 @@ PY
     feed=(--ecosystems npm --update-selection young --blind-sample 0.01 --catch-up-hours 0
           --synthetic-per-hour "${WARDMOTH_SYNTHETIC_PER_HOUR:-60}" --daily-mb "${WARDMOTH_DAILY_MB:-1000}"
           --max-per-min 20 --artifact-port 8300)
+  elif [ "${WARDMOTH_DEMO:-1}" = "1" ]; then
+    # no internet: the challenges are made from the bundled demo corpus (subnet/synthetic/demo.py). Rounds are small and fast
+    say "live feed off: nothing is read from the internet; the challenges come from the bundled demo corpus"
+    feed=(--offline --demo --synthetic-per-hour "${WARDMOTH_DEMO_PER_HOUR:-1200}" --window-s 15 --stages 0 --weights-every 30
+          --synthetic-round-items "${WARDMOTH_DEMO_ROUND_ITEMS:-24}" --synthetic-round-positives "${WARDMOTH_DEMO_ROUND_POSITIVES:-8}"
+          --artifact-port 8300)
   else
-    say "live feed off: nothing is read from the internet (set WARDMOTH_LIVE_FEED=1 to turn it on)"
+    say "live feed off, demo corpus off: nothing is read from the internet and no challenge is made (WARDMOTH_DEMO=1 turns the corpus on)"
   fi
 
   WARDMOTH_VALIDATOR_DATA="$RUN" python -m scripts.serve_local --host 0.0.0.0 --port "$PORT" > "$DATA/logs/api.log" 2>&1 &
@@ -129,6 +136,7 @@ PY
   wait_for "http://127.0.0.1:$PORT/health" 90 || true
   say "running: netuid $netuid, one validator, six miners"
   echo "Dashboard:  http://localhost:8000/   (Network and Miner Board show the chain)"
+  [ "${WARDMOTH_DEMO:-1}" = "1" ] && [ "${WARDMOTH_LIVE_FEED:-0}" != "1" ] && echo "First round: about two to four minutes; to watch for it:  docker compose -f docker-compose.chain.yml exec stack python docker/first_round.py"
   echo "Logs:       docker compose -f docker-compose.chain.yml logs stack      or      docker compose -f docker-compose.chain.yml exec stack tail -f /data/logs/validator.log"
   trap 'kill $(jobs -p) 2>/dev/null' TERM INT
   wait -n || true
