@@ -88,18 +88,40 @@ So the unthrottled demand is about 1.3 GB a day, a third of it the synthetic gen
 - **How much real malware that is:** of 166 npm `MAL-` advisories held, 93 name no version list (the whole package is malicious, so it was malicious from its first release); the other 73 list versions, 36 of them a single one, and the advisory does not say whether that was a first release or an update. At least 56% is therefore a first publication, and at most 44% is an update to an existing package. The updates are sampled at 5% either way, so this cost is a reduction of a sample that was already small, and the large packages that the cap drops are the ones whose maintainers are best known.
 - **After a long stop:** releases published while the validator was off are skipped, not replayed. They were missed either way; replaying them downloaded gigabytes for releases already too old to be judged early.
 
-## Budget under the update selection (from 17 December)
+## What the validator's own counters say (17 December, update selection on)
 
-Per full day, in MB, from the last window above and the measurements in [gate-projection.json](attack-run/gate-projection.json) (`COST` in `scripts/measure_gate_projection.py` says where each figure came from). The right-hand column is what the validator has run with since 17 December (`--update-selection young --catch-up-hours 24 --synthetic-per-hour 24`); it is an estimate until a full day of the validator's own counters replaces it, and the first such day is added below.
+The estimates that stood here (about 800 to 870 MB a day) are replaced by the validator's counters, read by `scripts/measure_traffic_day.py` from `traffic.jsonl` and the current hour, and divided by the time the validator was up in the window (from the gaps `/v1/uptime` reports). Both windows are in `docs/data-use/`; "per day" means 24 hours of uptime, not a calendar day, since the laptop was up 24% of the time.
 
-| | now | updates taken from young, unscoped packages (MECHANISM.md) |
+| MB per 24 hours of uptime | 15 Dec 22:00 to 17 Dec 10:30 UTC, 8.4 hours up, 13 hourly records (the old 5% sample until 09:16 UTC on the 17th, then the new selection) | from 09:00 UTC on 17 Dec, 1.3 hours up, the new selection and the catch-up |
 | --- | --- | --- |
-| real npm (feed, documents, archives) | 445 | 212 |
-| PyPI (only watched; stops first at 85% of the budget) | 278 | 278 |
-| synthetic generator at 48 an hour | 432 | 432 |
-| chain, OSV, other | 90 | 90 |
-| **total** | **1,245** | **1,012** |
-| with the synthetic generator at 24 an hour | 1,029 | **796** |
-| plus looking at the last 24 hours of first releases on return, at 27% / 60% / 90% uptime | +69 / +38 / +9 | +69 / +38 / +9 |
+| real npm: documents | 739 | 579 |
+| real npm: archives | 125 | 125 |
+| real npm: changes feed | 10 | 13 |
+| PyPI (only watched) | 170 | 19 |
+| synthetic generator (documents, archives, changes, OSV; 24 an hour in the second column, 48 in the first until 17 Dec) | 247 | 223 |
+| chain and OSV | 60 | 94 |
+| **network total** (the figure held to the budget) | **1,350** | **1,053** |
+| miners (on this machine, not network) | 159 | 93 |
 
-So the budget of 1 GB holds if the synthetic generator is cut before anything real is, and the code does that: the generator stops at 85% of the day's pace line, real updates at 100%, first releases only at the cap. Halving it (`--synthetic-per-hour 24`) leaves about 800 MB, 870 with the catch-up at 27% uptime. Synthetic rounds then close about half as fast. Without the change to updates the same cut leaves about 1,030 MB, and the pace takes the rest from updates and PyPI as it does now.
+What it says, plainly:
+- **The estimate was low, not high.** Real npm documents cost 579 to 739 MB per day of uptime, where the estimate had 212 to 445. The number of documents fetched did not fall with the selection: about 720 an hour in the second window against 750 in the first. The young-package candidates themselves are a small part (141 documents in the window, about 7 kB each); most of the documents are still the revision filter's, for packages at their first revisions.
+- **Demand at full uptime is 1.05 to 1.35 GB a day against a budget of 1 GB.** The pace and the 85% and 100% stops then trim it, in the order the code has: synthetic first, then updates and PyPI, then new packages only at the cap. Neither window reached the pace line (`not_downloaded_for_budget` is zero in both) because the validator was up so little of the day.
+- **The second window is short and untidy.** It is 1.3 hours up and contains five restarts (the code changes of that day and the stop test), each of which refills the synthetic generator's sources and skips the feed ahead. A steady figure needs a day without restarts.
+- **The catch-up** read 2,085 feed rows and 153 package documents in the two passes below: a few hundred kilobytes to a megabyte (documents of a few kB each), too small to separate from the rest.
+
+The full day under the selection, from 09:16 UTC on 17 December, can be taken when 24 hours of uptime have accumulated: `python scripts/measure_traffic_day.py --since 2026-12-17T09:00:00Z --write docs/data-use/traffic-new-policy.json`, and this table updated from it.
+
+### The catch-up, tried on a real stop
+
+The validator was stopped on purpose from 10:11:13 to 10:20:44 UTC on 17 December (9 minutes 31 seconds; the ledger head did not move meanwhile). On return it found itself 2,523 feed changes behind and read them for first releases, then read the same range a second time with a counter on every outcome (the first pass lacked a counter on two of the paths).
+
+| first pass | second pass |
+| --- | --- |
+| 69 packages at their first revision | 84 (all of the first pass's, with later ones) |
+| 47 set aside: nothing in them to run | 8 newly set aside; 53 already set aside |
+| 10 first published more than 24 hours ago | 11 |
+| 5 no longer served by the registry (404) | 12 |
+| 7 on paths the first pass did not count | 0 |
+| 0 challenged | 0 challenged |
+
+No advisory was known for any of them at that point, none had its version removed from a document the registry still serves, none had been replaced by npm's security holding package, and none had been unpublished (all four counters read zero). That is a real result about nine and a half minutes of new packages, mostly empty placeholders; the guards are exercised by `tests/test_selection.py`, not by this run. No item has the source `catchup`, so none could have entered a provisional round.

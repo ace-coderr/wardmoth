@@ -191,8 +191,9 @@ class NpmFeed:
         if not times:
             return None
         version = max(times, key=lambda v: times[v])
-        if skip_removed and selection.removed(doc, version):
-            traffic.METER.count("releases_skipped_removed")
+        why = selection.removal(doc, version) if skip_removed else None
+        if why:
+            traffic.METER.count("releases_skipped_" + why)
             return None
         return npm_release(doc, version)
 
@@ -216,17 +217,23 @@ class NpmFeed:
         """The first version of a package, if it is still served, was published after ``not_before`` (a Unix time)
         and is not a package the registry has taken down."""
         doc = _get_json(self.client, f"{NPM_REGISTRY}/{npm_path(name)}", selection.CANDIDATE_WIRE_LIMIT * 4)
+        if doc and selection.removal(doc, "") in ("unpublished", "holding"):
+            traffic.METER.count("catch_up_skipped_" + selection.removal(doc, ""))
+            return None
         if not doc or "time" not in doc or not doc.get("versions"):
+            traffic.METER.count("catch_up_skipped_not_served")      # the registry answers 404: the package is gone
             return None
         times = {v: t for v, t in doc["time"].items() if v in doc["versions"]}
         if not times:
+            traffic.METER.count("catch_up_skipped_not_served")
             return None
         version = min(times, key=lambda v: times[v])
-        if selection.removed(doc, version):
-            traffic.METER.count("releases_skipped_removed")
+        if selection.removal(doc, version):
+            traffic.METER.count("catch_up_skipped_removed")
             return None
         rel = npm_release(doc, version)
         if rel is None or (selection._parse(rel.published_at) or 0) < not_before:
+            traffic.METER.count("catch_up_skipped_before_window")
             return None
         return rel
 

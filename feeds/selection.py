@@ -60,8 +60,16 @@ def blind(rng: random.Random) -> bool:
     return rng.random() < BLIND_SHARE
 
 
-def removed(doc: dict, version: str) -> bool:
-    """The registry no longer serves this version, has replaced the package with its security holding package,
-    or has had the package unpublished."""
+def removal(doc: dict, version: str) -> Optional[str]:
+    """Why the registry no longer offers this version, if it does not: ``unpublished`` (the package was unpublished),
+    ``holding`` (npm replaced it with its security holding package) or ``removed`` (the version is gone). None if served."""
     versions, tags, times = doc.get("versions") or {}, doc.get("dist-tags") or {}, doc.get("time") or {}
-    return version not in versions or HOLDING in versions or tags.get("latest") == HOLDING or "unpublished" in times
+    if "unpublished" in times:
+        return "unpublished"
+    if HOLDING in versions or tags.get("latest") == HOLDING:
+        return "holding"
+    return None if version in versions else "removed"
+
+
+def removed(doc: dict, version: str) -> bool:
+    return removal(doc, version) is not None

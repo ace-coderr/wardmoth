@@ -186,3 +186,22 @@ def test_a_new_pypi_project_skips_the_project_document_and_a_later_release_does_
     assert feed.release("p", "1.0", fresh=True).metadata["first_publish_of_name"] is True and asked == []
     feed.release("p", "1.1")
     assert asked == ["p"]
+
+
+def test_a_window_of_counters_is_divided_by_the_time_the_validator_was_up():
+    import importlib.util
+    from datetime import datetime, timezone
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("mtd", Path(__file__).resolve().parents[1] / "scripts" / "measure_traffic_day.py")
+    mtd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mtd)
+    start, end = datetime(2026, 12, 17, 0, tzinfo=timezone.utc), datetime(2026, 12, 17, 12, tzinfo=timezone.utc)
+    hour = 3600 * 1000
+    gaps = [{"from_ms": start.timestamp() * 1000 - hour, "to_ms": start.timestamp() * 1000 + 2 * hour},     # half before the window
+            {"from_ms": start.timestamp() * 1000 + 8 * hour, "to_ms": end.timestamp() * 1000 + hour}]        # runs past its end
+    assert mtd.up_seconds(start, end, gaps) == 6 * 3600                                                      # 12 h minus 2 h minus 4 h
+    rows = [{"at": "2026-12-17T03:00:00Z", "sources": {"npm_documents": {"rx": 60_000_000, "tx": 0, "requests": 5},
+                                                       "miners": {"rx": 6_000_000, "tx": 0, "requests": 1}}, "counts": {"docs_all": 3}}]
+    s = mtd.summarise(rows, 6 * 3600)
+    assert s["total_mb"] == 66.0 and s["mb_per_hour_up"] == 11.0 and s["mb_per_day_of_24_hours_up"] == 264.0
+    assert s["mb_per_day_by_source"]["npm_documents"] == 240.0 and s["counts"] == {"docs_all": 3}
