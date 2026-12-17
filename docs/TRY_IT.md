@@ -6,7 +6,7 @@ One Docker image, two modes. You need no wallet, no TAO, no account and none of 
 | --- | --- | --- |
 | What it does | Unpacks a recording of our testnet run, audits it, and serves the dashboard and API on it | Starts a throwaway Bittensor chain, makes wallets inside the container, registers a subnet, and runs the validator, six miners, the API and the dashboard on it |
 | Network needed | none once the image is on your machine | none once both images are on your machine; the live npm feed only if you switch it on |
-| Time | [REPLAY_TIME] | [CHAIN_TIME] to a running subnet |
+| Time | about 10 seconds once the image is on your machine, the audit included (7 s in CI) | 2 to 3 minutes (2 minutes in CI, 3 minutes 12 seconds on our laptop) to a running subnet |
 | Memory | under 1 GB | about 3 GB |
 | Command | `docker compose up` | `docker compose -f docker-compose.chain.yml up` |
 
@@ -15,7 +15,7 @@ One Docker image, two modes. You need no wallet, no TAO, no account and none of 
 - Docker Desktop (Mac, Windows) or Docker Engine (Linux) with Compose v2. Check with `docker compose version`.
 - Intel/AMD or Apple silicon: the image is built for `linux/amd64` and `linux/arm64`, so an M-series Mac runs it natively.
 - Port 8000 free on your machine (change it with `WARDMOTH_PORT=8080`).
-- Disk: the image is [IMAGE_SIZE]; local chain mode also pulls the official `subtensor-localnet` image (about 300 MB).
+- Disk: the image is about 140 MB to download (506 MB unpacked); local chain mode also pulls the official `subtensor-localnet` image (about 300 MB).
 - Nothing else. You do not need Python, Rust or a Bittensor install.
 
 ## Mode 1: replay
@@ -25,7 +25,7 @@ git clone https://github.com/ace-coderr/wardmoth.git && cd wardmoth
 docker compose up
 ```
 
-That pulls `ghcr.io/ace-coderr/wardmoth:latest`. To build the image from the clone instead (about [BUILD_TIME] the first time):
+That pulls `ghcr.io/ace-coderr/wardmoth:latest`. To build the image from the clone instead (a few minutes the first time, mostly installing the Python packages):
 
 ```bash
 docker compose up --build
@@ -73,7 +73,7 @@ Open **http://localhost:8000/**. Every page reads the API in the container, not 
 ```bash
 docker compose run --rm replay audit      # the audit and the ledger check again, then exit (0 = passed)
 docker compose run --rm replay tamper     # change one number in one recorded answer; the audit must fail
-docker compose run --rm replay test       # the unit tests, [TEST_COUNT] of them
+docker compose run --rm replay test       # the unit tests (216 pass; one needs a tool the image does not carry and is skipped)
 docker compose exec replay python -m scripts.verify_ledger --api http://127.0.0.1:8000 --no-chain
 docker compose exec replay python -m scripts.audit_rounds --as-of-last-entry --data-dir /data/validator
 ```

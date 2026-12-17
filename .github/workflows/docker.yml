@@ -159,3 +159,17 @@ jobs:
       - name: What was published
         run: |
           docker buildx imagetools inspect "$IMAGE:latest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  pulled:
+    # What a stranger does: no login, no clone, just the published image.
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull the public image without logging in and audit the recording
+        run: |
+          if docker run --rm ghcr.io/ace-coderr/wardmoth:latest audit; then
+            echo "an anonymous pull of the published image works, and its audit passes" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::an anonymous pull failed: the package is probably still private (package settings, change visibility to public)"
+            exit 1
+          fi
