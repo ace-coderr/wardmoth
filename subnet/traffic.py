@@ -249,12 +249,13 @@ class Traffic:
             return "ok"
         return "paused" if used >= PAUSE_AT * self.budget else "saving" if used >= OK_BELOW * self.budget else "ok"
 
-    def pace_allows(self, now: Optional[float] = None) -> bool:
+    def pace_allows(self, now: Optional[float] = None, share: float = 1.0) -> bool:
         """Spend the day's budget evenly: by the time a fraction of the day has gone, at most that fraction
-        (and a tenth at the start) of the budget has been used. Cheap, essential fetches ignore this."""
+        (and a tenth at the start) of the budget has been used. Cheap, essential fetches ignore this. A ``share``
+        below 1 stops sooner: what gives way first to the budget asks with one."""
         now = time.time() if now is None else now
         elapsed = (now % 86400) / 86400
-        return self.budget <= 0 or self.used_today() < self.budget * (0.1 + 0.9 * elapsed)
+        return self.budget <= 0 or self.used_today() < share * self.budget * (0.1 + 0.9 * elapsed)
 
     def sample(self, now: Optional[float] = None) -> None:
         """Fold the counts into the day, write the state, and close the hourly line when the hour is over."""

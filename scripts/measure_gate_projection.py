@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
+from feeds import selection
 from feeds.registry import NPM_REGISTRY, UA, npm_path
 from groundtruth.labeler import SECURITY_HOLDING
 from groundtruth.osv import OSV_BUCKET, modified_rows, parse_advisory, to_ns
@@ -38,6 +39,7 @@ from subnet.scoring.gate import SHARED_PUBLISHERS, stem
 REPO = Path(__file__).resolve().parents[1]
 RELEASES = REPO / "docs" / "attack-run" / "malicious-releases.json"
 RESULT = REPO / "docs" / "attack-run" / "gate-projection.json"
+VALIDATION = REPO / "docs" / "attack-run" / "selection-validation.json"
 POPULAR = REPO / "subnet" / "miner" / "data" / "popular_npm.txt"
 DAY, HOUR = 86400.0, 3600.0
 ANSWERABLE_S, MATURE_DAYS = 120, 7        # an advisory sooner than this leaves no time to answer; later than a week is never counted
@@ -266,7 +268,7 @@ class Schedule:
         return self.starts[i] if i < len(self.starts) else None
 
 
-def distinct(rows: list[list]) -> int:
+def clusters(rows: list[list]) -> list[list[list]]:
     """Releases that share a scope, a numbered name, or a publisher are one event; also releases published in the
     same hour with no publisher on record (the registry forgets who published removed malware)."""
     parent: dict = {}
@@ -276,13 +278,20 @@ def distinct(rows: list[list]) -> int:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
-    names = set()
+    keys = []
     for r in rows:
         mine = find(("name", stem(r[0])))
         who = r[7] if r[7] and r[7] not in SHARED_PUBLISHERS else f"hour-{int(r[2] // HOUR)}"
         parent[find(("who", who))] = mine
-        names.add(mine)
-    return len({find(x) for x in names})
+        keys.append(mine)
+    groups: dict = {}
+    for r, k in zip(rows, keys):
+        groups.setdefault(find(k), []).append(r)
+    return list(groups.values())
+
+
+def distinct(rows: list[list]) -> int:
+    return len(clusters(rows))
 
 
 def looked_at(rows: list[list], option: dict, sched: Schedule, rng: random.Random, rates: dict,
@@ -427,6 +436,114 @@ def measure_filters(rows: list[list], benign: list[tuple[dict, float]], squat: S
                                 "lift": round(mp / bp, 1) if bp else None, "take": round(take, 3),
                                 "updates_challenged_share": round(take * bp + BLIND * (1 - bp), 4),
                                 "malicious_updates_seen_share": round(mp * take + BLIND * (1 - mp), 3)}
+    return out
+
+
+# ---------------------------------------------------------------- is the selection rule more than a fit to what was seen?
+
+def raw_of_release(r: list) -> tuple:
+    """(versions before this one, age of the package in seconds when it was published, unscoped)"""
+    return r[5], r[6], not r[0].startswith("@")
+
+
+def raw_of_item(meta: dict, published: float) -> tuple:
+    from groundtruth.osv import parse_ts
+    created = meta.get("created")
+    return (meta.get("version_count") or 1) - 1, (published - parse_ts(created).timestamp()) if created else None, not meta.get("name", "").startswith("@")
+
+
+def rule_passes(rule: tuple, raw: tuple) -> bool:
+    prior, age, unscoped = raw
+    most_prior, oldest_days, scoped_ok = rule
+    if prior is None or prior > most_prior or not (unscoped or scoped_ok):
+        return False
+    return oldest_days is None or (age is not None and age < oldest_days * DAY)
+
+
+RULE_GRID = [(p, a, sc) for p in range(0, 13) for a in (1, 2, 3, 7, 14, 30, 90, None) for sc in (False, True)]
+THE_RULE = (selection.MAX_PRIOR_VERSIONS, selection.MAX_PACKAGE_AGE_S / DAY, False)
+MOST_BENIGN_PASSING = 0.0404          # take all that pass and the blind sample of the rest: 5% of updates at most
+
+
+def score_rule(rule: tuple, mal: list[list], benign: list[tuple], groups: list[list[list]]) -> dict:
+    hit = [r for r in mal if rule_passes(rule, raw_of_release(r))]
+    live = [g for g in groups if any(rule_passes(rule, raw_of_release(r)) for r in g)]
+    bp = sum(rule_passes(rule, b) for b in benign) / len(benign)
+    return {"malicious_updates": len(mal), "passed": len(hit), "capture": len(hit) / len(mal) if mal else None,
+            "campaigns": len(groups), "campaigns_passed": len(live), "campaign_capture": len(live) / len(groups) if groups else None,
+            "benign_passed": bp, "updates_challenged_share": bp + selection.BLIND_SHARE * (1 - bp)}
+
+
+def interval(rule: tuple, groups: list[list[list]], seed: str, draws: int = 2000) -> dict:
+    """95% interval for the capture, resampling whole campaigns (the releases of one campaign are not independent)."""
+    rng = random.Random(seed)
+    per = [(len(g), sum(rule_passes(rule, raw_of_release(r)) for r in g), any(rule_passes(rule, raw_of_release(r)) for r in g)) for g in groups]
+    caps, ccaps = [], []
+    for _ in range(draws):
+        pick = [per[rng.randrange(len(per))] for _ in per]
+        caps.append(sum(p[1] for p in pick) / sum(p[0] for p in pick))
+        ccaps.append(sum(p[2] for p in pick) / len(pick))
+    return {"capture_95": [round(quantile(caps, .025), 3), round(quantile(caps, .975), 3)],
+            "campaign_capture_95": [round(quantile(ccaps, .025), 3), round(quantile(ccaps, .975), 3)]}
+
+
+def fit_rule(mal: list[list], benign: list[tuple], groups: list[list[list]]) -> tuple:
+    """The rule with the most campaigns caught (then the most releases, then the fewest benign) among those that
+    keep the updates challenged within what 5% takes."""
+    best = None
+    for rule in RULE_GRID:
+        s = score_rule(rule, mal, benign, groups)
+        if s["benign_passed"] > MOST_BENIGN_PASSING:
+            continue
+        key = (s["campaigns_passed"], s["passed"], -s["benign_passed"])
+        if best is None or key > best[0]:
+            best = (key, rule)
+    return best[1]
+
+
+def describe(rule: tuple) -> str:
+    p, a, sc = rule
+    return f"at most {p} versions before" + (f", package under {a:g} days old" if a else "") + ("" if sc else ", unscoped")
+
+
+def validate(db: Path, api: str, write: bool) -> dict:
+    """Fit the rule on one period and test it on the other, both ways. Malicious: answerable updates (a first release is
+    always challenged). Benign: the updates the validator challenged since it started (the one period there is any record of)."""
+    rows = load_rows()["releases"]
+    side = validator_side(db, api)
+    benign = [raw_of_item(m, at) for m, at in side["_benign_updates"]]
+    now = time.time()
+    periods = {"wave": (now - WAVE_DAYS[0] * DAY, now - WAVE_DAYS[1] * DAY), "quiet": (now - QUIET_DAYS[0] * DAY, now - QUIET_DAYS[1] * DAY)}
+    ok = lambda r: ANSWERABLE_S <= r[3] - r[2] <= MATURE_DAYS * DAY
+    mal = {k: [r for r in rows if lo <= r[2] < hi and ok(r) and not r[4]] for k, (lo, hi) in periods.items()}
+    groups = {k: clusters(v) for k, v in mal.items()}
+    out: dict = {"measured": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now)), "benign_updates_in_sample": len(benign),
+                 "benign_sample_from": side["from"], "benign_sample_to": side["to"],
+                 "periods": {k: {"from": time.strftime("%Y-%m-%d", time.gmtime(lo)), "to": time.strftime("%Y-%m-%d", time.gmtime(hi)),
+                                 "malicious_updates": len(mal[k]), "campaigns": len(groups[k])} for k, (lo, hi) in periods.items()},
+                 "rule": describe(THE_RULE), "random_5_percent_capture": UPDATE_SAMPLE}
+    out["the_rule_in_each_period"] = {k: {**{a: (round(b, 4) if isinstance(b, float) else b) for a, b in score_rule(THE_RULE, mal[k], benign, groups[k]).items()},
+                                           **interval(THE_RULE, groups[k], f"rule|{k}")} for k in periods}
+    out["the_rule_in_both"] = {a: (round(b, 4) if isinstance(b, float) else b)
+                               for a, b in score_rule(THE_RULE, mal["wave"] + mal["quiet"], benign, groups["wave"] + groups["quiet"]).items()}
+    out["fit_then_test"] = {}
+    for fit, test in (("wave", "quiet"), ("quiet", "wave")):
+        rule = fit_rule(mal[fit], benign, groups[fit])
+        out["fit_then_test"][f"fit on {fit}, test on {test}"] = {
+            "rule_found": describe(rule), "same_as_the_rule": rule == THE_RULE,
+            "on_the_fitting_period": {a: (round(b, 4) if isinstance(b, float) else b) for a, b in score_rule(rule, mal[fit], benign, groups[fit]).items()},
+            "on_the_other_period": {**{a: (round(b, 4) if isinstance(b, float) else b) for a, b in score_rule(rule, mal[test], benign, groups[test]).items()},
+                                    **interval(rule, groups[test], f"{fit}|{test}")},
+            "the_rule_on_the_other_period": round(score_rule(THE_RULE, mal[test], benign, groups[test])["capture"], 4)}
+    # first the benign side on its own: does the share that passes hold from day to day?
+    days = {}
+    for d in range(int(side["hours_total"] // 24)):
+        sub = [(m, at) for m, at in side["_benign_updates"] if at >= side["_since"] + d * DAY and at < side["_since"] + (d + 1) * DAY]
+        if len(sub) > 100:
+            days[f"day {d + 1}"] = {"updates": len(sub), "passing_share": round(sum(rule_passes(THE_RULE, raw_of_item(m, at)) for m, at in sub) / len(sub), 4)}
+    out["benign_passing_share_by_day"] = days
+    if write:
+        VALIDATION.write_text(json.dumps(out, indent=1), encoding="utf-8", newline="\n")
     return out
 
 
@@ -587,13 +704,14 @@ def analyse(db: Path, api: str, write: bool) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("collect", "analyse"))
+    ap.add_argument("what", choices=("collect", "analyse", "validate"))
     ap.add_argument("--days", type=float, default=37)
     ap.add_argument("--db", type=Path)
     ap.add_argument("--api", default="http://127.0.0.1:8001")
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args()
-    out = collect(a.days, a.write) if a.what == "collect" else analyse(a.db, a.api, a.write)
+    out = (collect(a.days, a.write) if a.what == "collect" else analyse(a.db, a.api, a.write) if a.what == "analyse"
+           else validate(a.db, a.api, a.write))
     print(json.dumps(out, indent=1))
     return 0
 

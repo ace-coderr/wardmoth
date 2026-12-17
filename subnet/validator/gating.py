@@ -53,7 +53,7 @@ def window(store: Store, params: Params, at_ns: int, provisional_s: float, *, as
         aside = {r["key"] for r in store.rows("SELECT key FROM excluded")}
     items = {r["key"]: r for r in store.rows(
         "SELECT key, ecosystem, name, version, published_ns, release, label, label_ns, final_label, final_label_ns "
-        "FROM items WHERE source='feed' AND published_ns > ? AND published_ns <= ?", (since, until))
+        "FROM items WHERE source IN ('feed', 'catchup') AND published_ns > ? AND published_ns <= ?", (since, until))
         if r["ecosystem"] in params.scored_ecosystems and r["key"] not in aside}
     looks: dict[str, dict] = {}
     for part in _chunks(sorted(items)):

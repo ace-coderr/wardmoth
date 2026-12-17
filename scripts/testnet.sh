@@ -58,8 +58,8 @@ start_validator() {
   launch validator "$PY" -m subnet.validator.main --wallet-name wardmoth-validator --wallet-path "$WALLETS" \
     --endpoint test --netuid "$NETUID" --data-dir "$NET/validator" \
     --provisional-hours "$PROVISIONAL_HOURS" --final-hours "$FINAL_HOURS" \
-    --stages 0,1800,7200,21600 --max-per-min 20 --update-sample 0.05 \
-    --synthetic-per-hour 48 --artifact-port 8300 --private-catalog "$NET/validator/private_catalog.json"
+    --stages 0,1800,7200,21600 --max-per-min 20 --update-selection young --blind-sample 0.01 --catch-up-hours 24 \
+    --synthetic-per-hour 24 --artifact-port 8300 --private-catalog "$NET/validator/private_catalog.json"
 }
 
 start_api() {

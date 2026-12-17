@@ -34,8 +34,8 @@ from typing import Optional
 import bittensor as bt
 import httpx
 
-from feeds import inert
-from feeds.registry import NpmFeed, PypiFeed
+from feeds import inert, selection
+from feeds.registry import NpmFeed, PypiFeed, TooBig
 from groundtruth.labeler import SECURITY_HOLDING, Labeler
 from groundtruth.osv import AdvisoryStore, sync as osv_sync
 from subnet import netprobe, traffic
@@ -63,7 +63,10 @@ CHAIN_OUTAGE_S = 120           # a shorter failure to reach the chain is not log
 # call that never returns cannot be cancelled from inside, so the supervisor starts a fresh one
 STUCK_AFTER_S = {"metagraph": 300, "feed": 900, "requests": 600, "label": 3600, "rounds": 900, "settlement": 3600,
                  "weights": 600, "anchor": 600, "synthetic": 900, "reveal": 900, "gate": 3600, "network": 300,
-                 "traffic": 300}
+                 "traffic": 300, "catchup": 900}
+SYNTHETIC_PACE = 0.85          # the generator stops at this share of the day's pace line; real releases keep the rest of it
+SPARE_TOKENS = 5               # a catch-up leaves this many of the per-minute tokens to releases that are happening now
+CATCH_UP_BATCH = 100
 
 
 @dataclass
@@ -80,6 +83,9 @@ class Config:
     stages_s: tuple[float, ...] = (0, 1800, 4 * 3600, 24 * 3600)
     max_per_min: int = 6
     update_sample: float = 0.05
+    update_selection: str = "random"          # "young": the updates feed.selection picks, plus ``blind_sample`` of the rest; "random": ``update_sample`` of all
+    blind_sample: float = selection.BLIND_SHARE
+    catch_up_hours: float = 0                 # first releases from this far back, looked at after a stop; 0 is off
     pypi_update_sample_ratio: float = 0.2     # PyPI is only watched, so its updates are sampled at this fraction of npm's rate
     max_update_unpacked: int = 3_000_000      # an update bigger than this (unpacked) is not downloaded; a new package always is
     daily_bytes: int = 1_000_000_000          # the most it uses from the network in a UTC day; 0 is no limit
@@ -123,7 +129,8 @@ class Validator:
         self.peers: list[Peer] = []
         self.owner_uid = 0
         self.traffic = traffic.Traffic(cfg.data_dir, cfg.daily_bytes)
-        self.npm = NpmFeed(since=self.store.get("npm_seq"), pick=self.pick_update)
+        self.npm = NpmFeed(since=self.store.get("npm_seq"), pick=self.pick_update,
+                           candidate=self.pick_candidate if cfg.update_selection == "young" else None)
         self.pypi = PypiFeed(since=self.store.get("pypi_serial"), pick=lambda name: self.pick_update(name, self.cfg.pypi_update_sample_ratio))
         self.bucket = float(cfg.max_per_min)
         self.bucket_at = time.monotonic()
@@ -137,11 +144,17 @@ class Validator:
         if cfg.synthetic_per_hour > 0:
             self.synthetic = synthetic.Source(self.store, self.ledger, cfg.data_dir, private_catalog=cfg.private_catalog,
                                               supply=reservoir.sample)
+        policy = {"selection": cfg.update_selection, "blind_sample": cfg.blind_sample, "catch_up_hours": cfg.catch_up_hours}
+        was = self.store.get("policy") or {}
+        if {k: was.get(k) for k in policy} != policy:       # when the way releases are chosen last changed: the gate's projection counts from it
+            self.store.put("policy", {**policy, "since_ns": time.time_ns()})
         self.synthetic_params = replace(self.params, min_items=cfg.synthetic_round_items,
                                         min_positives=cfg.synthetic_round_positives)
         self.store.put("config", {"netuid": cfg.netuid, "validator": self.hotkey, "maturity_s": cfg.maturity_s, "final_s": cfg.final_s,
                                   "window_s": cfg.window_s, "stages_s": list(cfg.stages_s),
                                   "max_per_min": cfg.max_per_min, "update_sample": cfg.update_sample,
+                                  "update_selection": cfg.update_selection, "blind_sample": cfg.blind_sample,
+                                  "catch_up_hours": cfg.catch_up_hours,
                                   "params": self.params.__dict__,
                                   "synthetic": {"per_hour": cfg.synthetic_per_hour, "round_items": cfg.synthetic_round_items,
                                                 "round_positives": cfg.synthetic_round_positives}})
@@ -199,10 +212,13 @@ class Validator:
         return [p for p in self.peers if p.axon and p.hotkey != self.hotkey]
 
     # ---------- feed ----------
-    def _take_token(self) -> bool:
+    def _refill(self) -> None:
         now = time.monotonic()
         self.bucket = min(self.cfg.max_per_min, self.bucket + (now - self.bucket_at) * self.cfg.max_per_min / 60)
         self.bucket_at = now
+
+    def _take_token(self) -> bool:
+        self._refill()
         if self.bucket >= 1:
             self.bucket -= 1
             return True
@@ -214,15 +230,29 @@ class Validator:
         if self.traffic.state() == "paused" or not self.traffic.pace_allows():
             traffic.METER.count("updates_not_fetched_for_budget")
             return False
-        return self.rng.random() < self.cfg.update_sample * scale
+        share = self.cfg.blind_sample if self.cfg.update_selection == "young" and scale == 1.0 else self.cfg.update_sample
+        return self.rng.random() < share * scale
 
-    def admit(self, rel: Release, forced: bool = False) -> bool:
+    def pick_candidate(self, name: str) -> bool:
+        """Whether to fetch the document of a young unscoped package's update (feed.selection decides from it whether
+        to take it). Held to the day's pace like any other update fetch."""
+        if self.traffic.state() == "paused" or not self.traffic.pace_allows():
+            traffic.METER.count("updates_not_fetched_for_budget")
+            return False
+        return True
+
+    def admit(self, rel: Release, forced: bool = False, catch_up: bool = False) -> bool:
         if rel.version == SECURITY_HOLDING or self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
             return False     # npm's own holding package is a takedown notice, not a release
+        if not forced and self.advisories.lookup(rel.ecosystem, rel.name, rel.version):
+            traffic.METER.count("releases_skipped_advisory_known")
+            return False     # its answer is already public: nobody can be first to give it
         known_inert = self.store.one("SELECT 1 FROM excluded WHERE key=?", (rel.key(),))
         if known_inert and not forced:
             return False
         first = bool(rel.metadata.get("first_publish_of_name"))
+        if catch_up and not first:
+            return False
         chosen = rel.name in (self.npm.sampled if rel.ecosystem == "npm" else self.pypi.sampled)   # sampled before its documents were fetched
         if not forced and not first and not chosen and self.rng.random() >= self.cfg.update_sample:
             return False
@@ -245,10 +275,11 @@ class Validator:
         self.store.x("INSERT INTO items(key, ecosystem, name, version, published_ns, first_seen_ns, release, first_publish, source) "
                      "VALUES (?,?,?,?,?,?,?,?,?)",
                      (rel.key(), rel.ecosystem, rel.name, rel.version, pub, now, rel.model_dump_json(), int(first),
-                      "api" if forced else "feed"))
+                      "api" if forced else "catchup" if catch_up else "feed"))
         for stage, off in enumerate(self.cfg.stages_s):
             due = now + int(off * NS)
-            if due < pub + int(self.cfg.maturity_s * NS):
+            # a release found late is looked at once, now, and is not in a provisional round: its first look is its only one
+            if (stage == 0) if catch_up else due < pub + int(self.cfg.maturity_s * NS):
                 self.store.x("INSERT OR IGNORE INTO schedule(item_key, stage, due_ns) VALUES (?,?,?)", (rel.key(), stage, due))
         return True
 
@@ -283,10 +314,12 @@ class Validator:
             try:
                 if self.npm.since is not None and (stale or self.store.get("npm_head_checked", 0) < now - 300):
                     self.store.put("npm_head_checked", now)
+                    behind_from = self.npm.since
                     skipped = self.npm.skip_ahead()
                     if skipped:
                         traffic.METER.count("npm_changes_skipped", skipped)
                         log.warning("npm feed %d changes behind; skipping ahead", skipped)
+                        self.start_catch_up(behind_from, self.npm.since)
                 for rel in self.npm.poll(limit=300):
                     n += self.admit(rel)
                 self.store.put("npm_seq", self.npm.since)
@@ -306,6 +339,76 @@ class Validator:
                 log.warning("pypi poll failed: %s", exc)
         if not paused:
             self.store.put("feeds_polled_at", now)
+        return n
+
+    # ---------- catch-up ----------
+    def start_catch_up(self, since: int, until: int) -> None:
+        """After a stop, the first releases in the changes that were skipped are still worth a look: most
+        advisories come a day or more after the release. Remember where to read; ``catch_up_pass`` does it."""
+        if self.cfg.catch_up_hours <= 0 or "npm" not in self.cfg.ecosystems:
+            return
+        start = max(since, until - selection.CATCH_UP_SEQ)
+        old = self.store.get("catch_up")
+        if old:                                            # a stop during one: what it had not read is still to read
+            start = min(start, old["seq"])
+        self.store.put("catch_up", {"seq": start, "end": until, "names": old["names"] if old else [], "synced": False,
+                                    "not_before": time.time() - self.cfg.catch_up_hours * 3600})
+        log.info("catch-up: reading %d changes for first releases from the last %.0f hours", until - start, self.cfg.catch_up_hours)
+
+    def catch_up_pass(self) -> int:
+        """Read the skipped changes for packages at their first revision, then look at each one that is still served,
+        was published inside the window, has no advisory yet and has something in it to run."""
+        st = self.store.get("catch_up")
+        if not st or self.traffic.state() == "paused":
+            return 0
+        began, n = time.monotonic(), 0
+        while st["seq"] < st["end"] and time.monotonic() - began < 120:
+            names, last, rows = self.npm.scan_first_revisions(st["seq"])
+            traffic.METER.count("catch_up_rows_read", rows)
+            known = set(st["names"])
+            st["names"] += [x for x in names if x not in known]
+            st["seq"] = st["end"] if not rows or last <= st["seq"] else min(last, st["end"])
+            self.store.put("catch_up", st)
+            self.busy["catchup"] = time.monotonic()
+        if st["seq"] < st["end"]:
+            return 0
+        if st["names"] and not st["synced"]:
+            try:
+                osv_sync(self.advisories, lookback_hours=self.cfg.seed_osv_hours)    # so a release already named is not asked about
+            except Exception as exc:
+                log.warning("osv sync before the catch-up failed: %s", exc)
+            st["synced"] = True
+        from concurrent.futures import ThreadPoolExecutor
+
+        def fetch(name):
+            try:
+                return self.npm.first_release(name, st["not_before"])
+            except TooBig:
+                return None
+            except Exception as exc:
+                log.debug("catch-up %s: %s", name, exc)
+                return None
+        while st["names"] and time.monotonic() - began < 240 and self.traffic.state() != "paused":
+            batch = st["names"][:CATCH_UP_BATCH]
+            traffic.METER.count("catch_up_documents", len(batch))
+            with ThreadPoolExecutor(12) as pool:
+                found = [r for r in pool.map(fetch, batch) if r]
+            found.sort(key=lambda r: r.published_at, reverse=True)
+            for rel in found:
+                while self.bucket < SPARE_TOKENS + 1 and time.monotonic() - began < 240:
+                    self._refill()
+                    time.sleep(1)
+                if self.bucket < SPARE_TOKENS + 1:
+                    return n
+                if self.admit(rel, catch_up=True):
+                    n += 1
+                    traffic.METER.count("catch_up_challenged")
+            st["names"] = st["names"][len(batch):]
+            self.store.put("catch_up", st)
+            self.busy["catchup"] = time.monotonic()
+        if not st["names"]:
+            self.store.put("catch_up", None)
+            log.info("catch-up done")
         return n
 
     def drain_requests(self) -> int:
@@ -403,9 +506,13 @@ class Validator:
     async def issue(self, item_key: str, stage: int) -> None:
         row = self.store.one("SELECT release, label, source FROM items WHERE key=?", (item_key,))
         self.store.x("UPDATE schedule SET done=1 WHERE item_key=? AND stage=?", (item_key, stage))
-        if not row or row["label"] is not None:
+        # one found late was marked benign at 12 hours; its first look is still due, unless it was named malicious
+        if not row or row["label"] == 1 or (row["label"] is not None and row["source"] != "catchup"):
             return
         rel = Release.model_validate_json(row["release"])
+        if row["source"] != "synthetic" and self.advisories.lookup(rel.ecosystem, rel.name, rel.version):
+            traffic.METER.count("challenges_skipped_advisory_known")
+            return          # its answer is public already; label_pass records the label
         sealed = None
         if row["source"] == "synthetic":
             s = self.store.one("SELECT commitment, artifact_sha256 FROM sealed WHERE item_key=?", (item_key,))
@@ -440,7 +547,8 @@ class Validator:
         now = time.time_ns()
         n = 0
         for it in self.store.rows("SELECT key, ecosystem, name, version, published_ns FROM items "
-                                  "WHERE label IS NULL AND source != 'synthetic'"):   # those are sealed, not looked up
+                                  "WHERE label IS NULL AND source != 'synthetic' AND NOT (source = 'catchup' AND key IN "
+                                  "(SELECT item_key FROM schedule WHERE done IN (0, 2)))"):   # synthetic are sealed, not looked up; a late find is labelled after its look
             lab = self.labeler.label(ecosystem=it["ecosystem"], name=it["name"], version=it["version"],
                                      published_ns=it["published_ns"], now_ns=now)
             if lab.label is None:
@@ -465,6 +573,11 @@ class Validator:
 
     # ---------- synthetic challenges ----------
     def make_synthetic(self) -> None:
+        """The generator is the first thing to give way to the day's budget: it stops at a share of the pace line
+        that real releases are still allowed to pass."""
+        if self.traffic.state() != "ok" or not self.traffic.pace_allows(share=SYNTHETIC_PACE):
+            traffic.METER.count("synthetic_not_made_for_budget")
+            return
         if self.miners():
             self.synthetic.make()
 
@@ -617,6 +730,7 @@ class Validator:
             beat,
             self.every(60, self.refresh_peers, "metagraph", 60),
             self.every(10, self.poll_feeds, "feed"),
+            self.every(20, self.catch_up_pass, "catchup", 30),
             self.every(3, self.drain_requests, "requests"),
             self.challenge_loop(),
             self.every(120, self.label_pass, "label", 5),
@@ -645,7 +759,12 @@ def main() -> None:
     ap.add_argument("--window-s", type=float, default=60)
     ap.add_argument("--stages", default="0,1800,14400,86400", help="stage offsets in seconds")
     ap.add_argument("--max-per-min", type=int, default=6)
-    ap.add_argument("--update-sample", type=float, default=0.05)
+    ap.add_argument("--update-sample", type=float, default=0.05, help="share of npm updates taken at random, when --update-selection is random")
+    ap.add_argument("--update-selection", choices=("young", "random"), default="young",
+                    help="young: updates to young unscoped packages (feed/selection.py) and --blind-sample of the others")
+    ap.add_argument("--blind-sample", type=float, default=selection.BLIND_SHARE, help="share of the other updates taken at random")
+    ap.add_argument("--catch-up-hours", type=float, default=selection.CATCH_UP_HOURS,
+                    help="after a stop, look at the first releases published this long ago (0: off)")
     ap.add_argument("--max-update-mb", type=float, default=3, help="largest unpacked size of an update that is downloaded")
     ap.add_argument("--daily-mb", type=float, default=1000, help="most megabytes taken from the network in a UTC day (0: no limit)")
     ap.add_argument("--ecosystems", default="npm,PyPI")
@@ -665,7 +784,8 @@ def main() -> None:
     cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
                  maturity_s=a.maturity_hours * 3600, final_s=a.final_hours * 3600, window_s=a.window_s,
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
-                 update_sample=a.update_sample, daily_bytes=int(a.daily_mb * 1_000_000), max_update_unpacked=int(a.max_update_mb * 1_000_000), ecosystems=tuple(a.ecosystems.split(",")),
+                 update_sample=a.update_sample, update_selection=a.update_selection, blind_sample=a.blind_sample,
+                 catch_up_hours=a.catch_up_hours, daily_bytes=int(a.daily_mb * 1_000_000), max_update_unpacked=int(a.max_update_mb * 1_000_000), ecosystems=tuple(a.ecosystems.split(",")),
                  weights_every_s=a.weights_every, gate_every_s=a.gate_every_hours * 3600, anchor_every_s=a.anchor_every,
                  round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
                  synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,

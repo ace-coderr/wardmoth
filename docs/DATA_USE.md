@@ -88,9 +88,9 @@ So the unthrottled demand is about 1.3 GB a day, a third of it the synthetic gen
 - **How much real malware that is:** of 166 npm `MAL-` advisories held, 93 name no version list (the whole package is malicious, so it was malicious from its first release); the other 73 list versions, 36 of them a single one, and the advisory does not say whether that was a first release or an update. At least 56% is therefore a first publication, and at most 44% is an update to an existing package. The updates are sampled at 5% either way, so this cost is a reduction of a sample that was already small, and the large packages that the cap drops are the ones whose maintainers are best known.
 - **After a long stop:** releases published while the validator was off are skipped, not replayed. They were missed either way; replaying them downloaded gigabytes for releases already too old to be judged early.
 
-## Budget under the proposed update selection (estimate, not run)
+## Budget under the update selection (from 17 December)
 
-Per full day, in MB, from the last window above and the measurements in [gate-projection.json](attack-run/gate-projection.json) (`COST` in `scripts/measure_gate_projection.py` says where each figure came from). Nothing in this table is live: the validator still takes 5% of updates at random.
+Per full day, in MB, from the last window above and the measurements in [gate-projection.json](attack-run/gate-projection.json) (`COST` in `scripts/measure_gate_projection.py` says where each figure came from). The right-hand column is what the validator has run with since 17 December (`--update-selection young --catch-up-hours 24 --synthetic-per-hour 24`); it is an estimate until a full day of the validator's own counters replaces it, and the first such day is added below.
 
 | | now | updates taken from young, unscoped packages (MECHANISM.md) |
 | --- | --- | --- |
@@ -102,4 +102,4 @@ Per full day, in MB, from the last window above and the measurements in [gate-pr
 | with the synthetic generator at 24 an hour | 1,029 | **796** |
 | plus looking at the last 24 hours of first releases on return, at 27% / 60% / 90% uptime | +69 / +38 / +9 | +69 / +38 / +9 |
 
-So the budget of 1 GB holds if the synthetic generator is cut before anything real is: halving it (`--synthetic-per-hour 24`) leaves about 800 MB, 870 with the catch-up at 27% uptime. Synthetic rounds then close about half as fast. Without the change to updates the same cut leaves about 1,030 MB, and the pace takes the rest from updates and PyPI as it does now.
+So the budget of 1 GB holds if the synthetic generator is cut before anything real is, and the code does that: the generator stops at 85% of the day's pace line, real updates at 100%, first releases only at the cap. Halving it (`--synthetic-per-hour 24`) leaves about 800 MB, 870 with the catch-up at 27% uptime. Synthetic rounds then close about half as fast. Without the change to updates the same cut leaves about 1,030 MB, and the pace takes the rest from updates and PyPI as it does now.
