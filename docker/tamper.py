@@ -15,7 +15,7 @@ from pathlib import Path
 from scripts.audit_rounds import audit
 from subnet.protocol.ledger import Ledger
 
-ARCHIVE = Path(__file__).resolve().parents[1] / "recorded" / "netuid705-first-14-hours.tar.xz"
+ARCHIVE = Path(__file__).resolve().parents[1] / "recorded" / "recording.tar.xz"
 
 
 def main() -> int:

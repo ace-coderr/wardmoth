@@ -12,7 +12,8 @@ The miners advertise a private address, so only the validator on the same machin
 
 ## Keeping it running
 
-- `scripts/autostart.ps1` runs at logon: it starts the stack, checks it every five minutes and publishes a snapshot every hour.
+- `scripts/autostart.ps1` owns the stack and the hourly publisher. A Windows scheduled task, **Wardmoth autostart**, runs it hidden at every logon (after 30 seconds) and again every five minutes; it needs no administrator rights. Install or remove it with `scripts\install_autostart.ps1` (`-Remove` takes it away). A copy that finds the loop already beating does nothing; otherwise it starts the loop, **checks within 60 seconds that the loop is running and beating, and starts it again, up to three tries**, logging each try to `%USERPROFILE%\.wardmoth\autostart.log`. The loop beats every 30 seconds and every five minutes runs `scripts/testnet.sh ensure 60`: it starts the supervisor if it is not running and waits up to 60 seconds for the supervisor and all three services, starting it again if the supervisor died meanwhile. A loop that stopped beating is ended and replaced.
+- **Every gap is logged with its cause.** When a loop starts and the last beat is more than two minutes old, `scripts/uptime_gaps.py` writes a note to the uptime log: a restart that nothing answered for N minutes (with how it was started again), or a loop that was not running with no restart in between. The API shows it as its own part of the gap, **not started after a restart**, next to *laptop asleep* and *chain unreachable*. The Windows events (sleep, wake, restart and who asked for it) are copied by `keepawake.ps1` as before.
 - `scripts/testnet.sh` supervises the three processes (the six miners share one) and restarts any that dies or stops answering. The validator also exits on a chain call that never returns, so the supervisor can restart it.
 - `scripts/keepawake.ps1`, started by the supervisor and by the autostart, holds a Windows "system required" request while the supervisor runs, so the machine does not idle-sleep. It also copies every sleep, wake and restart from the Windows event log, with its cause, into the uptime log (`/v1/uptime`, and the Network page). **The request cannot stop** Sleep chosen in the Start menu, a closed lid, the power or sleep button, a flat battery or a Windows Update restart; those are Windows settings.
 - The validator and miners start and keep working while the chain endpoint is unreachable, using the miners last seen there. They try the chain again after 5 s, 10 s, 20 s and so on up to 5 minutes, each shortened by a random share of up to half. An outage of two minutes or more is shown on the Network page as **chain unreachable**, apart from the laptop sleeping.
@@ -34,6 +35,20 @@ From 03:01 to 06:57 local time the laptop was awake and the chain was out of rea
 - **A restart can lose the first start.** After a restart at 20:30 the same day, the supervisor started by the autostart died before writing a line, while WSL was still booting; why is not established. The autostart now checks 30 seconds later and starts it again.
 - **What made it total** was our code. At 03:46 the watchdog restarted the validator because a feed poll had hung for 15 minutes, and the old start-up code exited when it could not reach the chain. The supervisor started it again every 30 seconds.
 - **Ports:** Windows ran out of UDP ports at 04:37 and TCP ports at 05:47, after the failures had begun. The events name no program and nothing was counting then. Windows logged these events on 49 separate days between 2026-10-12 and 2026-12-14, nearly all before this project existed (first commit 2026-12-11). A sample on the afternoon of the 14th showed under 200 of 16,384 ports in use, mostly by a web browser, and no growth in our services.
+
+### The restart of 2026-12-17
+
+The testnet was down from 16:12 to 19:45 UTC (3 h 33 min); the Windows System event log says why. Times are UTC.
+
+| UTC | What Windows logged | Effect |
+|---|---|---|
+| 15:13 to 15:52 | Sleep chosen in the Start menu, woke by the power button | down 39 min; the stack and the publisher were still up afterwards |
+| 16:08 | A restart with no request from a program (Kernel-Power 109, reason *Kernel API*), minutes after a game's anti-cheat driver service was installed; no Windows Update restart was pending (only Defender definitions were installed that day) | the stack and publisher did not come back |
+| 16:25 to 18:28 | Sleep chosen in the Start menu, woke by the power button | down 2 h 03 min, nothing to blame but the sleep |
+| 18:29 | A restart chosen from the Start menu (event 1074, *Other (Unplanned)*), an orderly shutdown | the stack and publisher did not come back |
+| 19:45 | Started by hand | back |
+
+**Why nothing came back after a restart:** there was no logon launcher at all. `autostart.ps1` said it ran at logon, but nothing started it; it only ever ran because it was started by hand. The scheduled task above is the fix. It was installed on 17 December and the loop's own check has been in place since. The two notes above (restart, and 75 minutes of nothing starting the stack after it) were added to the uptime log by hand from the event log and from `scripts/uptime_gaps.py`; later ones are written by the loop itself.
 
 ## Plan: an always-on server (nothing bought)
 

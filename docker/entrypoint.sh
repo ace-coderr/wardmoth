@@ -15,7 +15,7 @@ APP="${WARDMOTH_APP:-/app}"
 DATA="${WARDMOTH_DATA:-/data}"
 PORT="${WARDMOTH_INTERNAL_PORT:-8000}"
 RUN="${DATA}/validator"
-ARCHIVE="$APP/recorded/netuid705-first-14-hours.tar.xz"
+ARCHIVE="$APP/recorded/recording.tar.xz"          # cut by scripts/cut_recording.py, described in recorded/recording.json
 cd "$APP"
 
 say() { printf '\n== %s\n' "$*"; }
@@ -61,7 +61,11 @@ replay() {
   say "3/3 ready"
   echo "Dashboard:  http://localhost:8000/   (the port you mapped, if different)"
   echo "API docs:   http://localhost:8000/docs"
-  echo "Replaying the recording of testnet netuid 705, ledger entries 0 to 24644. Nothing is running live."
+  python - "$APP/recorded/recording.json" <<'PY'
+import json, sys
+i = json.load(open(sys.argv[1]))
+print(f"Replaying the recording of testnet netuid {i['netuid']}, ledger entries 0 to {i['last_ledger_entry']} ({i['ledger_began']} to {i['cut_at']}). Nothing is running live.")
+PY
   wait "$SERVER"
 }
 

@@ -1,0 +1,29 @@
+{
+  "archive": "recording.tar.xz",
+  "netuid": 705,
+  "validator": "5GNuX54zaoqwmShLWwbKNX8NVADFaNavmiGzjt8JCQQV7K1e",
+  "first_ledger_entry": 0,
+  "last_ledger_entry": 24644,
+  "head_hash": "6973a4554a3e076c3ce5a400ef39d3c03b0e921e9ccfd49c8b112277ded0fc66",
+  "ledger_began": "2026-12-13 09:13 UTC",
+  "cut_at": "2026-12-13 23:27 UTC",
+  "hours": 14.2,
+  "ledger_entries": 24645,
+  "rounds": {
+    "real": 0,
+    "synthetic": 4,
+    "final": 0
+  },
+  "items": {
+    "npm": 1010,
+    "pypi": 616,
+    "synthetic": 180,
+    "labelled_malicious_real": 0
+  },
+  "challenges": 4762,
+  "answers": 18744,
+  "network_record_block": 8683154,
+  "archive_bytes": 5056184,
+  "sha256": "32192ca1a7182380a486696c14e1105ed496af86911926918ad823407523f3fd",
+  "content_sha256": "4dde60ec8a9d86e3ab067e7d82ee6af19624e7f5f2788e209894036cce969dbb"
+}

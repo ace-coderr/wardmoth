@@ -10,9 +10,10 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import re
+import sqlite3
 import sys
 import time
+from datetime import datetime, timezone
 import urllib.request
 from pathlib import Path
 
@@ -45,7 +46,8 @@ def main() -> int:
         for line in lines:
             got = ast.literal_eval(line.split("weights set:", 1)[1].strip())
             if first and any(v > 0 for u, v in got.items() if u != owner):
-                weights = (line.split()[1][:8], got)
+                at = datetime.strptime(" ".join(line.split()[:2]).split(",")[0], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                weights = (at.timestamp(), got)
                 break
         if first and weights:
             break
@@ -53,14 +55,21 @@ def main() -> int:
     if not first:
         print(f"no round has closed after {a.timeout:.0f} s", file=sys.stderr)
         return 1
-    print(f"first round closed {first['closed_ns'] / 1e9 - started:.0f} s after the container started: "
-          f"round {first['round_id']}, {first['n_items']} challenges, {first['n_positives']} of them malicious, pool {first['pool']}")
+    ready = (data / "localnet-state.json").stat().st_mtime - started
+    try:
+        db = sqlite3.connect(f"file:{data / 'validator' / 'ledger.sqlite'}?mode=ro", uri=True)
+        asked = db.execute("SELECT MIN(ts_ns) FROM ledger WHERE kind='challenge'").fetchone()[0] / 1e9 - started
+    except Exception:
+        asked = float("nan")
+    print(f"seconds since the container started: subnet registered {ready:.0f}, first challenge {asked:.0f}, "
+          f"first round closed {first['closed_ns'] / 1e9 - started:.0f}" + (f", weights set {weights[0] - started:.0f}" if weights else ""))
+    print(f"first round: round {first['round_id']}, {first['n_items']} challenges, {first['n_positives']} of them malicious, pool {first['pool']}")
     for m in sorted(first["miners"], key=lambda m: -(m["provisional_skill"] or 0)):
         print(f"  uid {m['uid']} {role_of.get(m['uid'], '?'):<12} skill {m['provisional_skill']}")
     if not weights:
         print(f"the validator had set no weights for a miner after {a.timeout:.0f} s", file=sys.stderr)
         return 1
-    print(f"weights set on the chain at {weights[0]}: " + ", ".join(f"uid {u} {role_of.get(u, '?')} {w:.3f}" for u, w in sorted(weights[1].items())))
+    print("weights set on the chain: " + ", ".join(f"uid {u} {role_of.get(u, '?')} {w:.3f}" for u, w in sorted(weights[1].items())))
     return 0
 
 
