@@ -22,7 +22,7 @@ COPY requirements.txt /app/requirements.txt
 RUN pip install -r requirements.txt
 
 COPY --chown=wardmoth:wardmoth . /app
-RUN chmod +x /app/docker/entrypoint.sh
+RUN chmod +x /app/docker/entrypoint.sh /app/docker/check_image.sh
 
 USER wardmoth
 EXPOSE 8000

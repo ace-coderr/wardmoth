@@ -28,7 +28,7 @@ jobs:
           size=$(docker image inspect wardmoth:ci --format '{{.Size}}')
           echo "amd64 image: $((size / 1000000)) MB uncompressed" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The image holds no wallet, key, database, log or personal path
-        run: docker run --rm --entrypoint /app/docker/check_image.sh wardmoth:ci
+        run: docker run --rm --entrypoint bash wardmoth:ci /app/docker/check_image.sh
       - name: Unit tests inside the image
         run: docker run --rm wardmoth:ci test
       - name: docker compose up (replay mode)
