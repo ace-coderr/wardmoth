@@ -111,8 +111,10 @@ def main() -> int:
     ap.add_argument("--fresh-subnet", action="store_true", help="ignore the recorded netuid and register a new subnet")
     args = ap.parse_args()
 
-    if not ENDPOINT.startswith(("ws://127.0.0.1", "ws://localhost")):
-        raise SystemExit("refusing: bootstrap_localnet only talks to a local chain")
+    allowed = ("127.0.0.1", "localhost", *filter(None, os.environ.get("LOCALNET_HOSTS", "").split(",")))
+    if not ENDPOINT.startswith(tuple(f"ws://{h}" for h in allowed)):
+        raise SystemExit("refusing: bootstrap_localnet only talks to a local chain "
+                         "(LOCALNET_HOSTS names more hosts, such as the chain container of the compose file)")
 
     sub = bt.Subtensor(ENDPOINT)
     log(f"connected to {ENDPOINT}, block {sub.block}, fast blocks={sub.is_fast_blocks()}")

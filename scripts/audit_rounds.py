@@ -160,13 +160,13 @@ def params_of(store: Store) -> Params:
     return Params.from_config(saved)
 
 
-def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
-    """Returns the violations found (empty when the audit passes)."""
+def audit(data_dir: Path, *, say=print, signatures: bool = False, now_ns: int | None = None) -> list[str]:
+    """Returns the violations found (empty when the audit passes). ``now_ns`` is the time the data is read as of."""
     store = Store(data_dir / "validator.sqlite")
     ledger = Ledger(data_dir / "ledger.sqlite")
     params = params_of(store)
     bad: list[str] = []
-    bad += audit_seals(store, ledger, data_dir, say=say)
+    bad += audit_seals(store, ledger, data_dir, say=say, now_ns=now_ns)
     voided = {r["challenge_id"] for r in store.rows("SELECT challenge_id FROM challenges WHERE answers=-2")}
     logged = {e.body["challenge_id"] for e in ledger.entries() if e.kind == "void"}
     if voided != logged:
@@ -262,12 +262,18 @@ def audit(data_dir: Path, *, say=print, signatures: bool = False) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default=str(Path.home() / ".wardmoth" / "testnet" / "validator"))
+    ap.add_argument("--as-of-last-entry", action="store_true",
+                    help="read a recorded run as it stood at its last ledger entry (a label not yet revealed then is not late)")
     a = ap.parse_args()
     data = Path(a.data_dir)
     if not (data / "validator.sqlite").exists():
         print(f"no validator database in {data}")
         return 2
-    bad = audit(data, signatures=True)        # every answer must carry its miner's signature
+    now_ns = None
+    if a.as_of_last_entry:
+        last = Ledger(data / "ledger.sqlite")
+        now_ns = last.get(last.head()[0]).ts_ns
+    bad = audit(data, signatures=True, now_ns=now_ns)        # every answer must carry its miner's signature
     print("\nOK: all checks hold" if not bad else "\nVIOLATIONS:\n  " + "\n  ".join(bad))
     return 1 if bad else 0
 

@@ -102,6 +102,7 @@ class Config:
     artifact_host: str = "0.0.0.0"
     artifact_port: int = 8300
     private_catalog: Optional[Path] = None
+    offline: bool = False                     # nothing is read from the internet: no feeds, no advisory sync, no synthetic source
 
 
 def _ns(iso: str) -> int:
@@ -548,8 +549,9 @@ class Validator:
     def label_pass(self) -> int:
         started = time.time_ns()
         try:
-            osv_sync(self.advisories, lookback_hours=self.cfg.seed_osv_hours)
-            self.store.put("osv_synced_ns", started)
+            if not self.cfg.offline:
+                osv_sync(self.advisories, lookback_hours=self.cfg.seed_osv_hours)
+                self.store.put("osv_synced_ns", started)
         except Exception as exc:
             log.warning("osv sync failed: %s", exc)
         now = time.time_ns()
@@ -786,19 +788,23 @@ def main() -> None:
     ap.add_argument("--synthetic-round-positives", type=int, default=10)
     ap.add_argument("--artifact-port", type=int, default=8300)
     ap.add_argument("--private-catalog", default=None, help="JSON file of templates kept out of the repository")
+    ap.add_argument("--offline", action="store_true",
+                    help="read nothing from the internet: no registry feeds, no advisory sync, no synthetic challenges")
     a = ap.parse_args()
+    if a.offline:
+        a.ecosystems, a.synthetic_per_hour, a.catch_up_hours = "", 0, 0
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = Config(a.endpoint, a.netuid, a.wallet_name, a.wallet_path, a.hotkey, Path(a.data_dir),
                  maturity_s=a.maturity_hours * 3600, final_s=a.final_hours * 3600, window_s=a.window_s,
                  stages_s=tuple(float(x) for x in a.stages.split(",")), max_per_min=a.max_per_min,
                  update_sample=a.update_sample, update_selection=a.update_selection, blind_sample=a.blind_sample,
-                 catch_up_hours=a.catch_up_hours, daily_bytes=int(a.daily_mb * 1_000_000), max_update_unpacked=int(a.max_update_mb * 1_000_000), ecosystems=tuple(a.ecosystems.split(",")),
+                 catch_up_hours=a.catch_up_hours, daily_bytes=int(a.daily_mb * 1_000_000), max_update_unpacked=int(a.max_update_mb * 1_000_000), ecosystems=tuple(e for e in a.ecosystems.split(",") if e),
                  weights_every_s=a.weights_every, gate_every_s=a.gate_every_hours * 3600, anchor_every_s=a.anchor_every,
                  round_min_items=a.round_min_items, round_min_positives=a.round_min_positives,
                  synthetic_per_hour=a.synthetic_per_hour, synthetic_round_items=a.synthetic_round_items,
                  synthetic_round_positives=a.synthetic_round_positives, artifact_port=a.artifact_port,
-                 private_catalog=Path(a.private_catalog) if a.private_catalog else None)
+                 private_catalog=Path(a.private_catalog) if a.private_catalog else None, offline=a.offline)
     asyncio.run(Validator(cfg).run())
 
 
