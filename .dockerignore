@@ -27,3 +27,4 @@ hotkey*
 .gitattributes
 Dockerfile
 docker-compose*.yml
+.githooks
