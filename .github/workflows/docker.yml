@@ -25,8 +25,7 @@ jobs:
           cache-to: type=gha,scope=amd64,mode=max
       - name: Image size
         run: |
-          size=$(docker image inspect wardmoth:ci --format '{{.Size}}')
-          echo "amd64 image: $((size / 1000000)) MB uncompressed" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "amd64 image on disk: $(docker images wardmoth:ci --format '{{.Size}}'); as a download, compressed: $(( $(docker save wardmoth:ci | gzip -1 | wc -c) / 1000000 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The image holds no wallet, key, database, log or personal path
         run: docker run --rm --entrypoint bash wardmoth:ci /app/docker/check_image.sh
       - name: Unit tests inside the image
@@ -42,6 +41,7 @@ jobs:
             sleep 2
           done
           docker compose logs replay
+          echo "replay ready after $SECONDS s (the audit included)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The audit and the ledger check passed, and the dashboard answers
         run: |
           logs=$(docker compose logs replay)
