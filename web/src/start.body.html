@@ -11,6 +11,7 @@
     <a class="card lift" href="index.html"><span class="badge amber">3</span><h3 style="margin-top:10px">Live Feed</h3><p>Items marked synthetic challenge are tests made by the validator. The rest are real registry releases.</p></a>
     <a class="card lift" href="ledger.html"><span class="badge amber">4</span><h3 style="margin-top:10px">Ledger</h3><p>Press Verify: your browser recomputes the hash chain.</p></a>
     <a class="card lift" href="network.html"><span class="badge amber">5</span><h3 style="margin-top:10px">Network</h3><p>Neurons, weights and ledger anchors as the chain has them.</p></a>
+    <a class="card lift" href="https://github.com/ace-coderr/wardmoth/blob/main/docs/TRY_IT.md" rel="noopener"><span class="badge">docker</span><h3 style="margin-top:10px">Try it on your machine</h3><p>One image: replay and audit a recorded run, or start a throwaway local chain. No wallet, no account.</p></a>
     <a class="card lift" href="https://github.com/ace-coderr/wardmoth/blob/main/docs/JUDGES.md" rel="noopener"><span class="badge">guide</span><h3 style="margin-top:10px">The full judge's guide</h3><p>Every criterion mapped to evidence, on-chain checks, local reproduction and the limits.</p></a>
   </div>
 </section>
@@ -18,7 +19,7 @@
   <div class="card">
     <p><strong>On chain:</strong> open <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/chainstate" rel="noopener">polkadot.js on the test chain</a>, choose <code>subtensorModule</code>, and query <code>weights(705, 1)</code> and <code>incentive(705)</code>.</p>
     <p style="margin-top:8px"><strong>The ledger, signatures and on-chain anchor, one command:</strong> <code>python -m scripts.verify_ledger</code></p>
-    <p style="margin-top:8px"><strong>Run it yourself:</strong> <code>bash scripts/localnet_up.sh</code> then <code>bash scripts/attack_experiment.sh start</code></p>
+    <p style="margin-top:8px"><strong>Run it yourself:</strong> <code>docker compose up</code> audits a recorded run and serves it at <code>localhost:8000</code> (<a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/TRY_IT.md" rel="noopener">TRY_IT</a>); or <code>bash scripts/localnet_up.sh</code> then <code>bash scripts/attack_experiment.sh start</code></p>
   </div>
 </section>
 <section class="sec"><div class="sec-head"><h2>Honest limits</h2></div>

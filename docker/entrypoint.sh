@@ -142,7 +142,7 @@ case "${1:-replay}" in
   audit) audit ;;
   chain) chain ;;
   tamper) exec python docker/tamper.py ;;
-  test) exec python -m pytest -q tests ;;
+  test) exec python -m pytest -q -p no:cacheprovider tests ;;
   shell) exec bash ;;
   *) echo "usage: replay | audit | chain | tamper | test | shell" >&2; exit 2 ;;
 esac
