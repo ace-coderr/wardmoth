@@ -2,6 +2,8 @@
 
 **Judges: [start here](docs/JUDGES.md)** (five minutes) or on the dashboard, https://ace-coderr.github.io/wardmoth/start.html
 
+**Run it yourself in two commands, no wallet and no laptop of ours: [docs/TRY_IT.md](docs/TRY_IT.md)** (`docker compose up` replays and audits a recorded run; a second compose file starts a throwaway local chain).
+
 **A Bittensor subnet where miners race to flag malicious npm releases within minutes of publication.**
 
 Every new release is a moth. Some carry fire. Validators challenge miners the moment a package appears, then pay for calibrated, early, original answers once security reviewers settle the truth. On top sit a public HTTP API, an MCP server for coding agents, and a dashboard.

@@ -37,7 +37,8 @@ jobs:
         run: |
           docker compose up --detach
           for i in $(seq 1 120); do
-            curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1 && break
+            docker compose logs replay 2>&1 | grep -q "3/3 ready" && break
+            [ -n "$(docker compose ps --status exited --quiet)" ] && break
             sleep 2
           done
           docker compose logs replay
