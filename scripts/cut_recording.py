@@ -114,14 +114,18 @@ def write_archive(work: Path, out: Path) -> None:
 
 
 def content_digest(work: Path) -> str:
-    """A checksum of what the recording says: the ledger and every table, but not the stored network record, which is the
-    chain as it stood on the day of the cut and so differs from one cut to the next."""
+    """A checksum of what the recording says: every row of the ledger and of every table, but not the stored network
+    record, which is the chain as it stood on the day of the cut and so differs from one cut to the next. Rows are
+    hashed as values, so the result does not depend on the SQLite version that wrote or reads the files."""
     h = hashlib.sha256()
     for name in ("ledger.sqlite", "validator.sqlite"):
         db = sqlite3.connect(f"file:{work / name}?mode=ro", uri=True)
-        for line in db.iterdump():
-            if not line.startswith("INSERT INTO \"kv\" VALUES('network'"):
-                h.update(line.encode() + b"\n")
+        for table, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+            h.update(f"{table}|{sql}\n".encode())
+            for row in db.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
+                if table == "kv" and row[0] == "network":
+                    continue
+                h.update(repr(row).encode() + b"\n")
         db.close()
     return h.hexdigest()
 
