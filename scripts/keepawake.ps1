@@ -27,15 +27,18 @@ function Get-PublicName($who) { if ($who -match '^(MoNotificationUx|MoUsoCoreWor
 # Events newer than $after, as @{when; kind; cause; program}. No user names or folders.
 function Get-PowerNotes([datetime]$after) {
   $events = Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{
-    LogName = 'System'; StartTime = $after.AddMinutes(-5); Id = 1, 41, 42, 187, 1074, 4231, 4266, 6008
-    ProviderName = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'User32', 'EventLog', 'Tcpip'
+    LogName = 'System'; StartTime = $after.AddMinutes(-15); Id = 1, 41, 42, 109, 187, 1074, 4231, 4266, 6008, 7045
+    ProviderName = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'User32', 'EventLog', 'Tcpip', 'Service Control Manager'
   } | Sort-Object TimeCreated
   $asked = $null                       # the last program that asked Windows to sleep, and when
+  $requested = [datetime]::MinValue    # when a program last asked for a restart or shutdown
+  $installed = [datetime]::MinValue    # when a service or driver was last installed
   foreach ($e in $events) {
     $msg = ($e.Message -replace '\s+', ' ')
     $cause = $null
     $program = $null
-    if ($e.Id -eq 187) {
+    if ($e.Id -eq 7045) { $installed = $e.TimeCreated }
+    elseif ($e.Id -eq 187) {
       $data = ([xml]$e.ToXml()).Event.EventData.Data | Where-Object { $_.Name -eq 'ApiCallerName' }
       $asked = @{ who = (Get-Name $data.'#text'); when = $e.TimeCreated }
     }
@@ -68,6 +71,12 @@ function Get-PowerNotes([datetime]$after) {
         default { Get-PublicName $who }
       }
       $kind = 'restart'; $cause = "A $what was started by $by (reason: $reason)."
+      $requested = $e.TimeCreated
+    }
+    elseif ($e.Id -eq 109 -and $msg -match 'Action: Power Action (Reboot|Shutdown)' -and ($e.TimeCreated - $requested).TotalSeconds -gt 120) {
+      # Windows restarted with no program having asked through the usual call (the kernel itself did)
+      $kind = 'restart'
+      $cause = 'The laptop restarted without a request from a program that Windows logged (reason: Kernel API)' + $(if (($e.TimeCreated - $installed).TotalMinutes -lt 15) { '; a service or driver had been installed minutes before.' } else { '.' })
     }
     elseif ($e.Id -eq 41 -or $e.Id -eq 6008) { $kind = 'restart'; $cause = 'The laptop had lost power or crashed, and has started again.' }
     elseif ($e.ProviderName -eq 'Tcpip') {

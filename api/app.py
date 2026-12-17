@@ -676,8 +676,10 @@ def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], s
     both = sum(length(clipped(out_of_reach, x, y)) for x, y in asleep)
     network = clipped(list(slow_spans), a, b)
     counted = sum(length(clipped(network, x, y)) for x, y in clipped(asleep + out_of_reach, a, b))
-    parts = [("laptop asleep", length(asleep)), ("chain unreachable", length(out_of_reach) - both),
-             ("slow network", length(network) - counted)]
+    waiting = clipped([(n["at"], n["until"]) for n in notes if n["kind"] == "launcher" and n["until"]], a, b)
+    waited = length(waiting) - sum(length(clipped(waiting, x, y)) for x, y in asleep)       # awake, but nothing had started it yet
+    parts = [("laptop asleep", length(asleep)), ("not started after a restart", waited),
+             ("chain unreachable", length(out_of_reach) - both), ("slow network", length(network) - counted)]
     rest = (b - a) - sum(n for _, n in parts)
     if rest >= GAP_S * 1_000_000_000 or not any(n for _, n in parts):
         restarted = any(n["kind"] == "restart" and a - slack <= n["at"] <= b for n in notes)
