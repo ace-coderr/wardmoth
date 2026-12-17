@@ -27,6 +27,14 @@ Separately, OpenSSF advisories do exist for other Bittensor-themed PyPI packages
 - **Diversity pays.** Static analysis, behavioural heuristics, maintainer-graph models and LLM review all fail differently. A scoring rule that rewards being right *and different* makes the network better than any one of them.
 - **Early beats right-eventually.** Re-check stages and stage weights pay for catching a release in its first minutes, which is the only time detection matters.
 
+## Where the value is: the tail
+
+Most malicious releases are named almost at once. Of the 180 malicious npm versions published since the testnet validator started on 13 December, **121 (67%) already had an advisory or a takedown within two minutes** of publication. Over a longer record, the 3,430 published between 9 November and 9 December (old enough for their advisories to have arrived), 72% were named within two minutes and 78% within ten. Nobody needs a model for those: a lookup in the public advisory feed answers them, and Wardmoth does not count them, because a miner cannot be first to an answer that is already public.
+
+What is left is the tail, and it is long. Of the 953 that were not named within two minutes, the median wait was 2.5 days; 62% waited more than a day and 36% more than five. In that time the release can be installed and no feed says it is bad. A verdict before the label is worth something to a user there, and it is the only place a miner can earn on this subnet.
+
+The tail also sets how fast the subnet can prove anyone: the real-world gate counts only releases from it, and about 1.4 distinct ones a day reached the validator's sample until 17 December (about 2.2 with the selection added that day, if it never stopped), so the gate is closed and cannot open before the hackathon's second checkpoint ([MECHANISM.md](MECHANISM.md#what-the-burn-costs) has the arithmetic and what was changed to speed it up). The numbers are in [gate-projection.json](attack-run/gate-projection.json) and [malicious-releases.json](attack-run/malicious-releases.json), rebuilt by `scripts/measure_gate_projection.py` from public advisories.
+
 ## The mechanism in four lines
 
 Proper score, a miss costs four false alarms. Skill measured against the best constant guess, so spam and laziness score at or below zero. Originality across stages and hotkeys, so copies earn nothing and do not hurt their source. Moving average with a probation of three rounds, so a new key cannot snipe.
@@ -57,5 +65,6 @@ Measured, not argued: five cheating miners run against the honest one on live np
 - Label lag means early scores are provisional and corrected at day 7, rounds can take days to close because positives are rare, and some malicious releases are never labelled.
 - The shipped detector is small and trained on a modest number of real malicious releases; it is a strong baseline for miners to beat, not a finished product.
 - On a young subnet with few miners, originality credit is thin by construction.
+- The real-world gate (20 malicious releases in 14 days, one per campaign) is closed. Malicious npm releases that nobody has named yet reached the validator's sample at about 1.4 distinct a day until 17 December, and a validator on one laptop is up about a quarter of the time. Until the gate opens, synthetic challenges are paid at most 30% of miner emission and the rest is burned by design ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)).
 
 These are written down in [MECHANISM.md](MECHANISM.md) and [AUDIT.md](AUDIT.md) rather than left for the judges to find.

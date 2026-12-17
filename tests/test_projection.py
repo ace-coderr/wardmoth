@@ -104,3 +104,24 @@ def test_the_projection_the_page_shows_comes_from_the_measurement_file(tmp_path,
     assert api.projection_view(20, 0.95)["opens"] is False and api.projection_view(21, None)["per_window_at_uptime"] is None
     monkeypatch.setattr(api, "GATE_PROJECTION", tmp_path / "missing.json")
     assert api.projection_view(20, 0.5) is None
+
+
+def test_the_rows_and_dates_follow_the_way_releases_are_chosen_now(tmp_path, monkeypatch):
+    import json
+    from api import app as api
+    cell = lambda q, w, d: {"quiet": {"distinct_in_14_days": q}, "wave": {"distinct_per_day": w, "to_20": {"median_days": d}}}
+    doc = {"measured": "2026-12-16 22:28 UTC", "registry_malicious_answerable": {"quiet": {"from": "2026-12-03", "to": "2026-12-12"}, "wave": {"from": "2026-11-09", "to": "2026-12-02"}},
+           "options": {"now": {"27%": cell(6.9, 1.5, None), "60%": cell(12.6, 3.0, None), "90%": cell(18.2, 4.3, 8), "100%": cell(20.0, 4.7, None)},
+                       "a_plus_b": {"27%": cell(17.2, 3.0, 8), "60%": cell(22.0, 5.0, 7), "90%": cell(28.8, 6.0, 7), "100%": cell(30.2, 6.5, None)}}}
+    f = tmp_path / "gate-projection.json"
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    monkeypatch.setattr(api, "GATE_PROJECTION", f)
+    assert api.policy_option({}) == "now" and api.policy_option({"selection": "young"}) == "b_new_package_unscoped"
+    assert api.policy_option({"selection": "young", "catch_up_hours": 24}) == "a_plus_b" and api.policy_option({"catch_up_hours": 24}) == "a_catch_up"
+    since = 1_797_500_000          # 17 December 2026
+    view = api.projection_view(20, 0.245, {"selection": "young", "catch_up_hours": 24, "since_ns": since * 10**9})
+    assert view["option"] == "a_plus_b" and view["opens"] is False and 15 < view["per_window_at_uptime"] < 17.2
+    assert [r["uptime"] for r in view["rows"]] == [0.27, 0.6, 0.9, 1.0]
+    assert [r["days_to_open"] for r in view["rows"]] == [None, round(14 * 20 / 22.0 + 2, 1), round(14 * 20 / 28.8 + 2, 1), round(14 * 20 / 30.2 + 2, 1)]
+    assert view["earliest_open_never_stopping"] > "2026-12-22" and view["earliest_open_in_a_wave"] > "2026-12-22"
+    assert view["before_checkpoint_2"] is False and view["checkpoint_2_ends"] == "2026-12-22"

@@ -26,6 +26,8 @@ import httpx
 from subnet import traffic
 from subnet.protocol.models import Release
 
+from . import selection
+
 log = logging.getLogger("wardmoth.feeds")
 
 UA = {"User-Agent": "wardmoth-feed/0.1 (+https://github.com/ace-coderr/wardmoth)"}
@@ -78,6 +80,8 @@ class NpmFeed:
     pick: Optional[object] = None      # called for a name whose document is not at a low revision; True fetches it
     sampled: set = field(default_factory=set)   # names the caller chose to fetch, not found because of a low revision
     screen: Optional[object] = None    # called with a name before its document is fetched; False leaves it out
+    candidate: Optional[object] = None # called for an unscoped package a few revisions past new; True fetches its document to see if it is young
+    candidates: set = field(default_factory=set)
     client: httpx.Client = field(default_factory=lambda: traffic.client(follow_redirects=False))
 
     def head_seq(self) -> int:
@@ -103,17 +107,26 @@ class NpmFeed:
         r.raise_for_status()
         data = r.json()
         rows = data.get("results", [])
-        names, self.sampled = [], set()
+        names, self.sampled, self.candidates = [], set(), set()
         for row in rows:
             name = row["id"]
             if row.get("deleted") or name.startswith("_design/") or name in names:
                 continue
             traffic.METER.count("npm_changes_seen")
             # The feed row carries the document's revision. A new package is at revision 1 or 2, so its
-            # document is fetched; an update's is fetched only if the caller samples it (most never are).
-            if self.pick is None or _revision(row) <= NEW_PACKAGE_REVISION:
+            # document is fetched; an update's is fetched only if the caller samples it (most never are),
+            # or if it is a young unscoped package (see selection.py), whose document then decides.
+            rev = _revision(row)
+            if self.pick is None or rev <= NEW_PACKAGE_REVISION:
                 names.append(name)
                 traffic.METER.count("docs_new_revision" if self.pick else "docs_all")
+            elif self.candidate is not None and selection.row_may_qualify(name, rev, NEW_PACKAGE_REVISION) and self.candidate(name):
+                names.append(name)
+                self.candidates.add(name)
+                traffic.METER.count("docs_young_candidates")
+                if self.pick(name):                  # the blind sample is of every other update, these included
+                    self.sampled.add(name)
+                    traffic.METER.count("docs_sampled")
             elif self.pick(name):
                 names.append(name)
                 self.sampled.add(name)
@@ -138,7 +151,8 @@ class NpmFeed:
                 traffic.METER.count("docs_skipped_known_big")
                 return None
             try:
-                return self.latest_release(name, MAX_FEED_DOC_BYTES)
+                return self.latest_release(name, selection.CANDIDATE_WIRE_LIMIT if name in self.candidates else MAX_FEED_DOC_BYTES,
+                                           skip_removed=True)
             except TooBig:
                 self.big[name] = time.time()
                 if len(self.big) > 5000:
@@ -151,6 +165,12 @@ class NpmFeed:
         with ThreadPoolExecutor(self.workers) as pool:
             for rel in pool.map(safe, names):
                 if rel:
+                    if rel.name in self.candidates and rel.name not in self.sampled:
+                        if not selection.qualifies(rel):
+                            traffic.METER.count("young_candidates_not_young")
+                            continue
+                        self.sampled.add(rel.name)
+                        traffic.METER.count("young_candidates_taken")
                     # an update picked at random that turns out to be a first publication is one the revision filter
                     # would have missed: this count is the check on the filter
                     if rel.name in self.sampled and rel.metadata.get("first_publish_of_name"):
@@ -163,7 +183,7 @@ class NpmFeed:
         """One version's manifest, about 2 kB, where the whole package document is 200 kB on average."""
         return _get_json(self.client, f"{NPM_REGISTRY}/{npm_path(name)}/{tag}")
 
-    def latest_release(self, name: str, wire_limit: int = 1 << 40) -> Optional[Release]:
+    def latest_release(self, name: str, wire_limit: int = 1 << 40, skip_removed: bool = False) -> Optional[Release]:
         doc = _get_json(self.client, f"{NPM_REGISTRY}/{npm_path(name)}", wire_limit)
         if not doc or "time" not in doc or "versions" not in doc:
             return None
@@ -171,7 +191,44 @@ class NpmFeed:
         if not times:
             return None
         version = max(times, key=lambda v: times[v])
+        if skip_removed and selection.removed(doc, version):
+            traffic.METER.count("releases_skipped_removed")
+            return None
         return npm_release(doc, version)
+
+    def scan_first_revisions(self, since: int, limit: int = 2000) -> tuple[list[str], int, int]:
+        """One page of the changes feed after ``since``: the names at their first revisions, the last sequence
+        number read and the number of rows. A catch-up reads these pages, not the packages."""
+        r = self.client.get(NPM_CHANGES, params={"since": since, "limit": limit}, headers=UA, timeout=60)
+        r.raise_for_status()
+        data = r.json()
+        rows = data.get("results", [])
+        names = []
+        for row in rows:
+            name = row["id"]
+            if row.get("deleted") or name.startswith("_design/") or _revision(row) > NEW_PACKAGE_REVISION:
+                continue
+            names.append(name)
+        last = max([int(row["seq"]) for row in rows] + [int(data.get("last_seq", since))]) if rows else since
+        return names, last, len(rows)
+
+    def first_release(self, name: str, not_before: float) -> Optional[Release]:
+        """The first version of a package, if it is still served, was published after ``not_before`` (a Unix time)
+        and is not a package the registry has taken down."""
+        doc = _get_json(self.client, f"{NPM_REGISTRY}/{npm_path(name)}", selection.CANDIDATE_WIRE_LIMIT * 4)
+        if not doc or "time" not in doc or not doc.get("versions"):
+            return None
+        times = {v: t for v, t in doc["time"].items() if v in doc["versions"]}
+        if not times:
+            return None
+        version = min(times, key=lambda v: times[v])
+        if selection.removed(doc, version):
+            traffic.METER.count("releases_skipped_removed")
+            return None
+        rel = npm_release(doc, version)
+        if rel is None or (selection._parse(rel.published_at) or 0) < not_before:
+            return None
+        return rel
 
 
 def _revision(row: dict) -> int:

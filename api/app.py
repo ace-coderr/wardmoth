@@ -154,31 +154,60 @@ def at_uptime(cells: dict, u: float) -> float:
     return points[-1][1]
 
 
-def projection_view(needed: int, uptime: Optional[float]) -> Optional[dict]:
+CHECKPOINT_2_END = "2026-12-22"          # the hackathon's second submission checkpoint closes at the end of this day
+FILL_LAG_DAYS = 2.0                      # an advisory comes a median 38 hours after its release, and a release must be 12 hours old
+
+
+def policy_option(policy: dict) -> str:
+    """Which row of the measured options describes how the validator now chooses what to challenge."""
+    young, late = policy.get("selection") == "young", (policy.get("catch_up_hours") or 0) > 0
+    return "a_plus_b" if young and late else "b_new_package_unscoped" if young else "a_catch_up" if late else "now"
+
+
+def projection_view(needed: int, uptime: Optional[float], policy: Optional[dict] = None, window_days: float = 14) -> Optional[dict]:
     """What scripts/measure_gate_projection.py measured: how many distinct malicious releases a validator that
     challenges the way this one does would hold in a window, in the days since the last wave of them, and how
-    long it took in the wave before. None if that has not been run."""
+    long it took in the wave before; for several uptimes, so that a better-hosted validator can be read off.
+    None if that has not been run."""
+    policy = policy or {}
     try:
         doc = json.loads(GATE_PROJECTION.read_text(encoding="utf-8"))
-        now = doc["options"]["now"]
+        name = policy_option(policy)
+        mine = doc["options"][name]
         regime, wave = doc["registry_malicious_answerable"]["quiet"], doc["registry_malicious_answerable"]["wave"]
-        per_window = {k: v["quiet"]["distinct_in_14_days"] for k, v in now.items()}
+        per_window = {k: v["quiet"]["distinct_in_14_days"] for k, v in mine.items()}
         full = per_window["100%"]
         here = round(at_uptime(per_window, uptime), 1) if uptime is not None else None
-        days_at_90 = (now["90%"]["wave"].get("to_20") or {}).get("median_days")
+        fill = lambda per: None if per < needed else round(window_days * needed / per + FILL_LAG_DAYS, 1)
+        rows = [{"uptime": float(k.rstrip("%")) / 100, "per_window": v, "days_to_open": fill(v),
+                 "days_to_open_in_a_wave": (mine[k]["wave"].get("to_20") or {}).get("median_days") if k != "100%" else None}
+                for k, v in sorted(per_window.items(), key=lambda kv: float(kv[0].rstrip("%")))]
+        days_at_90 = (mine["90%"]["wave"].get("to_20") or {}).get("median_days")
+        wave_full = mine["100%"]["wave"]["distinct_per_day"] * window_days
     except (OSError, ValueError, KeyError, TypeError):
         return None
+    since_ns = policy.get("since_ns")
+    best = fill(full)
+    earliest = None
+    if since_ns and best is not None:
+        earliest = time.strftime("%Y-%m-%d", time.gmtime(since_ns / 1e9 + best * 86400))
+    wave_days = min((r["days_to_open_in_a_wave"] for r in rows if r["days_to_open_in_a_wave"]), default=None)
+    wave_earliest = time.strftime("%Y-%m-%d", time.gmtime(since_ns / 1e9 + wave_days * 86400)) if since_ns and wave_days else None
     return {"measured": doc["measured"], "since": regime["from"], "until": regime["to"], "wave_from": wave["from"], "wave_to": wave["to"],
-            "needed": needed, "uptime": uptime, "per_window_never_stopping": full, "per_window_at_uptime": here,
+            "needed": needed, "uptime": uptime, "option": name, "policy_since_ns": since_ns, "rows": rows,
+            "per_window_never_stopping": full, "per_window_at_uptime": here,
             "opens": bool(here is not None and here >= needed), "opens_if_never_stopping": full >= needed,
-            "wave_per_window_never_stopping": now["100%"]["wave"]["distinct_per_day"] * 14, "wave_days_at_90_percent_uptime": days_at_90}
+            "earliest_open_never_stopping": earliest, "earliest_open_in_a_wave": wave_earliest,
+            "before_checkpoint_2": bool((earliest and earliest <= CHECKPOINT_2_END) or (wave_earliest and wave_earliest <= CHECKPOINT_2_END)),
+            "checkpoint_2_ends": CHECKPOINT_2_END,
+            "wave_per_window_never_stopping": wave_full, "wave_days_at_90_percent_uptime": days_at_90}
 
 
 def gate_view(c) -> dict:
     """Who has passed the real-world gate, and what it takes."""
     p = params_of(c)
     rows = gate_rows(c)
-    projection = projection_view(p.gate_positives, uptime_fraction())
+    projection = projection_view(p.gate_positives, uptime_fraction(), kv(c, "policy", {}) or {}, p.gate_window_days)
     per_day = None
     if projection and projection["opens"]:
         per_day = projection["per_window_at_uptime"] / p.gate_window_days

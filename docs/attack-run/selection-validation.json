@@ -1,0 +1,152 @@
+{
+ "measured": "2026-12-17 09:06 UTC",
+ "benign_updates_in_sample": 3744,
+ "benign_sample_from": "2026-12-13 09:13 UTC",
+ "benign_sample_to": "2026-12-17 09:05 UTC",
+ "periods": {
+  "wave": {
+   "from": "2026-11-10",
+   "to": "2026-12-03",
+   "malicious_updates": 435,
+   "campaigns": 90
+  },
+  "quiet": {
+   "from": "2026-12-04",
+   "to": "2026-12-13",
+   "malicious_updates": 211,
+   "campaigns": 44
+  }
+ },
+ "rule": "at most 6 versions before, package under 7 days old, unscoped",
+ "random_5_percent_capture": 0.05,
+ "the_rule_in_each_period": {
+  "wave": {
+   "malicious_updates": 435,
+   "passed": 169,
+   "capture": 0.3885,
+   "campaigns": 90,
+   "campaigns_passed": 42,
+   "campaign_capture": 0.4667,
+   "benign_passed": 0.0342,
+   "updates_challenged_share": 0.0438,
+   "capture_95": [
+    0.221,
+    0.504
+   ],
+   "campaign_capture_95": [
+    0.367,
+    0.567
+   ]
+  },
+  "quiet": {
+   "malicious_updates": 211,
+   "passed": 67,
+   "capture": 0.3175,
+   "campaigns": 44,
+   "campaigns_passed": 12,
+   "campaign_capture": 0.2727,
+   "benign_passed": 0.0342,
+   "updates_challenged_share": 0.0438,
+   "capture_95": [
+    0.156,
+    0.506
+   ],
+   "campaign_capture_95": [
+    0.136,
+    0.409
+   ]
+  }
+ },
+ "the_rule_in_both": {
+  "malicious_updates": 646,
+  "passed": 236,
+  "capture": 0.3653,
+  "campaigns": 134,
+  "campaigns_passed": 54,
+  "campaign_capture": 0.403,
+  "benign_passed": 0.0342,
+  "updates_challenged_share": 0.0438
+ },
+ "fit_then_test": {
+  "fit on wave, test on quiet": {
+   "rule_found": "at most 1 versions before",
+   "same_as_the_rule": false,
+   "on_the_fitting_period": {
+    "malicious_updates": 435,
+    "passed": 114,
+    "capture": 0.2621,
+    "campaigns": 90,
+    "campaigns_passed": 54,
+    "campaign_capture": 0.6,
+    "benign_passed": 0.0403,
+    "updates_challenged_share": 0.0499
+   },
+   "on_the_other_period": {
+    "malicious_updates": 211,
+    "passed": 101,
+    "capture": 0.4787,
+    "campaigns": 44,
+    "campaigns_passed": 15,
+    "campaign_capture": 0.3409,
+    "benign_passed": 0.0403,
+    "updates_challenged_share": 0.0499,
+    "capture_95": [
+     0.141,
+     0.753
+    ],
+    "campaign_capture_95": [
+     0.205,
+     0.5
+    ]
+   },
+   "the_rule_on_the_other_period": 0.3175
+  },
+  "fit on quiet, test on wave": {
+   "rule_found": "at most 1 versions before, package under 1 days old",
+   "same_as_the_rule": false,
+   "on_the_fitting_period": {
+    "malicious_updates": 211,
+    "passed": 101,
+    "capture": 0.4787,
+    "campaigns": 44,
+    "campaigns_passed": 15,
+    "campaign_capture": 0.3409,
+    "benign_passed": 0.0374,
+    "updates_challenged_share": 0.047
+   },
+   "on_the_other_period": {
+    "malicious_updates": 435,
+    "passed": 111,
+    "capture": 0.2552,
+    "campaigns": 90,
+    "campaigns_passed": 52,
+    "campaign_capture": 0.5778,
+    "benign_passed": 0.0374,
+    "updates_challenged_share": 0.047,
+    "capture_95": [
+     0.157,
+     0.333
+    ],
+    "campaign_capture_95": [
+     0.478,
+     0.689
+    ]
+   },
+   "the_rule_on_the_other_period": 0.3885
+  }
+ },
+ "benign_passing_share_by_day": {
+  "day 1": {
+   "updates": 1121,
+   "passing_share": 0.041
+  },
+  "day 2": {
+   "updates": 1455,
+   "passing_share": 0.0275
+  },
+  "day 3": {
+   "updates": 708,
+   "passing_share": 0.0438
+  }
+ }
+}

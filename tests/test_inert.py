@@ -92,6 +92,7 @@ def validator(tmp_path) -> Validator:
     v.rng, v.npm = SimpleNamespace(random=lambda: 0.0), SimpleNamespace(client=None, sampled=set())
     v.pypi = SimpleNamespace(sampled=set())
     v.traffic = SimpleNamespace(state=lambda: "ok", pace_allows=lambda: True)
+    v.advisories = SimpleNamespace(lookup=lambda eco, name, version: [])
     v.cfg = SimpleNamespace(update_sample=1.0, max_per_min=6, stages_s=(0.0,), maturity_s=10.0**10, max_update_unpacked=3_000_000)
     v.bucket, v.bucket_at = 6.0, main.time.monotonic()
     return v

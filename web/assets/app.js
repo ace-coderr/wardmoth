@@ -208,7 +208,23 @@
     const state = el("p", { class: "mono", style: "margin-bottom:12px" }, el("span", { class: "badge " + (open ? "ok" : "amber") }, open ? "open" : "not open yet"), " " + (open ? "Enough malicious releases to judge a miner." : waiting(g.positives_seen) + "."));
     const when = g.evaluated_ns ? "Last evaluated " + WM.agoNs(g.evaluated_ns) + ", over " + WM.num(g.releases) + " releases from the last " + g.window_days + " days." : "Not evaluated yet.";
     const need = "To pass, a miner needs " + g.needed + " malicious releases it was asked about and a one-sided p-value of at most " + small(g.alpha_each) + " (" + WM.pct(g.alpha, 0) + " per " + g.window_days + " days, shared over " + g.hotkeys + " hotkeys and " + g.looks + " evaluations).";
-    const rate = !pr ? "" : " Projection (measured " + pr.measured.slice(0, 10) + " from public advisories, no package downloaded): since " + pr.since + " about " + pr.per_window_never_stopping + " distinct malicious releases per " + g.window_days + " days reach a validator that never stops, " + (pr.per_window_at_uptime == null ? "" : "about " + pr.per_window_at_uptime + " one that is up " + Math.round(pr.uptime * 100) + "% of the time (this one), ") + "against the " + g.needed + " the gate needs, so at this rate the gate " + (pr.opens ? "can open" : "stays closed") + ". In the wave of malicious first releases before " + pr.wave_to + " about " + Math.round(pr.wave_per_window_never_stopping) + " per window arrived, and a validator up 90% of the time took " + (pr.wave_days_at_90_percent_uptime == null ? "more than 9" : "about " + pr.wave_days_at_90_percent_uptime) + " days to hold " + g.needed + ". Another wave would open it; nothing here lowers the " + g.needed + ".";
+    const day = (iso) => (iso ? new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null);
+    const how = { a_plus_b: "every first release, including those published while it was stopped (up to 24 hours back), and updates to young unscoped packages", b_new_package_unscoped: "every first release and updates to young unscoped packages",
+      a_catch_up: "every first release, including those published while it was stopped (up to 24 hours back), and a 5% sample of updates", now: "every first release and a 5% sample of updates" };
+    let proj = null;
+    if (pr) {
+      const rows = (pr.rows || []).map((r) => el("tr", {}, el("td", { class: "n" }, Math.round(r.uptime * 100) + "%"), el("td", { class: "n" }, String(r.per_window)),
+        el("td", { class: "n" }, r.days_to_open == null ? "not reached" : r.per_window >= g.needed ? "about " + Math.ceil(r.days_to_open) + " days" : "not reached"),
+        el("td", { class: "n" }, r.days_to_open_in_a_wave == null ? (r.uptime >= 1 ? "–" : "more than 9 days") : "about " + r.days_to_open_in_a_wave + " days")));
+      const mine = pr.per_window_at_uptime == null ? "" : ", and about " + pr.per_window_at_uptime + " for this one, which is up " + Math.round(pr.uptime * 100) + "% of the time";
+      const closed = pr.opens ? "enough to open at this uptime" : "short of the " + g.needed + " the gate needs at this uptime, so it stays closed";
+      const timing = pr.earliest_open_never_stopping
+        ? (pr.before_checkpoint_2 ? "It could open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ", only if a wave of malicious releases arrives." : "It will not open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ": even a validator that never stops would first hold " + g.needed + " about " + day(pr.earliest_open_never_stopping) + " at the rate since " + pr.since + (pr.earliest_open_in_a_wave ? ", or about " + day(pr.earliest_open_in_a_wave) + " if a wave like the one before " + pr.wave_to + " arrived now" : "") + ".")
+        : "It will not open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ".";
+      proj = el("div", { style: "margin-top:10px" },
+        el("p", { class: "muted", style: "font-size:.82rem" }, "Projection, measured " + pr.measured.slice(0, 10) + " from public advisories (no package downloaded). This validator now challenges " + how[pr.option] + ". Since " + pr.since + " one that never stops would hold about " + pr.per_window_never_stopping + " distinct malicious releases per " + g.window_days + " days" + mine + ": " + closed + ". " + timing + " Nothing here lowers the " + g.needed + " or the p-value."),
+        el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Uptime", "Distinct malicious per " + g.window_days + " days", "Days from the change until the gate opens, at that rate", "…if a wave arrives"].map((h, i) => el("th", { class: i ? "n" : "n" }, h)))), el("tbody", {}, rows))));
+    }
     const tb = el("tbody");
     rows.forEach((m) => {
       const x = m.gate || { positives: 0, auc: null, p: null, passed: false, days_to_needed: g.days_to_needed_from_none };
@@ -218,7 +234,7 @@
         el("td", { class: "muted" }, days(x.days_to_needed))));
     });
     const table = rows.length ? el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", "Gate", "AUC", "p-value", "Time until " + g.needed].map((h, i) => el("th", { class: i === 3 || i === 4 ? "n" : "" }, h)))), tb)) : WM.empty("No miners yet", "Miners appear here once they serve an endpoint.");
-    return el("div", {}, state, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + rate + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."));
+    return el("div", {}, state, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."), proj);
   };
 
   function dataState(chip) {
