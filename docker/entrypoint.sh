@@ -121,7 +121,7 @@ PY
   elif [ "${WARDMOTH_DEMO:-1}" = "1" ]; then
     # no internet: the challenges are made from the bundled demo corpus (subnet/synthetic/demo.py). Rounds are small and fast
     say "live feed off: nothing is read from the internet; the challenges come from the bundled demo corpus"
-    feed=(--offline --demo --synthetic-per-hour "${WARDMOTH_DEMO_PER_HOUR:-1200}" --window-s 15 --stages 0 --weights-every 30
+    feed=(--offline --demo --synthetic-per-hour "${WARDMOTH_DEMO_PER_HOUR:-1800}" --max-per-min 30 --window-s 15 --stages 0 --weights-every 30
           --synthetic-round-items "${WARDMOTH_DEMO_ROUND_ITEMS:-24}" --synthetic-round-positives "${WARDMOTH_DEMO_ROUND_POSITIVES:-8}"
           --artifact-port 8300)
   else
@@ -140,7 +140,7 @@ PY
   wait_for "http://127.0.0.1:$PORT/health" 90 || true
   say "running: netuid $netuid, one validator, six miners"
   echo "Dashboard:  http://localhost:8000/   (Network and Miner Board show the chain)"
-  [ "${WARDMOTH_DEMO:-1}" = "1" ] && [ "${WARDMOTH_LIVE_FEED:-0}" != "1" ] && echo "First round: about two to four minutes; to watch for it:  docker compose -f docker-compose.chain.yml exec stack python docker/first_round.py"
+  [ "${WARDMOTH_DEMO:-1}" = "1" ] && [ "${WARDMOTH_LIVE_FEED:-0}" != "1" ] && echo "First rounds: a few minutes (the third closed round is the first to earn weight); to watch for it:  docker compose -f docker-compose.chain.yml exec stack python docker/first_round.py"
   echo "Logs:       docker compose -f docker-compose.chain.yml logs stack      or      docker compose -f docker-compose.chain.yml exec stack tail -f /data/logs/validator.log"
   trap 'kill $(jobs -p) 2>/dev/null' TERM INT
   wait -n || true
