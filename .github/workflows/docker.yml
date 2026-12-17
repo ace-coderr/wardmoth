@@ -1,0 +1,160 @@
+name: docker
+on:
+  push:
+    branches: [main, "docker-*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/ace-coderr/wardmoth
+jobs:
+  replay:
+    # The judges' default path, from a clean checkout, exactly as docs/TRY_IT.md says: build, up, audit, browse.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: wardmoth:ci
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,scope=amd64,mode=max
+      - name: Image size
+        run: |
+          size=$(docker image inspect wardmoth:ci --format '{{.Size}}')
+          echo "amd64 image: $((size / 1000000)) MB uncompressed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The image holds no wallet, key, database, log or personal path
+        run: docker run --rm --entrypoint /app/docker/check_image.sh wardmoth:ci
+      - name: Unit tests inside the image
+        run: docker run --rm wardmoth:ci test
+      - name: docker compose up (replay mode)
+        env:
+          WARDMOTH_IMAGE: wardmoth:ci
+        run: |
+          docker compose up --detach
+          for i in $(seq 1 120); do
+            curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1 && break
+            sleep 2
+          done
+          docker compose logs replay
+      - name: The audit and the ledger check passed, and the dashboard answers
+        run: |
+          logs=$(docker compose logs replay)
+          echo "$logs" | grep -q "OK: all checks hold"
+          echo "$logs" | grep -q "ledger verified"
+          for page in / /start.html /miners.html /ledger.html /network.html /check.html /v1/miners /v1/rounds /v1/ledger /v1/network /v1/replay /docs; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8000$page")
+            echo "$page $code"
+            [ "$code" = 200 ]
+          done
+          curl -fsS http://127.0.0.1:8000/v1/rounds | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["rounds"]) == 4, d'
+          docker compose exec -T replay python -m scripts.verify_ledger --api http://127.0.0.1:8000 --no-chain
+          echo "replay smoke test passed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: A changed ledger is caught
+        run: docker run --rm wardmoth:ci tamper
+
+  arm64:
+    # Mac M-series judges: the same image, built for arm64 and audited under emulation.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image (arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: wardmoth:arm64
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,scope=arm64,mode=max
+      - name: The audit passes on arm64
+        run: docker run --rm --platform linux/arm64 wardmoth:arm64 audit
+
+  chain:
+    # A throwaway local chain: the subnet registers, the validator and six miners come up, the API shows them.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: wardmoth:ci
+          cache-from: type=gha,scope=amd64
+      - name: docker compose -f docker-compose.chain.yml up
+        env:
+          WARDMOTH_IMAGE: wardmoth:ci
+        run: |
+          docker compose -f docker-compose.chain.yml up --detach
+          for i in $(seq 1 150); do
+            docker compose -f docker-compose.chain.yml logs stack 2>&1 | grep -q "running: netuid" && break
+            sleep 5
+          done
+          docker compose -f docker-compose.chain.yml logs stack | tail -40
+      - name: The subnet has a validator and six miners, and nothing was read from the internet
+        run: |
+          sleep 60
+          python3 - <<'PY'
+          import json, urllib.request
+          net = json.load(urllib.request.urlopen("http://127.0.0.1:8000/v1/network", timeout=30))["network"]
+          neurons = net["neurons"]
+          print(len(neurons), "neurons on netuid", net["netuid"])
+          assert len(neurons) >= 8, neurons          # owner, validator and six miners
+          assert sum(1 for n in neurons if n.get("validator_permit")) >= 1
+          PY
+          docker compose -f docker-compose.chain.yml exec -T stack bash -c 'tail -5 /data/logs/validator.log; ! grep -q "osv\|npmjs" /data/logs/validator.log'
+          echo "local chain smoke test passed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker compose -f docker-compose.chain.yml logs --tail 200
+      - if: always()
+        run: docker compose -f docker-compose.chain.yml down -v
+
+  publish:
+    # Only on pushes to main, and only when the replay and arm64 checks above passed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [replay, arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (amd64 and arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Wardmoth: replay and audit a recorded subnet run, or run it on a throwaway local chain
+            org.opencontainers.image.licenses=MIT
+          cache-from: |
+            type=gha,scope=amd64
+            type=gha,scope=arm64
+      - name: What was published
+        run: |
+          docker buildx imagetools inspect "$IMAGE:latest" | tee -a "$GITHUB_STEP_SUMMARY"

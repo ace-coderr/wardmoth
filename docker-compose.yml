@@ -1,0 +1,16 @@
+# Wardmoth, for judges. See docs/TRY_IT.md.
+#
+#   docker compose up                  replay of a recorded run: audit it, then browse it (no network needed)
+#   docker compose up --build          the same, building the image from this folder instead of pulling it
+#
+# A throwaway local chain with the validator, six miners and the API is in docker-compose.chain.yml.
+name: wardmoth
+
+services:
+  replay:
+    image: ${WARDMOTH_IMAGE:-ghcr.io/ace-coderr/wardmoth:latest}
+    build: .
+    pull_policy: missing
+    command: ["replay"]
+    ports:
+      - "127.0.0.1:${WARDMOTH_PORT:-8000}:8000"
