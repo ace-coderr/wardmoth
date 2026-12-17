@@ -14,7 +14,7 @@ $hidden"
 if [ -n "$(echo "$found" | tr -d '[:space:]')" ]; then echo "files that should not be in the image:"; echo "$found"; bad=1; fi
 
 paths=$(grep -rIlE '(/home/[a-z][a-z0-9_-]*/\.(wardmoth|bittensor)|[A-Za-z]:\\Users\\|/mnt/[a-z]/Users/|/Users/[A-Za-z]+/)' /app 2>/dev/null \
-  | grep -v -e '/app/docs/attack-run/' -e '/app/deploy/'      # deploy/ names the generic service account || true)
+  | grep -v -e '/app/docs/attack-run/' -e '/app/deploy/' || true)   # deploy/ names the generic service account
 if [ -n "$paths" ]; then echo "personal paths in:"; echo "$paths"; bad=1; fi
 
 [ "$bad" = 0 ] && echo "image contents: no wallet, key, environment file, database, log or personal path"
