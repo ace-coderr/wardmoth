@@ -72,6 +72,10 @@ def test_removed_means_not_served_replaced_or_unpublished():
     assert selection.removed(d | {"dist-tags": {"latest": SECURITY_HOLDING}}, "1.0.2")
     assert selection.removed(d | {"time": {**d["time"], "unpublished": {"time": days(2)}}}, "1.0.2")
     assert selection.HOLDING == SECURITY_HOLDING
+    assert selection.removal(d, "1.0.2") is None
+    assert selection.removal(d, "9.9.9") == "removed"
+    assert selection.removal(d | {"dist-tags": {"latest": SECURITY_HOLDING}}, "1.0.2") == "holding"
+    assert selection.removal(d | {"time": {**d["time"], "unpublished": {"time": days(2)}}}, "1.0.2") == "unpublished"
 
 
 def changes(rows):
@@ -129,6 +133,18 @@ def test_the_first_release_of_a_package_is_found_after_a_stop_unless_gone_or_too
     assert feed.first_release("old", not_before) is None          # published before the window
     assert feed.first_release("gone", not_before) is None         # taken down
     assert feed.first_release("missing", not_before) is None
+    traffic.METER.drain_events()
+    unpublished = package("away", 1, 1.0, 1.0)
+    unpublished["time"]["unpublished"] = {"time": days(2)}
+    gone = package("replaced", 1, 1.0, 1.0)
+    gone["versions"][SECURITY_HOLDING] = {}
+    feed = feed_for([], {"away": unpublished, "replaced": gone, "old": docs["old"]}, [])
+    for name in ("away", "replaced", "old", "never-existed"):
+        assert feed.first_release(name, not_before) is None
+    seen = traffic.METER.drain_events()
+    assert {k: v for k, v in seen.items() if k.startswith("catch_up_skipped")} == {
+        "catch_up_skipped_unpublished": 1, "catch_up_skipped_holding": 1, "catch_up_skipped_before_window": 1,
+        "catch_up_skipped_not_served": 1}
 
 
 def test_a_page_of_the_feed_gives_the_packages_at_their_first_revisions():
@@ -154,7 +170,14 @@ def validator(tmp_path, advisories=(), maturity=10.0**10, stages=(0.0,)) -> Vali
 def test_a_release_whose_advisory_is_already_known_is_not_challenged(tmp_path, monkeypatch):
     v = validator(tmp_path, advisories=[("named", "1.0.2")])
     monkeypatch.setattr(main.inert, "check", lambda rel, client: False)
+    traffic.METER.drain_events()
     assert v.admit(release("named", first=True)) is False
+    assert traffic.METER.drain_events() == {"releases_skipped_advisory_known": 1}
+    assert v.admit(release("named", first=True), catch_up=True) is False
+    assert traffic.METER.drain_events() == {"catch_up_skipped_advisory_known": 1}
+    assert v.admit(release("other", first=True), catch_up=True) is True
+    assert v.admit(release("other", first=True), catch_up=True) is False
+    assert traffic.METER.drain_events() == {"catch_up_skipped_already_challenged": 1}
     assert v.admit(release("fine", first=True)) is True
     assert v.admit(release("named", first=True), forced=True) is True       # someone asked for it by name
 

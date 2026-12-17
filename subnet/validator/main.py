@@ -243,15 +243,20 @@ class Validator:
 
     def admit(self, rel: Release, forced: bool = False, catch_up: bool = False) -> bool:
         if rel.version == SECURITY_HOLDING or self.store.one("SELECT 1 FROM items WHERE key=?", (rel.key(),)):
+            if catch_up:
+                traffic.METER.count("catch_up_skipped_is_the_holding_release" if rel.version == SECURITY_HOLDING else "catch_up_skipped_already_challenged")
             return False     # npm's own holding package is a takedown notice, not a release
         if not forced and self.advisories.lookup(rel.ecosystem, rel.name, rel.version):
-            traffic.METER.count("releases_skipped_advisory_known")
+            traffic.METER.count("catch_up_skipped_advisory_known" if catch_up else "releases_skipped_advisory_known")
             return False     # its answer is already public: nobody can be first to give it
         known_inert = self.store.one("SELECT 1 FROM excluded WHERE key=?", (rel.key(),))
         if known_inert and not forced:
+            if catch_up:
+                traffic.METER.count("catch_up_skipped_already_set_aside")
             return False
         first = bool(rel.metadata.get("first_publish_of_name"))
         if catch_up and not first:
+            traffic.METER.count("catch_up_skipped_not_first")
             return False
         chosen = rel.name in (self.npm.sampled if rel.ecosystem == "npm" else self.pypi.sampled)   # sampled before its documents were fetched
         if not forced and not first and not chosen and self.rng.random() >= self.cfg.update_sample:
@@ -266,6 +271,8 @@ class Validator:
         if not rel.tarball_url or (not forced and not self._take_token()):
             return False
         if not known_inert and inert.check(rel, self.npm.client):
+            if catch_up:
+                traffic.METER.count("catch_up_set_aside_nothing_to_run")
             self.exclude(rel)
             if not forced:       # someone who asked still gets the miners' answers
                 self.bucket += 1
@@ -367,6 +374,7 @@ class Validator:
             traffic.METER.count("catch_up_rows_read", rows)
             known = set(st["names"])
             st["names"] += [x for x in names if x not in known]
+            traffic.METER.count("catch_up_names", len([x for x in names if x not in known]))
             st["seq"] = st["end"] if not rows or last <= st["seq"] else min(last, st["end"])
             self.store.put("catch_up", st)
             self.busy["catchup"] = time.monotonic()

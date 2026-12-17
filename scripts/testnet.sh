@@ -5,6 +5,7 @@
 #   bash scripts/testnet.sh stop
 #   bash scripts/testnet.sh restart [validator|miners|api]
 #   bash scripts/testnet.sh sockets   open sockets per service
+#   bash scripts/testnet.sh hold validator      stop it and keep it stopped, whoever asks to start it, until: release validator
 # A service that keeps dying is started again after 30 s, 1, 2, 4 and then every 5 minutes.
 # The netuid, settlement windows and validator hotkey come from the file the provisioning
 # script writes. State lives in SQLite under ~/.wardmoth/testnet, so a restart resumes.
@@ -37,6 +38,7 @@ alive() {  # name: the recorded pid is running and is still that program (pids a
 launch() {  # name, command...
   local name="$1"; shift
   alive "$name" && return
+  [ -f "$NET/hold-$name" ] && return        # held on purpose: see "hold"
   [ -f "$LOGS/$name.log" ] && [ "$(stat -c %s "$LOGS/$name.log")" -gt 50000000 ] && mv -f "$LOGS/$name.log" "$LOGS/$name.log.1"
   setsid nohup "$@" >> "$LOGS/$name.log" 2>&1 < /dev/null &
   echo $! > "$PIDS/$name"
@@ -104,6 +106,7 @@ supervise() {
     if [ $(( round++ % 20 )) -eq 0 ]; then keep_awake; fi      # every 10 minutes; a second copy exits at once
     for name in "${SERVICES[@]}"; do
       now=$(date +%s)
+      [ -f "$NET/hold-$name" ] && continue
       if ! alive "$name"; then
         # no pid file: stopped on purpose, so start at once. Otherwise it died: wait longer each time.
         [ -f "$PIDS/$name" ] || [ -n "${crashed[$name]:-}" ] || restarts[$name]=0
@@ -156,5 +159,9 @@ case "${1:-status}" in
       if alive "$n"; then p=$(cat "$PIDS/$n"); echo "$n running (pid $p, $(( $(ps -o rss= -p "$p") / 1024 )) MB)"; else echo "$n DOWN"; fi
     done ;;
   sockets) socket_counts ;;
-  *) echo "usage: testnet.sh start|stop|restart [name]|status|sockets"; exit 2 ;;
+  hold)    # the validator only: two copies under one hotkey must never run, so a move holds it here first
+    [ -n "${2:-}" ] || { echo "usage: testnet.sh hold <name>"; exit 2; }
+    date -u +%FT%TZ > "$NET/hold-$2"; stop_one "$2"; echo "$2 is held: nothing starts it until: testnet.sh release $2" ;;
+  release) rm -f "$NET/hold-${2:?usage: testnet.sh release <name>}"; alive supervisor && echo "$2 released: the supervisor starts it within 30 s" || { "start_$2"; } ;;
+  *) echo "usage: testnet.sh start|stop|restart [name]|status|sockets|hold <name>|release <name>"; exit 2 ;;
 esac

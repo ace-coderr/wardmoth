@@ -162,7 +162,7 @@ def supervise(tmp_path, stubs: str, passes: int) -> str:
     script = (Path(__file__).resolve().parents[1] / "scripts" / "testnet.sh").read_text()
     loop = script[script.index("restart_delay() {"):script.index("socket_counts() {")]
     prelude = f"""set -u
-PIDS='{tmp_path}'; SERVICES=(svc); NETUID=1; EXT_IP=x; clock=100000; passes=0
+PIDS='{tmp_path}'; NET='{tmp_path}'; SERVICES=(svc); NETUID=1; EXT_IP=x; clock=100000; passes=0
 date() {{ case "$1" in +%s) echo $clock ;; *) echo at ;; esac; }}
 keep_awake() {{ :; }}
 stop_one() {{ rm -f "$PIDS/$1"; }}
@@ -183,6 +183,24 @@ def test_the_supervisor_waits_longer_after_each_crash(tmp_path):
 def test_the_supervisor_runs_past_a_healthy_service_and_restarts_a_stuck_one(tmp_path):
     out = supervise(tmp_path, 'alive() { [ -f "$PIDS/$1" ]; }\nhealthy() { [ $clock -lt 100400 ]; }', 25)
     assert "failed three health checks" in out and out.count("start ") >= 2
+
+
+def test_a_service_held_on_purpose_is_not_started_by_the_supervisor_until_released(tmp_path):
+    (tmp_path / "hold-svc").write_text("2026-12-17T10:11:13Z")
+    out = supervise(tmp_path, "alive() { return 1; }", 12)
+    assert "start " not in out                                      # held: twelve passes and not one start
+    (tmp_path / "hold-svc").unlink()
+    assert "start " in supervise(tmp_path, "alive() { return 1; }", 3)
+
+
+def test_a_held_service_is_not_launched_and_a_released_one_is(tmp_path):
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "testnet.sh").read_text()
+    fn = script[script.index("launch() {"):script.index("stop_one() {")]
+    run = (f"PIDS='{tmp_path}'; NET='{tmp_path}'; LOGS='{tmp_path}'; alive() {{ return 1; }}\n" + fn +
+           "touch \"$NET/hold-svc\"; launch svc sleep 0.1; [ -f \"$PIDS/svc\" ] && echo started-while-held\n"
+           "rm \"$NET/hold-svc\"; launch svc sleep 0.1; [ -f \"$PIDS/svc\" ] && echo started-after-release")
+    out = subprocess.run(["bash", "-c", run], capture_output=True, text=True, timeout=20).stdout
+    assert "started-while-held" not in out and "started-after-release" in out
 
 
 def test_a_slow_chain_call_does_not_hold_up_another(monkeypatch):

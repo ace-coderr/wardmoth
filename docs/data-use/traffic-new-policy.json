@@ -1,0 +1,65 @@
+{
+ "records": 2,
+ "hours": [
+  "2026-12-17T09:00:00Z",
+  "2026-12-17T10:00:00Z"
+ ],
+ "total_mb": 62.3,
+ "hours_up": 1.3,
+ "mb_per_hour_up": 47.74,
+ "mb_per_day_of_24_hours_up": 1145.8,
+ "mb_per_day_by_source": {
+  "npm_documents": 578.9,
+  "npm_documents_synthetic": 151.4,
+  "npm_tarballs": 124.9,
+  "miners": 92.6,
+  "chain": 72.6,
+  "npm_tarballs_synthetic": 66.1,
+  "osv": 21.4,
+  "pypi": 19.0,
+  "npm_changes": 13.2,
+  "osv_synthetic": 4.4,
+  "npm_changes_synthetic": 1.5
+ },
+ "sources_mb": {
+  "npm_documents": 31.5,
+  "npm_documents_synthetic": 8.2,
+  "npm_tarballs": 6.8,
+  "miners": 5.0,
+  "chain": 3.9,
+  "npm_tarballs_synthetic": 3.6,
+  "osv": 1.2,
+  "pypi": 1.0,
+  "npm_changes": 0.7,
+  "osv_synthetic": 0.2,
+  "npm_changes_synthetic": 0.1
+ },
+ "requests": 6739,
+ "counts": {
+  "catch_up_documents": 153,
+  "catch_up_names": 153,
+  "catch_up_rows_read": 2085,
+  "catch_up_set_aside_nothing_to_run": 55,
+  "catch_up_skipped_already_set_aside": 53,
+  "catch_up_skipped_before_window": 21,
+  "catch_up_skipped_not_served": 17,
+  "docs_all": 937,
+  "docs_new_revision": 632,
+  "docs_sampled": 122,
+  "docs_young_candidates": 141,
+  "documents_cut_off": 7,
+  "not_downloaded_too_big": 50,
+  "npm_changes_seen": 9196,
+  "npm_changes_skipped": 2523,
+  "pypi_changes_seen": 1192,
+  "pypi_docs_new": 76,
+  "pypi_docs_sampled": 9,
+  "young_candidates_not_young": 49,
+  "young_candidates_taken": 92
+ },
+ "window": {
+  "since": "2026-12-17T09:00:00Z",
+  "until": null,
+  "measured_at": "2026-12-17T10:28:15Z"
+ }
+}
