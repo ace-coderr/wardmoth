@@ -617,6 +617,21 @@ def clipped(spans: list[tuple[int, int]], a: int, b: int) -> list[tuple[int, int
     return out
 
 
+def subtract(spans: list[tuple[int, int]], cut: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """``spans`` without the time covered by ``cut``."""
+    out = []
+    for x, y in spans:
+        for c, d in sorted(cut):
+            if d <= x or c >= y:
+                continue
+            if c > x:
+                out.append((x, c))
+            x = max(x, d)
+        if x < y:
+            out.append((x, y))
+    return out
+
+
 def network_samples() -> list[dict]:
     """The validator's once-a-minute timings, oldest first."""
     out = []
@@ -671,12 +686,12 @@ def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], s
     slept = [(n["at"], next((m["at"] for m in marks[i + 1:]), b))          # until it woke or restarted
              for i, n in enumerate(marks) if n["kind"] == "sleep" and a - slack <= n["at"] < b]
     asleep = clipped(slept, a, b)
-    out_of_reach = clipped(chain, a, b)
+    waiting = clipped([(n["at"], n["until"]) for n in notes if n["kind"] == "launcher" and n["until"]], a, b)
+    out_of_reach = subtract(clipped(chain, a, b), waiting)        # nothing was running to try the chain while it waited to be started
     length = lambda spans: sum(y - x for x, y in spans)
     both = sum(length(clipped(out_of_reach, x, y)) for x, y in asleep)
     network = clipped(list(slow_spans), a, b)
     counted = sum(length(clipped(network, x, y)) for x, y in clipped(asleep + out_of_reach, a, b))
-    waiting = clipped([(n["at"], n["until"]) for n in notes if n["kind"] == "launcher" and n["until"]], a, b)
     waited = length(waiting) - sum(length(clipped(waiting, x, y)) for x, y in asleep)       # awake, but nothing had started it yet
     parts = [("laptop asleep", length(asleep)), ("not started after a restart", waited),
              ("chain unreachable", length(out_of_reach) - both), ("slow network", length(network) - counted)]
@@ -731,6 +746,40 @@ def socket_record() -> Optional[dict]:
             "samples": len(rows), "since": rows[0].get("at"), "ports": 16384}
 
 
+DAY_NS = 86_400 * 1_000_000_000
+
+
+def daily_uptime(first: Optional[int], last: Optional[int], now: int, gaps: list[tuple[int, int, list[dict]]],
+                 days: int = 7) -> list[dict]:
+    """Up share of each of the last ``days`` UTC days, today up to ``now``. A day is counted from the first ledger entry
+    if the ledger began inside it, and a stretch with no entry since the last one counts as down once it is a gap.
+    A gap's parts are split between the days it covers in proportion to the time in each."""
+    if not first:
+        return []
+    stretches = list(gaps)
+    if now - last > GAP_S * 1_000_000_000:                      # silent since the last entry, and still is
+        stretches.append((last, now, []))
+    today = now - now % DAY_NS
+    out = []
+    for i in range(days - 1, -1, -1):
+        start, end = today - i * DAY_NS, min(today - i * DAY_NS + DAY_NS, now)
+        start = max(start, first)
+        if end <= start:
+            continue
+        down, parts = 0, {}
+        for a, b, kinds in stretches:
+            share = max(0, min(b, end) - max(a, start))
+            if share:
+                down += share
+                for p in kinds:
+                    parts[p["kind"]] = parts.get(p["kind"], 0) + p["seconds"] * share / (b - a)
+        out.append({"day": time.strftime("%Y-%m-%d", time.gmtime(start / 1e9)), "from_ms": start // 1_000_000,
+                    "to_ms": end // 1_000_000, "up_fraction": round(1 - down / (end - start), 4),
+                    "down_seconds": round(down / 1e9), "parts": [{"kind": k, "seconds": round(v)} for k, v in sorted(parts.items(), key=lambda kv: -kv[1]) if v >= 1],
+                    "partial": end < today - i * DAY_NS + DAY_NS or start > today - i * DAY_NS})
+    return out
+
+
 @app.get("/v1/uptime")
 def uptime():
     """Every stretch with no ledger entry for ``GAP_S``. The times come from the ledger and anyone
@@ -755,7 +804,8 @@ def uptime():
     span = (last - first) / 1e9 if first else 0
     down = sum(g["seconds"] for g in gaps)
     return {"since_ms": (first or 0) // 1_000_000, "until_ms": (last or 0) // 1_000_000, "gap_threshold_s": GAP_S,
-            "gaps": gaps, "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None,
+            "gaps": gaps, "days": daily_uptime(first, last, now, [(a, b, g["parts"]) for (a, b), g in zip(rows, gaps)]),
+            "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None,
             "chain": {"unreachable_since_ms": since // 1_000_000 if since else None,
                       "outages": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
                                   for x, y in outages]},

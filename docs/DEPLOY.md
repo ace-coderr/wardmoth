@@ -50,6 +50,19 @@ The testnet was down from 16:12 to 19:45 UTC (3 h 33 min); the Windows System ev
 
 **Why nothing came back after a restart:** there was no logon launcher at all. `autostart.ps1` said it ran at logon, but nothing started it; it only ever ran because it was started by hand. The scheduled task above is the fix. It was installed on 17 December and the loop's own check has been in place since. The two notes above (restart, and 75 minutes of nothing starting the stack after it) were added to the uptime log by hand from the event log and from `scripts/uptime_gaps.py`; later ones are written by the loop itself.
 
+### The sleeps of 17 to 18 December
+
+From 19:45 UTC on 17 December to 11:40 UTC on 18 December (15 h 55 min) the stack was up 3 h 20 min. The laptop was asleep for every minute of the rest, and never awake with the stack down.
+
+| UTC | What Windows logged | Down |
+|---|---|---|
+| 23:02:49 to 02:03:01 | Sleep chosen in the Start menu | 3 h 00 min |
+| 02:03:04 to 11:36:56 | At 02:02:56 the laptop woke for 3 seconds and went to hibernation (the power plan's fixed timeout from sleep); the power button woke it at 11:36 | 9 h 34 min |
+
+After the wake the chain could not be reached for 2 minutes (11:36:22 to 11:38:28) while the network came back; the stack was running and the validator kept going. The keep-awake request cannot stop a Sleep chosen from the Start menu. The hibernation after three hours is a power-plan setting, which this project does not change.
+
+The Network page now lists each of the last 7 UTC days with its up share and what the downtime was; `/v1/uptime` carries the same as `days`. The "chain unreachable" part no longer counts time when nothing was running to try the chain (it had counted the 75 minutes of 17 December twice).
+
 ## Plan: an always-on server (nothing bought)
 
 **Why.** The validator is up about 24.5% of the time. The real-world gate needs 20 distinct malicious releases in 14 days; with the selection added on 17 December the measured rate is 17.2 per window at 27% uptime, 22.0 at 60% and 28.8 at 90% ([MECHANISM.md](MECHANISM.md#what-the-burn-costs)). So uptime is the one input that decides whether the gate can open before judging ends on 16 January 2027. Even a server started today could not open it before Checkpoint #2 (22 December).
