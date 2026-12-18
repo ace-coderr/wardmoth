@@ -48,7 +48,7 @@
         ids[3].append(el("div", { class: "card" }, dl)); }
     } catch (e) { ids.forEach((b, i) => b.replaceChildren(i === 0 ? WM.fail(e, load) : "")); }
   }
-  const KIND = { "laptop asleep": "amber", "not started after a restart": "bad", "chain unreachable": "bad", "slow network": "amber" };
+  const KIND = { "laptop asleep": "amber", "restart": "amber", "not recorded": "", "not started after a restart": "bad", "chain unreachable": "bad", "slow network": "amber" };
   const at = (ms) => new Date(Number(ms)).toISOString().slice(0, 16).replace("T", " ");
   const long = (s) => (s >= 3600 ? Math.floor(s / 3600) + " h " : "") + Math.round((s % 3600) / 60) + " min";
   const table = (heads, body) => el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, heads.map((h) => el("th", { class: h === "For" ? "n" : "" }, h)))), body));
@@ -121,6 +121,21 @@
       table(["Hour (UTC)", "Counted", "Whole machine"], hb));
   }
 
+  function days(u) {
+    const box = document.getElementById("uptime-days");
+    if (!box) return;
+    if (!(u.days || []).length) return box.replaceChildren(WM.empty("No days yet", "The ledger has no entries."));
+    const tb = el("tbody");
+    u.days.slice().reverse().forEach((d) => {
+      const cls = d.up_fraction >= 0.9 ? "ok" : d.up_fraction >= 0.5 ? "amber" : "bad";
+      tb.append(el("tr", {}, el("td", { class: "mono" }, d.day + (d.partial ? " (part)" : "")),
+        el("td", { class: "n" }, el("span", { class: "badge " + cls }, WM.pct(Number(d.up_fraction), 1))),
+        el("td", { class: "n" }, d.down_seconds ? long(Number(d.down_seconds)) : "none"),
+        el("td", {}, d.parts.map((p) => el("div", { style: "white-space:nowrap;margin-bottom:4px" }, el("span", { class: "badge " + (KIND[p.kind] || "") }, p.kind), el("span", { class: "muted mono", style: "font-size:.75rem" }, " " + long(Number(p.seconds))))))));
+    });
+    box.replaceChildren(table(["Day (UTC)", "Up", "Down", "Why"], tb));
+  }
+
   async function uptime() {
     const box = document.getElementById("uptime");
     try {
@@ -130,6 +145,7 @@
       network(u);
       usage(u);
       sockets(u);
+      days(u);
       document.getElementById("uptime-meta").textContent = u.up_fraction == null ? "" : "up " + WM.pct(Number(u.up_fraction), 1) + " since " + at(u.since_ms) + " UTC";
       if (!u.gaps.length) return box.replaceChildren(WM.empty("No gaps", "Nothing has stopped since the ledger began."));
       const tb = el("tbody");

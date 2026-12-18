@@ -40,6 +40,9 @@ def test_the_note_is_read_by_the_api_and_the_wait_is_a_part_of_the_gap():
     parts = {p["kind"]: p["seconds"] for p in api.gap_parts(a, b, notes, [], 600 * 10**9)}
     assert parts["laptop asleep"] == 7_358 and parts["not started after a restart"] == 4_490       # 18:30:10 to 19:45:00, awake
     assert sum(parts.values()) <= (b - a) // 10**9
+    chain = [(ns("2026-12-17T18:29:07Z"), ns("2026-12-17T19:45:18Z"))]     # the validator's note spans the wait: nothing was running to ask
+    both = {p["kind"]: p["seconds"] for p in api.gap_parts(a, b, notes, chain, 600 * 10**9)}
+    assert both["chain unreachable"] == 63 and both["not started after a restart"] == 4490      # 63 s are before the boot that began the wait
 
 
 def test_the_command_line_prints_the_note_or_nothing():
@@ -61,3 +64,39 @@ def test_every_powershell_script_parses():
                  "if ($e) { $e | ForEach-Object { $_.Message }; exit 1 }" % str(script).replace("'", "''"))
         r = subprocess.run([powershell, "-NoProfile", "-Command", check], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, f"{script.name}: {r.stdout}"
+
+
+def test_each_of_the_last_seven_days_gets_its_own_up_share():
+    DAY = 86_400 * 10**9
+    S = 10**9
+    t = lambda text: int(T(text).timestamp() * 1e9)
+    first, now = t("2026-12-13T09:13:00Z"), t("2026-12-18T11:40:00Z")
+    last = now - 30 * S
+    gaps = [(t("2026-12-17T23:02:49Z"), t("2026-12-18T02:03:01Z"), [{"kind": "laptop asleep", "seconds": 10805}]),
+            (t("2026-12-18T02:03:04Z"), t("2026-12-18T11:36:56Z"), [{"kind": "laptop asleep", "seconds": 34431}])]
+    out = api.daily_uptime(first, last, now, gaps)
+    assert [d["day"] for d in out] == ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]   # the ledger began on the 13th
+    by = {d["day"]: d for d in out}
+    assert by["2026-12-13"]["partial"] and by["2026-12-16"]["up_fraction"] == 1.0 and by["2026-12-16"]["down_seconds"] == 0
+    evening = by["2026-12-17"]                      # the sleep began at 23:02:49 and went on past midnight
+    assert evening["down_seconds"] == 3431 and evening["parts"] == [{"kind": "laptop asleep", "seconds": round(10805 * 3431 / 10812)}]
+    today = by["2026-12-18"]                        # 7381 s of the sleep after midnight, then the hibernation to 11:36:56
+    assert today["partial"] and today["down_seconds"] == 7381 + 34432
+    assert today["up_fraction"] == round(1 - (7381 + 34432) / (11 * 3600 + 40 * 60), 4)
+    assert abs(sum(d["down_seconds"] for d in out) - sum((b - a) // S for a, b, _ in gaps)) <= 2     # nothing lost or counted twice
+    assert api.daily_uptime(None, None, now, []) == []
+    silent = api.daily_uptime(first, now - 600 * S, now, [])                                          # silent for 10 minutes and still is
+    assert silent[-1]["down_seconds"] == 600
+
+
+def test_seven_days_at_most():
+    S = 10**9
+    t0 = int(T("2026-11-01T00:00:00Z").timestamp() * 1e9)
+    out = api.daily_uptime(t0, t0 + 30 * 86_400 * S, t0 + 30 * 86_400 * S + 5 * S, [])
+    assert len(out) == 7 and all(d["up_fraction"] == 1.0 for d in out)
+
+
+def test_subtracting_one_span_from_another():
+    assert api.subtract([(0, 10)], [(3, 5)]) == [(0, 3), (5, 10)]
+    assert api.subtract([(0, 10)], [(0, 10)]) == [] and api.subtract([(0, 10)], [(20, 30)]) == [(0, 10)]
+    assert api.subtract([(0, 10), (12, 20)], [(8, 14)]) == [(0, 8), (14, 20)]
