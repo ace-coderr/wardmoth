@@ -96,6 +96,8 @@ def main() -> int:
     if rows:
         start = parse(rows[0]["at"])
         end = datetime.now(timezone.utc)
+        if until and until < end:                      # the time up is counted over the same hours as the bytes
+            end = until
         try:
             with urllib.request.urlopen(a.api.rstrip("/") + "/v1/uptime", timeout=20) as r:
                 body = json.loads(r.read())

@@ -90,26 +90,26 @@ So the unthrottled demand is about 1.3 GB a day, a third of it the synthetic gen
 
 ## What the validator's own counters say (17 December, update selection on)
 
-The estimates that stood here (about 800 to 870 MB a day) are replaced by the validator's counters, read by `scripts/measure_traffic_day.py` from `traffic.jsonl` and the current hour, and divided by the time the validator was up in the window (from the gaps `/v1/uptime` reports). Both windows are in `docs/data-use/`; "per day" means 24 hours of uptime, not a calendar day, since the laptop was up 24% of the time.
+The estimates that stood here (about 800 to 870 MB a day) are replaced by the validator's counters, read by `scripts/measure_traffic_day.py` from `traffic.jsonl` and the current hour, and divided by the time the validator was up in the window (from the gaps `/v1/uptime` reports). Both windows are in `docs/data-use/`; "per day" means 24 hours of uptime, not a calendar day, since the laptop was up 29% of the second window's 82.8 hours.
 
-| MB per 24 hours of uptime | 15 Dec 22:00 to 17 Dec 10:30 UTC, 8.4 hours up, 13 hourly records (the old 5% sample until 09:16 UTC on the 17th, then the new selection) | from 09:00 UTC on 17 Dec, 1.3 hours up, the new selection and the catch-up |
+| MB per 24 hours of uptime | 15 Dec 22:00 to 17 Dec 10:30 UTC, 8.4 hours up, 13 hourly records (the old 5% sample until 09:16 UTC on the 17th, then the new selection) | 13:00 UTC on 17 Dec to 23:47 UTC on 20 Dec, 24.25 hours up, 37 hourly records (the last one partial), the new selection and the catch-up after each stop |
 | --- | --- | --- |
-| real npm: documents | 739 | 579 |
-| real npm: archives | 125 | 125 |
-| real npm: changes feed | 10 | 13 |
-| PyPI (only watched) | 170 | 19 |
-| synthetic generator (documents, archives, changes, OSV; 24 an hour in the second column, 48 in the first until 17 Dec) | 247 | 223 |
-| chain and OSV | 60 | 94 |
-| **network total** (the figure held to the budget) | **1,350** | **1,053** |
-| miners (on this machine, not network) | 159 | 93 |
+| real npm: documents | 739 | 258 |
+| real npm: archives | 125 | 86 |
+| real npm: changes feed | 10 | 14 |
+| PyPI (only watched) | 170 | 22 |
+| synthetic generator (documents, archives, changes, OSV; 24 an hour in the second column, 48 in the first until 17 Dec) | 247 | 143 |
+| chain and OSV | 60 | 29 |
+| **network total** (the figure held to the budget) | **1,350** | **551** |
+| miners (on this machine, not network) | 159 | 106 |
 
 What it says, plainly:
-- **The estimate was low, not high.** Real npm documents cost 579 to 739 MB per day of uptime, where the estimate had 212 to 445. The number of documents fetched did not fall with the selection: about 720 an hour in the second window against 750 in the first. The young-package candidates themselves are a small part (141 documents in the window, about 7 kB each); most of the documents are still the revision filter's, for packages at their first revisions.
-- **Demand at full uptime is 1.05 to 1.35 GB a day against a budget of 1 GB.** The pace and the 85% and 100% stops then trim it, in the order the code has: synthetic first, then updates and PyPI, then new packages only at the cap. Neither window reached the pace line (`not_downloaded_for_budget` is zero in both) because the validator was up so little of the day.
-- **The second window is short and untidy.** It is 1.3 hours up and contains five restarts (the code changes of that day and the stop test), each of which refills the synthetic generator's sources and skips the feed ahead. A steady figure needs a day without restarts.
-- **The catch-up** read 2,085 feed rows and 153 package documents in the two passes below: a few hundred kilobytes to a megabyte (documents of a few kB each), too small to separate from the rest.
+- **The steady day is lower than the short windows suggested.** Real npm documents cost 258 MB per 24 hours of uptime over 24.25 hours up, against 579 in the 1.3-hour window and 739 in the 8.4-hour one, and the network total is 551 MB against 1,053 and 1,350. The earlier windows were short and each held restarts and catch-ups (below); this one averages over three days. How much of the difference is the selection and how much is the short windows was not separated further.
+- **Demand at full uptime is 551 MB a day against a budget of 1,000 MB (55%).** With the miners, which run on this machine and not on the network, the validator host moves 657 MB. The pace line was not reached: no document or archive was skipped for the budget (`not_downloaded_for_budget` never counted), so the 85% and 100% stops did not act. 541 updates were left undownloaded for their size (over the unpacked-size cap) and 97 document transfers were stopped at the per-document limit on bytes received.
+- **The window holds three validator starts, none while up.** The validator was started at 16:11 and 19:45 UTC on 17 December and 08:11 UTC on 20 December, each after the laptop had been off or restarted (the gaps `/v1/uptime` lists), and each time ran the catch-up over the releases it missed (35 packages challenged in the window, 14,053 feed documents read in catch-up). The last hourly record is partial: the hour being counted when the figures were taken.
+- **The catch-up** read 2,085 feed rows and 153 package documents in the two passes below: a few hundred kilobytes to a megabyte (documents of a few kB each), too small to separate from the rest. Over the full window it read 122,885 feed rows.
 
-The full day under the selection is taken from 13:00 UTC on 17 December, after the 24-hour catch-up test below (which would otherwise sit in it), once 24 hours of uptime have accumulated: `python scripts/measure_traffic_day.py --since 2026-12-17T13:00:00Z --write docs/data-use/traffic-new-policy.json`, and the right-hand column is then replaced from it.
+The full day under the selection was taken from 13:00 UTC on 17 December, after the 24-hour catch-up test below (which would otherwise sit in it), once 24 hours of uptime had accumulated: `python scripts/measure_traffic_day.py --since 2026-12-17T13:00:00Z --write docs/data-use/traffic-new-policy.json`, and the right-hand column is that file. Over a window cut with `--until`, the uptime is now counted to the same hour.
 
 ### The catch-up, tried on a real stop
 
