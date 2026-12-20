@@ -1,35 +1,50 @@
-"""Assemble the static pages: every page gets the same navbar, footer and head.
+"""Assemble the static pages: every page gets the same head, navbar and footer.
 
-    python web/build.py          writes web/*.html from web/src/*.body.html
+    python web/build.py          writes web/*.html from web/src
+
+`<!--signature-->` in a page source is replaced by the moth-and-flame artwork.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PAGES = [  # file, nav label, page title, description
-    ("start", "Start here", "Start here", "Wardmoth in five minutes: what to open, what to check and what the limits are."),
-    ("index", "Live Feed", "Live Feed", "Releases the network is judging right now, with each miner-weighted verdict."),
-    ("check", "Package Check", "Package Check", "Ask the network about any npm or PyPI release and see every miner's answer and evidence."),
-    ("miners", "Miner Board", "Miner Board", "Who is earning: skill, calibration, precision, recall and false-alarm rate per miner."),
-    ("replay", "Replay Lab", "Replay Lab", "Sealed historical benchmark: releases with hidden labels and a committed answer key."),
-    ("attacks", "Attack Lab", "Attack Lab", "Cheating miners against the honest one, with measured emission share."),
-    ("ledger", "Ledger", "Ledger", "The hash-chained prediction log, its signed head and on-chain anchors, verified in your browser."),
-    ("network", "Network", "Network", "Subnet, neurons, weights and anchors straight from the chain."),
-    ("build", "Build", "Build with Wardmoth", "API, MCP server and miner quick starts."),
+PAGES = [  # file, page title, description
+    ("index", "Wardmoth: miners race to flag malicious npm releases", "A Bittensor testnet subnet where miners race to flag malicious npm releases and only proof is paid."),
+    ("start", "Start here", "Wardmoth in five minutes: what to open, what to check and what the limits are."),
+    ("live", "Live Feed", "Releases the network is judging right now, with each miner-weighted verdict."),
+    ("check", "Check a package", "Ask the network about any npm or PyPI release and see every miner's answer and evidence."),
+    ("ledger", "Ledger", "The hash-chained prediction log, its signed head and on-chain anchors, verified in your browser."),
+    ("replay", "Replay Lab", "Past releases with hidden labels and a committed answer key, so anyone can test a detector."),
+    ("attacks", "Attack Lab", "Cheating miners we built ourselves, run against the honest one, with what each earned."),
+    ("miners", "Miner Board", "Who is earning: skill, calibration, precision, recall and false-alarm rate per miner."),
+    ("network", "Network", "Subnet, neurons, weights and anchors straight from the chain."),
+    ("build", "Build with Wardmoth", "API, MCP server and miner quick starts."),
 ]
-FONTS = ("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..700,0..100,0..1;1,9..144,500..600,0..100,0..1"
-         "&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500;600&display=swap")
+# The navbar, in order. A group is (label, [(file, name, one line)]); a plain link is (label, file).
+NAV = [
+    ("Overview", [("index", "Home", "What Wardmoth is, with the latest real numbers."),
+                  ("start", "Start here", "The five-minute tour for judges.")]),
+    ("Live", "live"),
+    ("Trust", [("ledger", "Ledger", "Every answer in a hash chain your browser re-checks."),
+               ("replay", "Replay Lab", "A sealed benchmark: past releases, hidden labels."),
+               ("attacks", "Attack Lab", "Cheating miners, and what they actually earned."),
+               ("miners", "Miner Board", "Each miner's skill, false alarms and misses.")]),
+    ("Network", "network"),
+    ("Build", "build"),
+]
+REPO = "https://github.com/ace-coderr/wardmoth"
+RUN = "docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/ace-coderr/wardmoth:latest"
 
 LAYOUT = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{title} · Wardmoth</title>
+<title>{title}</title>
 <meta name="description" content="{desc}">
-<meta name="theme-color" content="#080a11">
-<meta property="og:title" content="{title} · Wardmoth">
+<meta name="theme-color" content="#050503">
+<meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:image" content="icon-512.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -38,38 +53,41 @@ LAYOUT = """<!DOCTYPE html>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="{fonts}">
+<link rel="preload" href="assets/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/wardmoth.css">
+<script>document.documentElement.classList.add("js");if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add("embed");</script>
 </head>
 <body>
-<canvas id="moths" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <div class="nav-in">
-    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="">Wardmoth</a>
+    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="" width="32" height="32"><span class="word">Wardmoth</span></a>
+    <span class="testnet" title="Runs on the Bittensor test network. No real TAO is involved.">Testnet only</span>
     <nav class="links" id="primary-nav" aria-label="Primary">
-{links}
+{nav}
     </nav>
-    <span class="chip" id="net-chip" title="Live status of the Wardmoth API"><span class="dot"></span><span class="lbl">connecting</span></span>
-    <button class="burger" aria-expanded="false" aria-controls="primary-nav">menu</button>
+    <a class="btn primary nav-cta" href="check.html">Check a package</a>
+    <button class="burger" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu"><span></span><span></span><span></span></button>
   </div>
 </header>
-<main>
+<main id="main">
 {body}
 </main>
 <footer class="foot">
+  <div class="arc" aria-hidden="true"></div>
   <div class="foot-in">
-    <div class="about">
-      <a class="brand" href="index.html"><img src="favicon.svg" alt="">Wardmoth</a>
-      <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
-      <span class="chip"><span class="dot live"></span>testnet only</span>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="32" height="32">Wardmoth</a>
+    <p>A Bittensor subnet where miners race to flag malicious npm releases, scored against what turns out to be true.</p>
+    <nav aria-label="Footer">
+      <a href="index.html">Home</a><a href="start.html">Start here</a><a href="live.html">Live Feed</a><a href="check.html">Check a package</a><a href="ledger.html">Ledger</a><a href="network.html">Network</a><a href="build.html">Build</a><a href="{repo}" rel="noopener">GitHub</a>
+    </nav>
+    <div class="run">
+      <h2>Run it yourself</h2>
+      <pre class="wrap" data-copy><code>{run}</code></pre>
     </div>
-    <div><h4>Watch</h4><a href="start.html">Start here</a><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
-    <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
-    <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
   </div>
-  <div class="foot-base"><span>MIT licensed. Runs on the Bittensor test network; no real TAO is involved.</span><span>Probabilities are estimates, not guarantees.</span></div>
+  <div class="foot-base">MIT licensed. Testnet only: no real TAO is involved. Probabilities are estimates, not guarantees.</div>
 </footer>
 <script src="config.js"></script>
 <script src="assets/app.js"></script>
@@ -79,15 +97,33 @@ LAYOUT = """<!DOCTYPE html>
 """
 
 
+def nav(current: str) -> str:
+    here = lambda file: ' aria-current="page"' if file == current else ""
+    out = []
+    for label, target in NAV:
+        if isinstance(target, str):
+            out.append(f'      <a class="nl" href="{target}.html"{here(target)}>{label}</a>')
+            continue
+        key = "menu-" + label.lower()
+        inside = " here" if current in [f for f, _, _ in target] else ""
+        rows = "".join(f'<a href="{f}.html"{here(f)}><b>{n}</b><span>{d}</span></a>' for f, n, d in target)
+        out.append(f'      <div class="menu{inside}"><button type="button" class="menu-btn" aria-expanded="false" aria-controls="{key}">{label}</button>'
+                   f'<div class="menu-panel" id="{key}">{rows}</div></div>')
+    return "\n".join(out)
+
+
+def render(file: str) -> str:
+    title, desc = next((t, d) for f, t, d in PAGES if f == file)
+    body = (ROOT / "src" / f"{file}.body.html").read_text(encoding="utf-8")
+    body = body.replace("<!--signature-->", (ROOT / "src" / "partials" / "moth.svg").read_text(encoding="utf-8").strip())
+    script = f'<script src="assets/pages/{file}.js"></script>' if (ROOT / "assets" / "pages" / f"{file}.js").exists() else ""
+    full = title if file == "index" else f"{title} · Wardmoth"
+    return LAYOUT.format(title=full, desc=desc, nav=nav(file), body=body, script=script, repo=REPO, run=RUN)
+
+
 def main() -> None:
-    for file, label, title, desc in PAGES:
-        links = "\n".join(
-            f'      <a href="{f}.html" title="{t}">{l}</a>' for f, l, t, _ in PAGES)
-        body = (ROOT / "src" / f"{file}.body.html").read_text(encoding="utf-8")
-        script_path = ROOT / "assets" / "pages" / f"{file}.js"
-        script = f'<script src="assets/pages/{file}.js"></script>' if script_path.exists() else ""
-        html = LAYOUT.format(title=title, desc=desc, fonts=FONTS, links=links, body=body, script=script)
-        (ROOT / f"{file}.html").write_text(html, encoding="utf-8", newline="\n")
+    for file, _title, _desc in PAGES:
+        (ROOT / f"{file}.html").write_text(render(file), encoding="utf-8", newline="\n")
         print("wrote", f"{file}.html")
 
 

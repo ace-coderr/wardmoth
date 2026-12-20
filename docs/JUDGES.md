@@ -80,7 +80,7 @@ It ends with `ledger verified`, after lines giving the number of entries and sig
 
 1. **[Attack Lab](https://ace-coderr.github.io/wardmoth/attacks.html):** what each cheating miner earned. Look at real-world and synthetic columns separately.
 2. **[Miner Board](https://ace-coderr.github.io/wardmoth/miners.html):** per-miner skill, false alarms, misses and calibration.
-3. **[Live Feed](https://ace-coderr.github.io/wardmoth/index.html):** items marked *synthetic challenge* are validator-made tests; everything else is a real registry release.
+3. **[Live Feed](https://ace-coderr.github.io/wardmoth/live.html):** items marked *synthetic challenge* are validator-made tests; everything else is a real registry release.
 4. **[Ledger](https://ace-coderr.github.io/wardmoth/ledger.html):** press *Verify*; find a `commit` entry, its `challenge`, the answers and the `reveal`, in that order.
 5. **[Network](https://ace-coderr.github.io/wardmoth/network.html):** netuid, neurons, weights submitted, anchors.
 
