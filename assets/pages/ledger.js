@@ -45,7 +45,7 @@
     const tb = el("tbody");
     rows.forEach((e) => tb.append(el("tr", { id: "e" + e.seq }, el("td", { class: "mono" }, "#" + e.seq), el("td", {}, kind(e)), el("td", { class: "mono muted" }, WM.agoNs(e.ts_ns)), el("td", { style: "max-width:520px;word-break:break-word" }, summary(e)), el("td", { class: "mono muted" }, WM.short(e.hash, 8, 6)))));
     entriesBox.append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Seq", "Kind", "When", "What", "Hash"].map((h) => el("th", {}, h)))), tb)));
-    if (q.get("seq")) { const t = document.getElementById("e" + q.get("seq")); if (t) { t.style.background = "rgba(255,180,58,.14)"; t.scrollIntoView({ block: "center" }); } }
+    if (q.get("seq")) { const t = document.getElementById("e" + q.get("seq")); if (t) { t.style.background = "rgba(212,165,72,.18)"; t.scrollIntoView({ block: "center" }); } }
   }
   async function loadRounds() {
     const box = document.getElementById("rounds");
@@ -62,9 +62,10 @@
             el("td", { class: "n" }, p == null ? "–" : WM.signed(p)), el("td", { class: "n" }, synthetic ? "" : final && f != null ? WM.signed(f) : "pending"), el("td", { class: "n" }, synthetic ? "" : final && f != null && p != null ? WM.signed(f - p) : "–")));
         });
         const when = synthetic ? r.n_positives + " malicious and " + (r.n_releases - r.n_positives) + " benign variants; labels were committed before each challenge and revealed after its deadline" : final ? r.final_changed + (r.final_changed === 1 ? " label" : " labels") + " changed at day 7; " + r.final_n_positives + " malicious releases (was " + r.n_positives + ")" : r.n_positives + " malicious releases so far" + (r.final_due_ns ? "; settles " + new Date(r.final_due_ns / 1e6).toLocaleDateString() : "");
-        box.append(el("div", { class: "card", style: "margin-bottom:12px" }, el("div", { class: "row spread" }, el("h3", {}, "Round " + r.round_id + " · " + r.n_releases + (synthetic ? " synthetic challenges" : " real-world releases")), synthetic ? WM.synthBadge() : el("span", { class: "badge " + (final ? "ok" : "amber") }, r.status), r.detector ? el("span", { class: "badge" }, "detector " + r.detector) : "", r.generator ? el("span", { class: "badge" }, r.generator + " bases") : ""), el("p", { class: "muted mono", style: "font-size:.78rem" }, when),
+        box.append(el("div", { class: "card reveal", style: "margin-bottom:12px" }, el("div", { class: "row spread" }, el("h3", {}, "Round " + r.round_id + " · " + r.n_releases + (synthetic ? " synthetic challenges" : " real-world releases")), synthetic ? WM.synthBadge() : el("span", { class: "badge " + (final ? "ok" : "amber") }, r.status), r.detector ? el("span", { class: "badge" }, "detector " + r.detector) : "", r.generator ? el("span", { class: "badge" }, r.generator + " bases") : ""), el("p", { class: "muted mono", style: "font-size:.78rem" }, when),
           el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["Miner", "Hotkey", synthetic ? "Score (sealed labels)" : "Provisional (12 h)", synthetic ? "" : "Final (day 7)", synthetic ? "" : "Change"].map((h, i) => el("th", { class: i > 1 ? "n" : "" }, h)))), tb))));
       });
+      WM.observeReveal(box);
     } catch (e) { box.replaceChildren(WM.fail(e, loadRounds)); }
   }
   async function load() {

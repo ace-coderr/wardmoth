@@ -4,8 +4,8 @@
   "description": "A Bittensor subnet that flags malicious npm and PyPI releases within minutes",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080a11",
-  "theme_color": "#080a11",
+  "background_color": "#050503",
+  "theme_color": "#050503",
   "icons": [
     {
       "src": "icon-192.png",

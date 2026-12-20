@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Live Feed · Wardmoth</title>
-<meta name="description" content="Releases the network is judging right now, with each miner-weighted verdict.">
-<meta name="theme-color" content="#080a11">
-<meta property="og:title" content="Live Feed · Wardmoth">
-<meta property="og:description" content="Releases the network is judging right now, with each miner-weighted verdict.">
+<title>Wardmoth: miners race to flag malicious npm releases</title>
+<meta name="description" content="A Bittensor testnet subnet where miners race to flag malicious npm releases and only proof is paid.">
+<meta name="theme-color" content="#050503">
+<meta property="og:title" content="Wardmoth: miners race to flag malicious npm releases">
+<meta property="og:description" content="A Bittensor testnet subnet where miners race to flag malicious npm releases and only proof is paid.">
 <meta property="og:image" content="icon-512.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -15,77 +15,169 @@
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,500..700,0..100,0..1;1,9..144,500..600,0..100,0..1&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500;600&display=swap">
+<link rel="preload" href="assets/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/wardmoth.css">
+<script>document.documentElement.classList.add("js");if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add("embed");</script>
 </head>
 <body>
-<canvas id="moths" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <div class="nav-in">
-    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="">Wardmoth</a>
+    <a class="brand" href="index.html" aria-label="Wardmoth home"><img src="favicon.svg" alt="" width="32" height="32"><span class="word">Wardmoth</span></a>
+    <span class="testnet" title="Runs on the Bittensor test network. No real TAO is involved.">Testnet only</span>
     <nav class="links" id="primary-nav" aria-label="Primary">
-      <a href="start.html" title="Start here">Start here</a>
-      <a href="index.html" title="Live Feed">Live Feed</a>
-      <a href="check.html" title="Package Check">Package Check</a>
-      <a href="miners.html" title="Miner Board">Miner Board</a>
-      <a href="replay.html" title="Replay Lab">Replay Lab</a>
-      <a href="attacks.html" title="Attack Lab">Attack Lab</a>
-      <a href="ledger.html" title="Ledger">Ledger</a>
-      <a href="network.html" title="Network">Network</a>
-      <a href="build.html" title="Build with Wardmoth">Build</a>
+      <div class="menu here"><button type="button" class="menu-btn" aria-expanded="false" aria-controls="menu-overview">Overview</button><div class="menu-panel" id="menu-overview"><a href="index.html" aria-current="page"><b>Home</b><span>What Wardmoth is, with the latest real numbers.</span></a><a href="start.html"><b>Start here</b><span>The five-minute tour for judges.</span></a></div></div>
+      <a class="nl" href="live.html">Live</a>
+      <div class="menu"><button type="button" class="menu-btn" aria-expanded="false" aria-controls="menu-trust">Trust</button><div class="menu-panel" id="menu-trust"><a href="ledger.html"><b>Ledger</b><span>Every answer in a hash chain your browser re-checks.</span></a><a href="replay.html"><b>Replay Lab</b><span>A sealed benchmark: past releases, hidden labels.</span></a><a href="attacks.html"><b>Attack Lab</b><span>Cheating miners, and what they actually earned.</span></a><a href="miners.html"><b>Miner Board</b><span>Each miner's skill, false alarms and misses.</span></a></div></div>
+      <a class="nl" href="network.html">Network</a>
+      <a class="nl" href="build.html">Build</a>
     </nav>
-    <span class="chip" id="net-chip" title="Live status of the Wardmoth API"><span class="dot"></span><span class="lbl">connecting</span></span>
-    <button class="burger" aria-expanded="false" aria-controls="primary-nav">menu</button>
+    <a class="btn primary nav-cta" href="check.html">Check a package</a>
+    <button class="burger" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu"><span></span><span></span><span></span></button>
   </div>
 </header>
-<main>
-<section class="hero">
-  <span class="eyebrow">Live feed</span>
-  <h1>Every new package is a <em>moth</em><br>and some of them carry fire.</h1>
-  <p class="lede">The moment a release lands on npm, every miner on the subnet races to say whether it is malicious. Once security reviewers settle the answer, the miners who were early, calibrated and original are paid. npm is the scored ecosystem; PyPI releases are watched and answered too, but marked as monitored and not scored.</p>
-  <div class="row"><a class="btn primary" href="check.html">Check a package</a><a class="btn" href="build.html">Build with it</a></div>
-</section>
-
-<section class="grid cols-4" id="stats" aria-label="Network totals">
-  <div class="card stat reveal"><div class="num" id="s-items">–</div><div class="lbl">releases judged</div></div>
-  <div class="card stat reveal"><div class="num" id="s-pos">–</div><div class="lbl">confirmed malicious</div></div>
-  <div class="card stat reveal"><div class="num" id="s-miners">–</div><div class="lbl">miners answering</div></div>
-  <div class="card stat reveal"><div class="num" id="s-rounds">–</div><div class="lbl">scoring rounds closed</div></div>
-</section>
-<p class="muted" id="s-synth" style="margin-top:10px;font-size:.82rem"></p>
-
-<section class="sec">
-  <div class="sec-head">
-    <h2>Right now</h2>
+<main id="main">
+<section class="hero-home">
+  <div>
+    <span class="pill">Bittensor testnet subnet</span>
+    <h1>Miners race to flag malicious npm releases. <em>Only proof gets paid.</em></h1>
+    <p class="metaphor">Every new package is a moth, and some of them carry fire.</p>
+    <p class="lede">Wardmoth is a <button type="button" class="term" data-term="subnet">subnet</button> where independent <button type="button" class="term" data-term="miner">miners</button> say how likely a fresh release is to be malicious, before anyone knows. When third parties settle the answer, the <button type="button" class="term" data-term="validator">validator</button> scores them.</p>
     <div class="row">
-      <div class="seg" role="group" aria-label="Ecosystem filter" id="f-eco">
-        <button aria-pressed="true" data-v="">All</button><button aria-pressed="false" data-v="npm">npm</button><button aria-pressed="false" data-v="PyPI">PyPI</button>
-      </div>
-      <div class="seg" role="group" aria-label="Risk filter" id="f-risk">
-        <button aria-pressed="true" data-v="0">Everything</button><button aria-pressed="false" data-v="0.02">Suspicious+</button><button aria-pressed="false" data-v="0.5">Likely malicious</button>
-      </div>
-      <button class="btn" id="pause" aria-pressed="false">Pause</button>
+      <a class="btn primary big" href="check.html">Check a package</a>
+      <a class="btn big" href="start.html">Judges: start here</a>
     </div>
   </div>
-  <div id="feed" class="feed" aria-live="polite"></div>
-  <p class="muted" style="margin-top:14px;font-size:.84rem">Miner answers are shown only after each challenge's deadline, so nobody can copy a live answer. The verdict combines the answers of miners who have earned weight; until one has, it is the median of everyone.</p>
+  <div class="hero-art">
+    <svg class="sig" viewBox="0 0 420 300" role="img" aria-label="A moth flying toward a flame" focusable="false">
+<defs>
+<radialGradient id="sig-glow"><stop offset="0" stop-color="#f2cd76" stop-opacity=".55"/><stop offset=".45" stop-color="#d4a548" stop-opacity=".16"/><stop offset="1" stop-color="#d4a548" stop-opacity="0"/></radialGradient>
+<linearGradient id="sig-fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6a8" stop-opacity=".95"/><stop offset="1" stop-color="#c9822a" stop-opacity=".25"/></linearGradient>
+</defs>
+<circle class="sig-glow" cx="320" cy="128" r="130" fill="url(#sig-glow)"/>
+<path class="sig-path" d="M26 268C90 288 190 250 222 196S270 136 300 138"/>
+<g class="sig-flame">
+<path class="f-outer" d="M322 62C352 98 366 120 358 146C351 168 337 178 321 178C303 178 286 166 284 144C282 122 298 108 305 90C308 104 314 110 318 114C313 94 315 78 322 62Z"/>
+<path class="f-inner" d="M323 108C338 128 343 143 336 155C330 166 312 166 307 155C301 143 311 131 316 120C318 130 323 134 325 131C322 123 321 116 323 108Z" fill="url(#sig-fire)"/>
+</g>
+<g class="sig-embers"><circle class="ember" cx="310" cy="86" r="2.2" style="animation-delay:0.0s"/><circle class="ember" cx="324" cy="80" r="1.6" style="animation-delay:0.9s"/><circle class="ember" cx="316" cy="76" r="1.9" style="animation-delay:1.7s"/><circle class="ember" cx="330" cy="90" r="1.3" style="animation-delay:2.4s"/><circle class="ember" cx="306" cy="82" r="1.5" style="animation-delay:3.1s"/><circle class="ember" cx="320" cy="88" r="2.0" style="animation-delay:3.8s"/><circle class="ember" cx="326" cy="72" r="1.2" style="animation-delay:4.6s"/></g>
+<g transform="translate(150 178) rotate(58)">
+<g class="sig-moth">
+<g class="wing"><path class="w" d="M-4 -18C-22 -48 -62 -60 -84 -46C-90 -22 -64 -2 -6 -2Z"/>
+<path class="v" d="M-6 -15C-28 -33 -52 -43 -74 -43M-6 -10C-30 -20 -56 -24 -80 -32M-6 -6C-28 -9 -48 -9 -68 -13"/>
+<circle class="v" cx="-55" cy="-28" r="7"/><circle class="d" cx="-55" cy="-28" r="2.4"/><path class="w" d="M-5 2C-34 2 -62 18 -52 42C-38 60 -14 40 -3 16Z"/>
+<path class="v" d="M-5 6C-19 14 -33 25 -43 41M-4 10C-13 21 -20 32 -24 45M-6 4C-22 6 -38 12 -52 26"/></g>
+<g transform="scale(-1 1)"><g class="wing"><path class="w" d="M-4 -18C-22 -48 -62 -60 -84 -46C-90 -22 -64 -2 -6 -2Z"/>
+<path class="v" d="M-6 -15C-28 -33 -52 -43 -74 -43M-6 -10C-30 -20 -56 -24 -80 -32M-6 -6C-28 -9 -48 -9 -68 -13"/>
+<circle class="v" cx="-55" cy="-28" r="7"/><circle class="d" cx="-55" cy="-28" r="2.4"/><path class="w" d="M-5 2C-34 2 -62 18 -52 42C-38 60 -14 40 -3 16Z"/>
+<path class="v" d="M-5 6C-19 14 -33 25 -43 41M-4 10C-13 21 -20 32 -24 45M-6 4C-22 6 -38 12 -52 26"/></g></g>
+<path class="body" d="M0 -26C7 -20 8 2 4 22C2 32 0 38 0 38C0 38 -2 32 -4 22C-8 2 -7 -20 0 -26Z"/>
+<path class="v" d="M-6 -4H6M-6 6H6M-4 16H4M-3 26H3"/>
+<circle class="body" cx="0" cy="-31" r="5.5"/>
+<path class="v" d="M-2 -35C-8 -52 -18 -63 -32 -66M2 -35C8 -52 18 -63 32 -66M-8 -49l-7 1M-14 -57l-7 -1M-22 -63l-5 -4M8 -49l7 1M14 -57l7 -1M22 -63l5 -4"/>
+</g></g>
+</svg>
+    <div class="panel" role="region" aria-label="Latest data from the subnet">
+      <div class="panel-head"><span class="dot live" aria-hidden="true"></span>From the subnet<span class="when" id="p-when"></span></div>
+      <div class="panel-sec"><h2>A release, judged</h2><div id="p-feed"><span class="skel txt"></span><span class="skel txt" style="width:70%"></span><span class="skel txt" style="width:45%"></span></div></div>
+      <div class="panel-sec"><h2>Latest scoring rounds</h2><div id="p-rounds"><span class="skel txt"></span><span class="skel txt" style="width:80%"></span><span class="skel txt"></span><span class="skel txt" style="width:80%"></span></div></div>
+      <div class="panel-sec"><h2>Ledger head</h2><div id="p-ledger"><span class="skel txt"></span><span class="skel txt" style="width:60%"></span></div></div>
+    </div>
+  </div>
+</section>
+
+<section aria-label="Counts from the latest data">
+  <div class="stats" id="stats">
+    <div class="stat"><div class="num" data-stat="releases"><span class="skel num"></span></div><div class="lbl">real releases challenged</div></div>
+    <div class="stat"><div class="num" data-stat="answers"><span class="skel num"></span></div><div class="lbl">miner answers logged</div></div>
+    <div class="stat"><div class="num" data-stat="malicious"><span class="skel num"></span></div><div class="lbl">of those releases confirmed malicious</div></div>
+    <div class="stat"><div class="num" data-stat="rounds"><span class="skel num"></span></div><div class="lbl">scoring rounds closed</div></div>
+    <div class="stat"><div class="num" data-stat="miners"><span class="skel num"></span></div><div class="lbl">miners serving</div></div>
+  </div>
+  <p class="asof" id="asof">Reading the latest data…</p>
+  <noscript><p class="asof">These numbers need JavaScript. The same data is in the API: see <a href="build.html">Build</a>.</p></noscript>
+</section>
+
+<section class="block">
+  <div class="head reveal"><span class="pill">What you can do</span><h2>Watch it, check it, try to break it</h2></div>
+  <div class="grid cols-3">
+    <a class="card feature reveal" href="live.html">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3-7 5 14 3-7h5"/></svg>
+      <h3>Live Feed</h3>
+      <p>Releases as they are challenged, with each verdict once the deadline has passed.</p>
+      <span class="go">Open the feed</span>
+    </a>
+    <a class="card feature reveal" href="ledger.html">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="10" height="8" rx="4"/><rect x="11.5" y="8" width="10" height="8" rx="4"/></svg>
+      <h3>A Ledger you can verify</h3>
+      <p>Every challenge and answer is in a hash chain. Your browser recomputes it and compares it with the chain.</p>
+      <span class="go">Verify it</span>
+    </a>
+    <a class="card feature reveal" href="attacks.html">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+      <h3>Attack Lab</h3>
+      <p>Cheating miners we built ourselves, run against the honest one, with what each actually earned.</p>
+      <span class="go">See the attacks</span>
+    </a>
+  </div>
+</section>
+
+<section class="block">
+  <div class="head reveal"><span class="pill">How it works</span><h2>Rewards follow proof</h2></div>
+  <ol class="steps">
+    <li class="reveal"><span class="n">01</span><h3>A release appears</h3><p>The validator sees a new npm release and sends the same challenge to every miner at once.</p></li>
+    <li class="reveal"><span class="n">02</span><h3>Miners answer before the label</h3><p>Each downloads the archive, reads it without running it, and signs a probability. The answer goes into a hash-chained ledger with the time it arrived.</p></li>
+    <li class="reveal"><span class="n">03</span><h3>Reality settles it</h3><p>The label is an OSV malicious-package advisory or npm's security replacement: <button type="button" class="term" data-term="provisional">provisional</button> at 12 hours, <button type="button" class="term" data-term="settlement">settled</button> at day 7.</p></li>
+    <li class="reveal"><span class="n">04</span><h3>Score, gate, burn</h3><p>Early, calibrated, original answers score. Real-world pay needs passing the <button type="button" class="term" data-term="gate">gate</button>. What nobody has earned is <button type="button" class="term" data-term="burn">burned</button>.</p></li>
+  </ol>
+</section>
+
+<section class="block try">
+  <div class="reveal">
+    <span class="pill">Try it yourself</span>
+    <h2>One command, no wallet</h2>
+    <p>The image audits a recorded testnet run and serves this same dashboard at <code>localhost:8000</code>. It needs Docker and nothing else: no account, no key, no <button type="button" class="term" data-term="tao">TAO</button>.</p>
+    <pre class="wrap" data-copy><code>docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/ace-coderr/wardmoth:latest</code></pre>
+    <div class="row" style="margin-top:18px">
+      <a class="btn" href="https://github.com/ace-coderr/wardmoth/blob/main/docs/TRY_IT.md" rel="noopener">Full guide</a>
+      <a class="btn" href="check.html">Or check a package here</a>
+    </div>
+  </div>
+  <div class="stage reveal">
+    <span class="ring" aria-hidden="true" style="--s:380px"></span>
+    <span class="ring" aria-hidden="true" style="--s:500px;animation-delay:1s"></span>
+    <span class="ring" aria-hidden="true" style="--s:620px;animation-delay:2s"></span>
+    <div class="phone"><iframe id="phone" title="Check a package: the real page, shown at phone size" loading="lazy"></iframe></div>
+  </div>
+</section>
+
+<section class="block">
+  <div class="head reveal"><span class="pill">Questions</span><h2>Fair things to ask</h2></div>
+  <div class="faq">
+    <details name="faq" class="reveal"><summary>Is this real money?</summary><div class="a"><p>No. Wardmoth runs on the Bittensor test network, netuid 705. Test <button type="button" class="term" data-term="tao">TAO</button> has no value, and nothing here asks you for a wallet.</p></div></details>
+    <details name="faq" class="reveal"><summary>How do you know the labels?</summary><div class="a"><p>From third parties: an OSV malicious-package advisory, or npm replacing the package with its security holding version. A release gets a provisional label 12 hours after publication and a final one at day 7. Synthetic challenges, which the validator makes, have labels sealed in advance and are scored separately.</p></div></details>
+    <details name="faq" class="reveal"><summary>Can miners cheat?</summary><div class="a"><p>They can try, and the <a href="attacks.html">Attack Lab</a> shows what happened when ours did. An answer counts only if it arrived before the label was public, a copy of an earlier answer earns nothing extra, and one answer for everything never scores above zero. All miners that have not passed the gate share at most 30% of miner emission. The limit to know: the validator writes the synthetic challenges, so it knows their answers, and today the only validator is ours.</p></div></details>
+    <details name="faq" class="reveal"><summary>Why is the gate shut?</summary><div class="a"><p>The <button type="button" class="term" data-term="gate">gate</button> needs 20 malicious releases that a miner was asked about before anyone knew, within 14 days. <span id="faq-gate">The Miner Board shows how many there are now.</span> Until a miner passes, real-world pay is zero and at least 70% of miner emission is <button type="button" class="term" data-term="burn">burned</button>. See the <a href="miners.html">Miner Board</a>.</p></div></details>
+    <details name="faq" class="reveal"><summary>Can I run it myself?</summary><div class="a"><p>Yes. The command above audits a recorded run. The same repository starts a throwaway local chain with a validator and six miners, so you can watch rounds close and weights get set. See <a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/TRY_IT.md" rel="noopener">TRY_IT</a>.</p></div></details>
+  </div>
 </section>
 
 </main>
 <footer class="foot">
+  <div class="arc" aria-hidden="true"></div>
   <div class="foot-in">
-    <div class="about">
-      <a class="brand" href="index.html"><img src="favicon.svg" alt="">Wardmoth</a>
-      <p style="margin-top:12px">A Bittensor subnet where miners race to flag malicious npm and PyPI releases, scored against what turns out to be true.</p>
-      <span class="chip"><span class="dot live"></span>testnet only</span>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="32" height="32">Wardmoth</a>
+    <p>A Bittensor subnet where miners race to flag malicious npm releases, scored against what turns out to be true.</p>
+    <nav aria-label="Footer">
+      <a href="index.html">Home</a><a href="start.html">Start here</a><a href="live.html">Live Feed</a><a href="check.html">Check a package</a><a href="ledger.html">Ledger</a><a href="network.html">Network</a><a href="build.html">Build</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">GitHub</a>
+    </nav>
+    <div class="run">
+      <h2>Run it yourself</h2>
+      <pre class="wrap" data-copy><code>docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/ace-coderr/wardmoth:latest</code></pre>
     </div>
-    <div><h4>Watch</h4><a href="start.html">Start here</a><a href="index.html">Live Feed</a><a href="check.html">Package Check</a><a href="miners.html">Miner Board</a><a href="network.html">Network</a></div>
-    <div><h4>Trust</h4><a href="ledger.html">Ledger</a><a href="replay.html">Replay Lab</a><a href="attacks.html">Attack Lab</a></div>
-    <div><h4>Build</h4><a href="build.html">API, MCP, miners</a><a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md" rel="noopener">Mechanism</a><a href="https://github.com/ace-coderr/wardmoth" rel="noopener">Source</a></div>
   </div>
-  <div class="foot-base"><span>MIT licensed. Runs on the Bittensor test network; no real TAO is involved.</span><span>Probabilities are estimates, not guarantees.</span></div>
+  <div class="foot-base">MIT licensed. Testnet only: no real TAO is involved. Probabilities are estimates, not guarantees.</div>
 </footer>
 <script src="config.js"></script>
 <script src="assets/app.js"></script>

@@ -1,4 +1,4 @@
-/* Wardmoth dashboard: shared helpers, nav status, moth field. Classic script, no build step. */
+/* Wardmoth dashboard: shared helpers, navbar, glossary, data status. Classic script, no build step. */
 (function () {
   "use strict";
   const cfg = window.WARDMOTH || {};
@@ -113,13 +113,15 @@
     if (retry) box.append(el("button", { class: "btn", onclick: retry }, "Try again"));
     return box;
   };
+  // red means malicious, green means safe; anything between is neutral
+  WM.verdictColor = (p) => (p == null ? "" : p >= 0.5 ? "var(--bad)" : p < 0.02 ? "var(--good)" : "var(--dim)");
   WM.meter = function (p) {
-    const fill = el("i");
-    const m = el("div", { class: "meter", role: "meter", "aria-valuemin": "0", "aria-valuemax": "1", "aria-valuenow": p == null ? "" : String(p) }, fill);
-    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = p == null ? "0%" : Math.max(2, p * 100) + "%"; fill.style.backgroundSize = "220px 100%"; }));
+    const fill = el("i", { class: p == null ? "" : p >= 0.5 ? "hi" : p < 0.02 ? "lo" : "" });
+    const m = el("div", { class: "meter", role: "meter", "aria-label": "Probability malicious", "aria-valuemin": "0", "aria-valuemax": "1", "aria-valuenow": p == null ? "0" : String(p) }, fill);
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = p == null ? "0%" : Math.max(2, p * 100) + "%"; }));
     return m;
   };
-  WM.pbar = (p) => el("div", { class: "pbar" }, WM.meter(p), el("span", { class: "pv", style: p != null && p >= 0.5 ? "color:var(--alarm)" : p != null && p >= 0.02 ? "color:var(--amber-hot)" : "" }, WM.pct(p)));
+  WM.pbar = (p) => el("div", { class: "pbar" }, WM.meter(p), el("span", { class: "pv", style: "color:" + WM.verdictColor(p) }, WM.pct(p)));
   WM.ecoBadge = (e) => el("span", { class: "badge " + (e === "npm" ? "npm" : "pypi") }, e);
   WM.countUp = function (node, to, dec = 0) {
     const from = Number(node.dataset.v || 0);
@@ -131,6 +133,22 @@
       node.textContent = WM.num(from + (to - from) * (1 - Math.pow(1 - k, 3)), dec);
       if (k < 1) requestAnimationFrame(tick);
     })(t0);
+  };
+  // flash the rows whose value changed since the last refresh
+  const last = new Map();
+  WM.flash = function (row, key, value) {
+    if (last.has(key) && last.get(key) !== value) row.classList.add("flash");
+    last.set(key, value);
+    return row;
+  };
+  // a row of big numerals that count up, and count again when they change
+  WM.statCards = function (box, items) {
+    if (box.children.length !== items.length || !box.querySelector("[data-stat]"))
+      box.replaceChildren(...items.map(([label]) => el("div", { class: "card stat" }, el("div", { class: "num", "data-stat": label }, "0"), el("div", { class: "lbl" }, label))));
+    items.forEach(([, value, plain], i) => {
+      const num = box.children[i].firstChild;
+      if (plain) num.textContent = String(value); else WM.countUp(num, Number(value));
+    });
   };
   WM.synthBadge = () => el("span", { class: "badge synth", title: "A test package the validator built by mutating a real release. Its label was sealed in advance. It is not on any registry, and it is not a detection." }, "synthetic challenge");
   WM.copyable = function (text) {
@@ -164,34 +182,73 @@
   };
   WM.entryHash = (e) => WM.sha256(WM.canonical({ seq: e.seq, kind: e.kind, ts_ns: e.ts_ns, prev: e.prev, body: e.body }));
 
-  const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) { x.target.classList.add("in"); io.unobserve(x.target); } }), { threshold: 0.08 }) : null;
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.filter((x) => x.isIntersecting).forEach((x, i) => { x.target.style.setProperty("--d", Math.min(i, 5) * 0.06 + "s"); x.target.classList.add("in"); io.unobserve(x.target); }), { threshold: 0, rootMargin: "0px 0px -24px 0px" }) : null;
   WM.observeReveal = (root) => (root || document).querySelectorAll(".reveal:not(.in)").forEach((n) => (io ? io.observe(n) : n.classList.add("in")));
 
-  /* ---------- nav: mobile toggle, active page, network chip ---------- */
+  /* ---------- words that need explaining, explained where they appear ---------- */
+  WM.GLOSSARY = {
+    subnet: "A Bittensor market for one kind of work. Miners do the work, validators score it, and the chain pays by the scores.",
+    tao: "Bittensor's token. Wardmoth runs on the test network, where TAO is free and has no value.",
+    miner: "A program that answers the validator's questions. Here: how likely is this release to be malicious?",
+    validator: "The program that asks miners, records their answers, scores them once the truth is known and sets their weights on chain.",
+    gate: "The test a miner must pass before real-world scores pay it: ranking malicious releases above benign ones better than chance, on at least 20 malicious releases.",
+    burn: "Miner emission that nobody has earned is given to the subnet owner's UID, which the chain burns, instead of going to whoever happens to lead.",
+    provisional: "The first label, 12 hours after publication. It can still change.",
+    settlement: "The final label, 7 days after publication. Scores are corrected to it.",
+  };
+  function glossary() {
+    let open = null, n = 0;
+    const close = () => { if (!open) return; open.tip.remove(); open.btn.removeAttribute("aria-describedby"); open = null; };
+    const show = (btn) => {
+      const text = WM.GLOSSARY[btn.dataset.term];
+      if (!text || (open && open.btn === btn)) return;
+      close();
+      const tip = el("span", { class: "tip", role: "tooltip", id: "tip-" + ++n }, text);
+      document.body.append(tip);
+      const r = btn.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = scrollX + Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px";
+      tip.style.top = scrollY + (r.bottom + h + 10 > innerHeight && r.top > h + 10 ? r.top - h - 8 : r.bottom + 8) + "px";
+      btn.setAttribute("aria-describedby", tip.id);
+      open = { btn, tip };
+    };
+    const term = (e) => e.target.closest && e.target.closest(".term[data-term]");
+    document.addEventListener("click", (e) => { const t = term(e); if (t) show(t); else close(); });
+    document.addEventListener("focusin", (e) => { const t = term(e); if (t) show(t); else close(); });
+    document.addEventListener("pointerover", (e) => { const t = term(e); if (t && e.pointerType === "mouse") show(t); });
+    document.addEventListener("pointerout", (e) => { const t = term(e); if (t && e.pointerType === "mouse" && document.activeElement !== t) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  }
+
+  /* ---------- navbar: menus, mobile panel, copy buttons ---------- */
+  function navbar() {
+    const burger = WM.qs(".burger"), links = WM.qs(".links"), menus = [...document.querySelectorAll(".menu-btn")];
+    const shut = (except) => menus.forEach((b) => { if (b !== except) b.setAttribute("aria-expanded", "false"); });
+    const mobile = (open) => { links.classList.toggle("open", open); burger.setAttribute("aria-expanded", String(open)); document.body.style.overflow = open ? "hidden" : ""; if (!open) shut(); };
+    menus.forEach((b) => b.addEventListener("click", () => { const open = b.getAttribute("aria-expanded") !== "true"; shut(b); b.setAttribute("aria-expanded", String(open)); }));
+    if (burger) burger.addEventListener("click", () => mobile(!links.classList.contains("open")));
+    document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) shut(); });
+    document.addEventListener("focusin", (e) => { if (!e.target.closest(".menu")) shut(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const b = menus.find((x) => x.getAttribute("aria-expanded") === "true");
+      if (b) { shut(); b.focus(); } else if (links.classList.contains("open")) { mobile(false); burger.focus(); }
+    });
+    matchMedia("(min-width: 901px)").addEventListener("change", (e) => { if (e.matches) mobile(false); });
+  }
+  WM.copyButtons = (root) => (root || document).querySelectorAll("pre[data-copy]").forEach((pre) => {
+    const text = pre.textContent.trim();
+    const btn = el("button", { class: "btn copy", type: "button", onclick: () => navigator.clipboard.writeText(text).then(() => { btn.textContent = "copied"; setTimeout(() => (btn.textContent = "copy"), 1400); }) }, "copy");
+    pre.removeAttribute("data-copy");
+    pre.prepend(btn);
+  });
+
   document.addEventListener("DOMContentLoaded", () => {
-    const burger = WM.qs(".burger"), links = WM.qs(".links");
-    if (burger) burger.addEventListener("click", () => { const o = links.classList.toggle("open"); burger.setAttribute("aria-expanded", o); });
-    const here = (loc.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
-    document.querySelectorAll(".links a").forEach((a) => { if ((a.getAttribute("href") || "").replace(/\.html$/, "") === here || (here === "index" && a.getAttribute("href") === "index.html")) a.setAttribute("aria-current", "page"); });
-    document.addEventListener("pointermove", (e) => {
-      const c = e.target.closest && e.target.closest(".card");
-      if (c) { const r = c.getBoundingClientRect(); c.style.setProperty("--mx", e.clientX - r.left + "px"); c.style.setProperty("--my", e.clientY - r.top + "px"); }
-    }, { passive: true });
+    navbar();
+    glossary();
+    WM.copyButtons();
     WM.observeReveal();
-    const chip = WM.qs("#net-chip");
-    dataState(chip);
-    if (chip && !SNAP) {
-      const dot = WM.qs(".dot", chip), label = WM.qs(".lbl", chip);
-      WM.poll(async () => {
-        try {
-          const n = await WM.api("/v1/network", {}, 8000);
-          dot.className = "dot live";
-          const id = n.network && n.network.netuid !== undefined ? n.network.netuid : (n.config || {}).netuid;
-          label.textContent = "netuid " + (id ?? "?") + (n.network ? " · block " + WM.num(n.network.block) : "");
-        } catch (e) { dot.className = "dot down"; label.textContent = "API offline"; }
-      }, 30000);
-    }
-    startMoths();
+    dataState();
+    addEventListener("wm:alert", () => document.querySelectorAll(".sig").forEach((s) => { s.classList.remove("flare"); void s.getBoundingClientRect(); s.classList.add("flare"); }));
   });
 
   /* ---------- where the numbers come from: live, or a snapshot and how old ---------- */
@@ -237,106 +294,30 @@
     return el("div", {}, state, table, el("p", { class: "muted", style: "margin-top:10px;font-size:.82rem" }, when + " " + need + " AUC is the chance that a malicious release was scored above a benign one that looks the same to the registry; 0.5 is guessing."), proj);
   };
 
-  function dataState(chip) {
+  function dataState() {
     const nav = WM.qs("header.nav");
     if (!nav) return;
-    const bar = WM.el("div", { id: "data-state", class: "data-state", role: "status" });
+    const bar = WM.el("div", { class: "data-state", role: "status" }, WM.el("span", { class: "dot" }), WM.el("span", {}, "Checking where this data comes from…"));
     nav.after(bar);
-    const show = (kind, text, short) => {
+    const show = (kind, text, block) => {
       bar.className = "data-state " + kind;
-      bar.replaceChildren(WM.el("span", {}, WM.el("strong", {}, "For judges: "), text + " "), WM.el("a", { href: "start.html" }, "Start here"));
-      if (chip && SNAP) { WM.qs(".dot", chip).className = "dot" + (kind === "off" ? " down" : ""); WM.qs(".lbl", chip).textContent = short; chip.title = text; }
+      bar.replaceChildren(WM.el("span", { class: "dot", "aria-hidden": "true" }), WM.el("span", {}, text + (block ? " Chain block " + WM.num(block) + "." : "")),
+        WM.el("span", {}, WM.el("a", { href: "start.html" }, "For judges: start here")));
     };
     WM.poll(async () => {
       try {
         if (SNAP) {
           const m = JSON.parse(await snapshotFile("meta.json"));
           const late = Date.now() - m.last_live_ms > 2 * 3600 * 1000;      // snapshots are hourly
-          show(late ? "off" : "snap", (late ? "Offline. The machine running the subnet has not published for " + age(m.last_live_ms) + " (off or asleep). " : "Snapshot, not a live feed. ") + "Last live: " + utc(m.last_live_ms) + " (" + age(m.last_live_ms) + " ago).",
-            (late ? "offline · " : "snapshot · ") + age(m.last_live_ms) + " old");
+          show(late ? "off" : "snap", (late ? "Offline. The machine running the subnet has not published for " + age(m.last_live_ms) + " (off or asleep). " : "Snapshot, not a live feed. ") + "Last live: " + utc(m.last_live_ms) + " (" + age(m.last_live_ms) + " ago).", m.block);
         } else {
           const n = await WM.api("/v1/network", {}, 8000);
           const seen = n.network && n.network.updated_ns ? n.network.updated_ns / 1e6 : null;
-          if (seen && Date.now() - seen < 5 * 60000) show("live", "Live data from the running validator.", "live");
-          else show("off", seen ? "The API answers, but the validator last reported " + age(seen) + " ago (" + utc(seen) + ")." : "The validator has not reported yet.", "stale");
+          const block = n.network && n.network.block;
+          if (seen && Date.now() - seen < 5 * 60000) show("live", "Live data from the running validator.", block);
+          else show("off", seen ? "The API answers, but the validator last reported " + age(seen) + " ago (" + utc(seen) + ")." : "The validator has not reported yet.", block);
         }
-      } catch (e) { show("off", "Offline: no live API and no snapshot could be read.", "offline"); }
+      } catch (e) { show("off", "Offline: no live API and no snapshot could be read."); }
     }, 60000);
-  }
-
-  /* ---------- the moth field: a lamp, and things that cannot leave it alone ---------- */
-  function startMoths() {
-    const cv = document.getElementById("moths");
-    if (!cv) return;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const ctx = cv.getContext("2d");
-    let W = 0, H = 0, dpr = 1, lamp = { x: 0, y: 0 }, moths = [];
-    const mouse = { x: -999, y: -999 };
-    let flare = 0;
-    const rnd = (a, b) => a + Math.random() * (b - a);
-    function resize() {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = cv.clientWidth; H = cv.clientHeight;
-      cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      lamp = { x: W * (W > 800 ? 0.8 : 0.5), y: Math.min(H * 0.24, 230) };
-      const n = Math.max(14, Math.min(54, Math.round(W / 26)));
-      while (moths.length < n) moths.push(spawn());
-      moths.length = n;
-    }
-    function spawn() {
-      const a = rnd(0, Math.PI * 2), r = rnd(80, Math.max(W, H) * 0.7);
-      return { x: lamp.x + Math.cos(a) * r, y: lamp.y + Math.sin(a) * r, vx: rnd(-1, 1), vy: rnd(-1, 1), ph: rnd(0, 6.28), s: rnd(5, 11), orbit: rnd(50, 240), dir: Math.random() < 0.5 ? -1 : 1, wob: rnd(0.4, 1.3), hot: 0 };
-    }
-    addEventListener("resize", resize);
-    addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
-    addEventListener("wm:alert", () => { flare = 1; });
-    resize();
-    let t0 = performance.now();
-    function frame(now) {
-      const dt = Math.min(0.05, (now - t0) / 1000); t0 = now;
-      const t = now / 1000;
-      ctx.clearRect(0, 0, W, H);
-      const flick = 0.86 + 0.09 * Math.sin(t * 3.1) + 0.05 * Math.sin(t * 7.7 + 1) + 0.03 * Math.sin(t * 19);
-      const R = (190 + 40 * flare) * flick;
-      for (const [rad, a] of [[R * 3.2, 0.07], [R * 1.7, 0.12], [R * 0.8, 0.22], [R * 0.28, 0.65]]) {
-        const g = ctx.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, rad);
-        g.addColorStop(0, `rgba(255,200,110,${a * flick})`); g.addColorStop(1, "rgba(255,150,40,0)");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lamp.x, lamp.y, rad, 0, 6.2832); ctx.fill();
-      }
-      ctx.fillStyle = `rgba(255,236,190,${0.9 * flick})`; ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 5.5, 0, 6.2832); ctx.fill();
-      flare = Math.max(0, flare - dt * 0.7);
-      for (const m of moths) {
-        const dx = lamp.x - m.x, dy = lamp.y - m.y, d = Math.hypot(dx, dy) || 1;
-        // pull toward an orbit ring around the lamp, swirl along it, and wander
-        const pull = (d - m.orbit) * 0.9, sw = 70 * m.dir;
-        let ax = (dx / d) * pull + (-dy / d) * sw + Math.sin(t * m.wob + m.ph) * 60;
-        let ay = (dy / d) * pull + (dx / d) * sw + Math.cos(t * m.wob * 1.3 + m.ph) * 60;
-        const mx = m.x - mouse.x, my = m.y - mouse.y, md = Math.hypot(mx, my);
-        if (md < 150) { const f = (150 - md) / 150; ax += (mx / md) * f * 900; ay += (my / md) * f * 900; }
-        if (!reduce) { m.vx = (m.vx + ax * dt) * 0.965; m.vy = (m.vy + ay * dt) * 0.965; }
-        const sp = Math.hypot(m.vx, m.vy), cap = 130;
-        if (sp > cap) { m.vx *= cap / sp; m.vy *= cap / sp; }
-        if (!reduce) { m.x += m.vx * dt; m.y += m.vy * dt; }
-        m.hot = Math.max(m.hot - dt, 0);
-        if (flare > 0.9) m.hot = 1;
-        const near = Math.max(0, 1 - d / 420);
-        const ang = Math.atan2(m.vy, m.vx) + Math.PI / 2;
-        const flap = reduce ? 0.6 : 0.35 + 0.65 * Math.abs(Math.sin(t * (14 + m.s) + m.ph));
-        const alpha = 0.28 + near * 0.6 + m.hot * 0.3;
-        ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(ang);
-        const s = m.s * (0.8 + near * 0.5);
-        ctx.fillStyle = `rgba(255,${200 - Math.round(m.hot * 80)},${120 - Math.round(m.hot * 60)},${alpha})`;
-        for (const side of [-1, 1]) {
-          ctx.beginPath(); ctx.moveTo(0, -s * 0.3);
-          ctx.quadraticCurveTo(side * s * 1.9 * flap, -s * 1.1, side * s * 1.5 * flap, s * 0.35);
-          ctx.quadraticCurveTo(side * s * 0.6 * flap, s * 0.8, 0, s * 0.4); ctx.fill();
-        }
-        ctx.fillStyle = `rgba(40,26,10,${0.55 + near * 0.3})`; ctx.beginPath(); ctx.ellipse(0, 0, s * 0.2, s * 0.7, 0, 0, 6.2832); ctx.fill();
-        ctx.restore();
-      }
-      if (!reduce || flare > 0) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-    if (reduce) { setTimeout(() => frame(performance.now()), 0); }
   }
 })();
