@@ -134,7 +134,7 @@ python -m http.server 8088 --directory web     # then open http://localhost:8088
 python web/build.py                             # regenerate the pages from web/src after editing
 ```
 
-Pages: Start here, Live Feed, Package Check, Miner Board, Replay Lab, Attack Lab, Ledger (recomputes the hash chain in your browser), Network, Build. PyPI items are labelled "monitored, not scored". `web/config.js` points at the API.
+Pages: Home, Start here, Live Feed, Check a package, Ledger (recomputes the hash chain in your browser), Replay Lab, Attack Lab, Miner Board, Network, Build. The design is described in [docs/UI.md](docs/UI.md). PyPI items are labelled "monitored, not scored". `web/config.js` points at the API.
 
 ## Safety of the analysis
 

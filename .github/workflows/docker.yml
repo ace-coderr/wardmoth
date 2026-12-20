@@ -47,7 +47,7 @@ jobs:
           logs=$(docker compose logs replay)
           echo "$logs" | grep -q "OK: all checks hold"
           echo "$logs" | grep -q "ledger verified"
-          for page in / /start.html /miners.html /ledger.html /network.html /check.html /v1/miners /v1/rounds /v1/ledger /v1/network /v1/replay /docs; do
+          for page in / /start.html /live.html /miners.html /ledger.html /network.html /check.html /assets/wardmoth.css /assets/fonts/chakra-petch-700.woff2 /v1/miners /v1/rounds /v1/ledger /v1/network /v1/replay /docs; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8000$page")
             echo "$page $code"
             [ "$code" = 200 ]

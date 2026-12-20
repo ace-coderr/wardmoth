@@ -1,0 +1,24 @@
+<section class="hero with-sig">
+  <!--signature-->
+  <span class="eyebrow">Live feed</span>
+  <h1>Releases being judged <em>right now</em></h1>
+  <p class="lede">The moment a release lands on npm, every <button type="button" class="term" data-term="miner">miner</button> races to say whether it is malicious. npm is scored; PyPI releases are watched and answered too, but marked as monitored and not scored.</p>
+  <p class="muted" id="s-synth" style="font-size:.86rem"></p>
+</section>
+
+<section class="sec" style="margin-top:8px">
+  <div class="sec-head">
+    <h2>Right now</h2>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Ecosystem filter" id="f-eco">
+        <button type="button" aria-pressed="true" data-v="">All</button><button type="button" aria-pressed="false" data-v="npm">npm</button><button type="button" aria-pressed="false" data-v="PyPI">PyPI</button>
+      </div>
+      <div class="seg" role="group" aria-label="Risk filter" id="f-risk">
+        <button type="button" aria-pressed="true" data-v="0">Everything</button><button type="button" aria-pressed="false" data-v="0.02">Suspicious+</button><button type="button" aria-pressed="false" data-v="0.5">Likely malicious</button>
+      </div>
+      <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+  <div id="feed" class="feed" aria-live="polite" aria-relevant="additions"></div>
+  <p class="muted" style="margin-top:14px;font-size:.84rem">Miner answers are shown only after each challenge's deadline, so nobody can copy a live answer. The verdict combines the answers of miners who have earned weight; until one has, it is the median of everyone.</p>
+</section>

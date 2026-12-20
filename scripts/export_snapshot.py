@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[1]
 HOLD = REPO / ".git" / "hold-publishing"       # while this file exists, nothing is exported or pushed
 FRESH_S = 600
 FEED_ITEMS, LEDGER_ENTRIES, ROUNDS = 40, 200, 200
-SITE = (".html", ".js", ".css", ".png", ".ico", ".svg", ".webmanifest", ".json", ".txt")
+SITE = (".html", ".js", ".css", ".png", ".ico", ".svg", ".webmanifest", ".json", ".txt", ".woff2")
 
 
 def copy_site(out: Path) -> None:
