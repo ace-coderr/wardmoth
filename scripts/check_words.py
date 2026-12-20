@@ -25,7 +25,6 @@ PHRASES = {"7c38d5864015fc72", "2e8aae79d9566c63", "cdcbb68a3444fdd6", "0677069f
 TOOL_FILES = {"e026f56c08dcdea4", "bccc86317c281a19"}          # path parts that belong to AI tooling
 
 THIRD_PARTY = ("subnet/miner/data/popular_", "docs/attack-run/", "docs/replay/", "web/data/")
-REQUIRED_LINES = {".gitignore": 2}                             # ignore rules for tool folders may name them
 
 WORD = re.compile(r"[a-z]+")
 
@@ -54,13 +53,13 @@ def tool_path(path: str) -> bool:
     return any(digest(part.lower()) in TOOL_FILES for part in path.split("/"))
 
 
-def check_text(where: str, text: str, allowed: int = 0) -> list[str]:
+def check_text(where: str, text: str) -> list[str]:
     found = []
     for number, line in enumerate(text.splitlines(), 1):
         hit = banned(line)
         if hit:
             found.append(f"{where}:{number}: banned: {hit}")
-    return found[allowed:]
+    return found
 
 
 def check_file(path: str, data: bytes) -> list[str]:
@@ -68,7 +67,7 @@ def check_file(path: str, data: bytes) -> list[str]:
         return [f"{path}: an AI tooling file or folder"]
     if path.startswith(THIRD_PARTY) or b"\0" in data:
         return []
-    return check_text(path, data.decode("utf-8", errors="replace"), REQUIRED_LINES.get(path, 0))
+    return check_text(path, data.decode("utf-8", errors="replace"))
 
 
 def git(*args: str) -> bytes:

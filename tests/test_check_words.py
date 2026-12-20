@@ -18,7 +18,6 @@ def test_ordinary_text_and_third_party_data_pass():
     assert not w.check_file("icon.png", b"\0" + VENDOR.encode())
 
 
-def test_the_two_required_ignore_rules_pass_and_a_third_mention_does_not():
-    rules = f".{VENDOR.lower()}/\n{VENDOR.upper()}.md\n"
-    assert not w.check_file(".gitignore", rules.encode())
-    assert w.check_file(".gitignore", (rules + VENDOR + "\n").encode())
+def test_an_ignore_rule_may_not_name_a_tool():
+    for rule in (f".{VENDOR.lower()}/\n", f"{VENDOR.upper()}.md\n"):
+        assert w.check_file(".gitignore", rule.encode()), rule
