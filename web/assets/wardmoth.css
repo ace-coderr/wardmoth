@@ -369,8 +369,8 @@ html.embed #out .card * { min-width: 0 !important; }
   .brand { font-size: 1.1rem; gap: 8px; }
   .brand img { width: 28px; height: 28px; }
   .testnet { font-size: .58rem; letter-spacing: .08em; padding: 3px 6px; }
-  .nav-cta { display: none; }
-  .burger { margin-left: auto; }
+  .nav-cta { min-height: 36px; padding: 6px 10px; font-size: .78rem; white-space: nowrap; }
+  .burger { margin-left: 0; flex: none; }
   .grid.cols-3, .grid.cols-2, .steps, .glossary { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: repeat(2, 1fr); margin-top: 36px; }
   .stats > .stat, .stats > .stat:nth-child(n + 4) { grid-column: auto; }
@@ -395,4 +395,8 @@ html.embed #out .card * { min-width: 0 !important; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
   .sig .ember { opacity: .6; }
+}
+@media (max-width: 359px) {
+  .nav-in { gap: 5px; padding: 0 8px; }
+  .nav-cta { padding: 6px; font-size: .7rem; }
 }
