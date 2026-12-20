@@ -1,6 +1,6 @@
 (function () {
   const { el, api } = WM;
-  function split(e, net) {
+  function split(e, net, whyText) {
     const box = document.getElementById("split");
     if (!e) return box.replaceChildren(WM.empty("Not available", "This validator does not report it yet."));
     const parts = [["Paid for synthetic challenges", Number(e.synthetic), "var(--gold)", "at most " + WM.pct(Number(e.synthetic_cap), 0) + " for all miners"],
@@ -13,7 +13,9 @@
     const next = e.next_real_round;
     const chain = owner && net.neurons.some((x) => x.incentive > 0) ? "The chain's last epoch gave the owner UID " + WM.pct(Number(owner.incentive), 1) + " of miner incentive; it follows the weights with a delay. " : "";
     const rounds = "Real-world rounds closed: " + e.real_rounds + ". The next needs " + next.needed + " malicious releases; " + next.malicious + " so far among " + WM.num(next.releases) + " matured ones.";
-    box.replaceChildren(bar, cards, el("p", { class: "muted", style: "margin-top:10px;font-size:.84rem" }, chain + rounds));
+    const why = el("p", { id: "synthetic-why", role: "status", style: "margin-top:12px", hidden: "" });
+    if (whyText) { why.textContent = whyText; why.hidden = false; }
+    box.replaceChildren(bar, cards, why, el("p", { class: "muted", style: "margin-top:10px;font-size:.84rem" }, chain + rounds));
     document.getElementById("split-meta").textContent = "by the weight rule, from the current averages";
   }
 
@@ -22,7 +24,11 @@
     try {
       const n = await api("/v1/network");
       const net = n.network;
-      split(n.emission, net);
+      let why = null;
+      if (n.emission && !Number(n.emission.synthetic)) {
+        try { why = WM.syntheticWhy((await api("/v1/miners")).miners, ((n.config || {}).params || {}).min_rounds || 3); } catch (e) { /* the split still shows without the reason */ }
+      }
+      split(n.emission, net, why);
       const serving = net ? net.neurons.filter((x) => x.uid !== net.owner_uid && x.axon && !(x.dividends > 0)) : [];
       document.getElementById("gate").replaceChildren(n.gate ? WM.gateTable(n.gate, serving.map((x) => ({ uid: x.uid, hotkey: x.hotkey, gate: n.gate.miners[x.hotkey] }))) : WM.empty("Not available", "This validator does not report it yet."));
       const st = document.getElementById("net-stats");
