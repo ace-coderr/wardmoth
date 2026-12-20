@@ -1,12 +1,13 @@
-<section class="hero">
+<section class="hero with-sig">
+  <!--signature-->
   <span class="eyebrow">Ledger</span>
   <h1>Nothing is edited. <em>Nothing</em> is back-dated.</h1>
-  <p class="lede">Every challenge, every miner answer and every label is appended to a hash chain. The validator signs the head and anchors it on chain. This page recomputes the hashes in your browser, so you do not have to trust the API.</p>
+  <p class="lede">Every challenge, every miner answer and every label is appended to a hash chain. The <button type="button" class="term" data-term="validator">validator</button> signs the head and anchors it on chain. This page recomputes the hashes in your browser, so you do not have to trust the API.</p>
 </section>
-<div id="head"></div>
+<div id="head" class="reveal"></div>
 <section class="sec">
   <div class="sec-head"><h2>Rounds</h2></div>
-  <p class="muted" style="margin-bottom:14px">A round is scored 12 hours after its releases were published, and settled again at day 7 with every label that has arrived by then. Provisional scores can be wrong; the settlement corrects each miner's average by the difference. Synthetic-challenge rounds are separate: their labels are sealed in this ledger before the challenge and revealed after it, so they are final at once.</p>
+  <p class="muted" style="margin-bottom:14px">A round is scored 12 hours after its releases were published (<button type="button" class="term" data-term="provisional">provisional</button>), and <button type="button" class="term" data-term="settlement">settled</button> again at day 7 with every label that has arrived by then. Provisional scores can be wrong; the settlement corrects each miner's average by the difference. Synthetic-challenge rounds are separate: their labels are sealed in this ledger before the challenge and revealed after it, so they are final at once.</p>
   <div id="rounds"></div>
 </section>
 <section class="sec">

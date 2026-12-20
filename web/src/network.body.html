@@ -1,8 +1,9 @@
-<section class="hero">
+<section class="hero with-sig">
+  <!--signature-->
   <span class="eyebrow">Network</span>
   <h1>The subnet, <em>as the chain sees it</em>.</h1>
-  <p class="lede">Neurons, stake, incentive and the weights the validator submits, read from the metagraph. The validator's ledger head is committed on chain so its history cannot be rewritten later.</p>
-  <p class="mono muted">Testnet subnet: <strong>netuid 705</strong> on the Bittensor test chain. Live figures below come from whichever validator this dashboard is connected to.</p>
+  <p class="lede">The <button type="button" class="term" data-term="subnet">subnet</button>&rsquo;s neurons, stake, incentive and the weights the validator submits, read from the metagraph. The validator's ledger head is committed on chain so its history cannot be rewritten later.</p>
+  <p class="muted">Testnet subnet: <strong>netuid 705</strong> on the Bittensor test chain. Live figures below come from whichever validator this dashboard is connected to.</p>
 </section>
 <div id="chain-state"></div><div id="network-state"></div>
 <div id="net-stats" class="grid cols-4"></div>
@@ -10,8 +11,8 @@
   <div class="sec-head"><h2>Where miner emission goes</h2><span class="muted mono" id="split-meta"></span></div>
   <div id="split"></div>
   <div class="callout" style="margin-top:14px">
-    <p><strong>Most of it is burned, on purpose.</strong> Miners that have not passed the real-world gate can be paid at most <strong>30% of miner emission, all of them together</strong>, from synthetic challenges. The validator writes those challenges and they can be gamed, so they are not allowed to pay more than that. The rest is paid only to miners that pass, and until one does it goes to the owner UID, which the chain burns or recycles. This trades emission efficiency for robustness.</p>
-    <p>Passing takes a ranking of malicious above benign releases that chance would rarely produce, over at least 20 malicious releases the miner was asked about in the last 14 days. A validator that stays up collects that many in about a week, so the gate is closed until then. Passing alone does not end the burn: a passing miner is paid by its proper score, and gets the whole part only if its real-world average is zero or above.</p>
+    <p><strong>Most of it is burned, on purpose.</strong> Miners that have not passed the real-world gate can be paid at most <strong>30% of miner emission, all of them together</strong>, from synthetic challenges. The validator writes those challenges and they can be gamed, so they are not allowed to pay more than that. The rest is paid only to miners that pass, and until one does it goes to the owner UID, which the chain <button type="button" class="term" data-term="burn">burns</button> or recycles. This trades emission efficiency for robustness.</p>
+    <p>Passing takes a ranking of malicious above benign releases that chance would rarely produce, over at least 20 malicious releases the miner was asked about in the last 14 days. Malicious releases are rare enough right now that the gate is still closed; the table under Real-world gate shows when it could open. Passing alone does not end the burn: a passing miner is paid by its proper score, and gets the whole part only if its real-world average is zero or above.</p>
     <p>The rule, what it guarantees and what it does not: <a href="https://github.com/ace-coderr/wardmoth/blob/main/docs/MECHANISM.md#the-real-world-gate">docs/MECHANISM.md, the real-world gate</a>.</p>
   </div>
 </section>

@@ -134,6 +134,22 @@
       if (k < 1) requestAnimationFrame(tick);
     })(t0);
   };
+  // flash the rows whose value changed since the last refresh
+  const last = new Map();
+  WM.flash = function (row, key, value) {
+    if (last.has(key) && last.get(key) !== value) row.classList.add("flash");
+    last.set(key, value);
+    return row;
+  };
+  // a row of big numerals that count up, and count again when they change
+  WM.statCards = function (box, items) {
+    if (box.children.length !== items.length || !box.querySelector("[data-stat]"))
+      box.replaceChildren(...items.map(([label]) => el("div", { class: "card stat" }, el("div", { class: "num", "data-stat": label }, "0"), el("div", { class: "lbl" }, label))));
+    items.forEach(([, value, plain], i) => {
+      const num = box.children[i].firstChild;
+      if (plain) num.textContent = String(value); else WM.countUp(num, Number(value));
+    });
+  };
   WM.synthBadge = () => el("span", { class: "badge synth", title: "A test package the validator built by mutating a real release. Its label was sealed in advance. It is not on any registry, and it is not a detection." }, "synthetic challenge");
   WM.copyable = function (text) {
     const btn = el("button", { class: "btn copy", onclick: () => { navigator.clipboard.writeText(text).then(() => { btn.textContent = "copied"; setTimeout(() => (btn.textContent = "copy"), 1400); }); } }, "copy");
@@ -166,7 +182,7 @@
   };
   WM.entryHash = (e) => WM.sha256(WM.canonical({ seq: e.seq, kind: e.kind, ts_ns: e.ts_ns, prev: e.prev, body: e.body }));
 
-  const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.filter((x) => x.isIntersecting).forEach((x, i) => { x.target.style.setProperty("--d", Math.min(i, 5) * 0.06 + "s"); x.target.classList.add("in"); io.unobserve(x.target); }), { threshold: 0.08 }) : null;
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.filter((x) => x.isIntersecting).forEach((x, i) => { x.target.style.setProperty("--d", Math.min(i, 5) * 0.06 + "s"); x.target.classList.add("in"); io.unobserve(x.target); }), { threshold: 0, rootMargin: "0px 0px -24px 0px" }) : null;
   WM.observeReveal = (root) => (root || document).querySelectorAll(".reveal:not(.in)").forEach((n) => (io ? io.observe(n) : n.classList.add("in")));
 
   /* ---------- words that need explaining, explained where they appear ---------- */
