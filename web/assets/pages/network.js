@@ -3,9 +3,9 @@
   function split(e, net) {
     const box = document.getElementById("split");
     if (!e) return box.replaceChildren(WM.empty("Not available", "This validator does not report it yet."));
-    const parts = [["Paid for synthetic challenges", Number(e.synthetic), "var(--amber)", "at most " + WM.pct(Number(e.synthetic_cap), 0) + " for all miners"],
-      ["Paid for real releases", Number(e.real), "var(--mint)", "only to miners that pass the real-world gate"],
-      ["Burned", Number(e.burned), "var(--alarm)", "unearned: to the owner UID"]];
+    const parts = [["Paid for synthetic challenges", Number(e.synthetic), "var(--gold)", "at most " + WM.pct(Number(e.synthetic_cap), 0) + " for all miners"],
+      ["Paid for real releases", Number(e.real), "var(--text)", "only to miners that pass the real-world gate"],
+      ["Burned", Number(e.burned), "var(--muted)", "unearned: to the owner UID"]];
     const bar = el("div", { style: "display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--ink-700);margin-bottom:12px", role: "img", "aria-label": parts.map((p) => p[0] + " " + WM.pct(p[1], 1)).join(", ") },
       parts.map((p) => el("i", { style: "width:" + p[1] * 100 + "%;background:" + p[2] })));
     const cards = el("div", { class: "grid cols-3" }, parts.map((p) => el("div", { class: "card stat" }, el("div", { class: "num", style: "color:" + p[2] }, WM.pct(p[1], 1)), el("div", { class: "lbl" }, p[0]), el("div", { class: "muted", style: "font-size:.78rem;margin-top:6px" }, p[3]))));
@@ -26,13 +26,13 @@
       const serving = net ? net.neurons.filter((x) => x.uid !== net.owner_uid && x.axon && !(x.dividends > 0)) : [];
       document.getElementById("gate").replaceChildren(n.gate ? WM.gateTable(n.gate, serving.map((x) => ({ uid: x.uid, hotkey: x.hotkey, gate: n.gate.miners[x.hotkey] }))) : WM.empty("Not available", "This validator does not report it yet."));
       const st = document.getElementById("net-stats");
-      st.replaceChildren(...[["netuid", net ? net.netuid : (n.config || {}).netuid], ["block", net ? WM.num(net.block) : "–"], ["neurons", net ? net.neurons.length : 0], ["miner answers", WM.num(n.counts.answers || 0)]].map(([l, v]) => el("div", { class: "card stat" }, el("div", { class: "num" }, String(v)), el("div", { class: "lbl" }, l))));
+      WM.statCards(st, [["netuid", net ? net.netuid : (n.config || {}).netuid, true], ...(net ? [["block", net.block], ["neurons", net.neurons.length]] : []), ["miner answers", n.counts.answers || 0]]);
       document.getElementById("net-meta").textContent = net ? "tempo " + net.tempo + " · owner uid " + net.owner_uid : "";
       ids[0].replaceChildren();
       if (!net) ids[0].append(WM.empty("Metagraph not read yet", "The validator refreshes it every minute once running."));
       else {
         const tb = el("tbody");
-        net.neurons.forEach((x) => tb.append(el("tr", {}, el("td", { class: "mono" }, x.uid), el("td", { class: "mono muted" }, WM.short(x.hotkey, 8, 6)), el("td", {}, x.uid === net.owner_uid ? el("span", { class: "badge amber" }, "owner") : x.dividends > 0 || (x.validator_permit && !x.axon) ? el("span", { class: "badge ok" }, "validator") : x.axon ? el("span", { class: "badge" }, "miner") : el("span", { class: "badge" }, "idle")), el("td", { class: "mono muted" }, x.axon || "–"), el("td", { class: "n" }, WM.num(x.stake, 2)), el("td", { class: "n" }, WM.pct(x.incentive, 1)), el("td", { class: "n" }, WM.pct(x.dividends, 1)))));
+        net.neurons.forEach((x) => tb.append(WM.flash(el("tr", {}, el("td", { class: "mono" }, x.uid), el("td", { class: "mono muted" }, WM.short(x.hotkey, 8, 6)), el("td", {}, x.uid === net.owner_uid ? el("span", { class: "badge amber" }, "owner") : x.dividends > 0 || (x.validator_permit && !x.axon) ? el("span", { class: "badge ok" }, "validator") : x.axon ? el("span", { class: "badge" }, "miner") : el("span", { class: "badge" }, "idle")), el("td", { class: "mono muted" }, x.axon || "–"), el("td", { class: "n" }, WM.num(x.stake, 2)), el("td", { class: "n" }, WM.pct(x.incentive, 1)), el("td", { class: "n" }, WM.pct(x.dividends, 1))), "neuron-" + x.uid, x.hotkey + x.incentive + x.dividends)));
         ids[0].append(el("div", { class: "tbl-wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["UID", "Hotkey", "Role", "Axon", "Stake (alpha)", "Incentive", "Dividends"].map((h, i) => el("th", { class: i > 3 ? "n" : "" }, h)))), tb)));
       }
       ids[1].replaceChildren();

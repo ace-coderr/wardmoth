@@ -214,6 +214,10 @@ pre.wrap code { overflow-wrap: anywhere; }
 .timeline::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; background: linear-gradient(var(--gold), transparent); }
 .timeline .t { position: relative; padding: 4px 0 14px; }
 .timeline .t::before { content: ""; position: absolute; left: -22px; top: 10px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); border: 2px solid var(--gold); }
+.one-line { font: 600 1.05rem/1.5 var(--display); color: var(--gold-hot); margin-bottom: .7em; }
+tr.flash td { animation: flash 1.8s ease-out; }
+@keyframes flash { 0% { background: rgba(212, 165, 72, .34); } 100% { background: transparent; } }
+#head, #sets, #rounds { min-height: 40px; }
 .verify-ok { color: var(--good); } .verify-bad { color: var(--bad); }
 .callout { border-left: 3px solid var(--gold); padding: 12px 16px; background: rgba(212, 165, 72, .07); border-radius: 0 var(--r-s) var(--r-s) 0; color: var(--dim); font-size: .92rem; }
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease-out var(--d, 0s), transform .6s ease-out var(--d, 0s); }
@@ -379,6 +383,10 @@ html.embed #out .card * { min-width: 0 !important; }
   .hero-home { gap: 20px; }
   .hero-home .row .btn { flex: 1 1 100%; }
   .card { padding: 20px; }
+  .card.stat { padding: 16px 12px; }
+  .card.stat .num { font-size: clamp(1.45rem, 6.8vw, 2.2rem); }
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .kv dd { margin-bottom: 8px; }
 }
 @media (max-width: 420px) {
   .brand .word { display: none; }
