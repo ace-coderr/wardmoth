@@ -123,6 +123,8 @@ a.card:hover { text-decoration: none; }
 a.card:hover, .card.lift:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 16px 40px -20px rgba(212, 165, 72, .5); }
 .card h3 { color: var(--text); }
 .stat .num { font: 700 clamp(2.2rem, 5vw, 3.4rem)/1.05 var(--display); color: var(--gold); text-shadow: 0 0 32px rgba(212, 165, 72, .35); font-variant-numeric: tabular-nums; }
+.card.stat { container-type: inline-size; }
+.card.stat .num { font-size: min(clamp(2.2rem, 5vw, 3.4rem), 18cqi); }   /* a block number must fit its card */
 .stat .lbl { margin-top: 8px; font: 500 .84rem/1.4 var(--body); color: var(--dim); }
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .spread { justify-content: space-between; }

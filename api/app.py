@@ -678,14 +678,53 @@ def network_record(now_ns: int) -> Optional[dict]:
             "last_day": [[s["at"] // 1_000_000_000, s["dns_ms"], s["chain_ms"]] for s in samples if s["at"] >= day]}
 
 
+def asleep_spans(a: int, b: int, notes: list[dict], slack: int) -> list[tuple[int, int]]:
+    """When, inside the gap [a, b], the laptop was asleep or off: from each sleep until it woke or restarted."""
+    marks = [n for n in notes if n["kind"] in ("sleep", "wake", "restart")]
+    slept = [(n["at"], next((m["at"] for m in marks[i + 1:]), b))
+             for i, n in enumerate(marks) if n["kind"] == "sleep" and a - slack <= n["at"] < b]
+    return clipped(slept, a, b)
+
+
+def awake_outages(outages: list[tuple[int, int]], gaps: list[tuple[int, int]], notes: list[dict],
+                  slack: int) -> list[tuple[int, int]]:
+    """The parts of each chain outage in which the laptop was awake and something was running to try the chain.
+    A recorded outage lasts from the first failed call to the next good one, sleeps included."""
+    away = [span for a, b in gaps for span in asleep_spans(a, b, notes, slack)]
+    away += [(n["at"], n["until"]) for n in notes if n["kind"] == "launcher" and n["until"]]
+    return [(x, y) for outage in outages for x, y in subtract([outage], away) if y - x >= GAP_S * 1_000_000_000]
+
+
+def gap_cause(a: int, b: int, notes: list[dict], parts: list[dict], slack: int) -> str:
+    """What was recorded about the gap [a, b], in the order it happened. Left out: the wake that ended the stretch
+    before it, chain notes when none of the gap was put down to the chain, and Windows waking only to move a
+    sleeping laptop into hibernation."""
+    unreachable = any(p["kind"] == "chain unreachable" for p in parts)
+    near = sorted((n for n in notes if n["at"] <= b and (n["until"] or n["at"]) >= a - slack),
+                  key=lambda n: n["until"] if n["kind"] == "launcher" and n["until"] else n["at"])   # told when noticed
+    said: list[str] = []
+    for i, n in enumerate(near):
+        if (n["kind"] == "chain" and not unreachable) or (n["kind"] == "wake" and n["at"] < a):
+            continue
+        # recorded before scripts/keepawake.ps1 had words for these reasons
+        text = n["cause"].replace("see the reason (Windows sleep reason: Battery)",
+                                  "the battery ran low (Windows sleep reason: Battery)")
+        text = text.replace("see the reason (", "for another reason (")
+        if n["kind"] == "wake" and "S4 Doze to Hibernate" in text:
+            after = near[i + 1] if i + 1 < len(near) else None
+            if after and after["kind"] == "sleep" and "Hibernate from Sleep" in after["cause"]:
+                continue                                        # the next line says it
+            text = "Windows woke the laptop only to move it from sleep into hibernation."
+        if text not in said:
+            said.append(text)
+    return " ".join(said) or "not recorded"
+
+
 def gap_parts(a: int, b: int, notes: list[dict], chain: list[tuple[int, int]], slack: int,
               slow_spans: list[tuple[int, int]] = ()) -> list[dict]:
     """How much of a gap was the laptop asleep, how much the chain out of reach while it was awake,
     how much the network slow, and how much none of these."""
-    marks = [n for n in notes if n["kind"] in ("sleep", "wake", "restart")]
-    slept = [(n["at"], next((m["at"] for m in marks[i + 1:]), b))          # until it woke or restarted
-             for i, n in enumerate(marks) if n["kind"] == "sleep" and a - slack <= n["at"] < b]
-    asleep = clipped(slept, a, b)
+    asleep = asleep_spans(a, b, notes, slack)
     waiting = clipped([(n["at"], n["until"]) for n in notes if n["kind"] == "launcher" and n["until"]], a, b)
     out_of_reach = subtract(clipped(chain, a, b), waiting)        # nothing was running to try the chain while it waited to be started
     length = lambda spans: sum(y - x for x, y in spans)
@@ -796,11 +835,12 @@ def uptime():
     spans = outages + ([(since, now)] if since else [])
     slack = 120 * 1_000_000_000
     network = slow_stretches(network_samples())
-    gaps = [{"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
-             "parts": gap_parts(a, b, notes, spans, slack, network),
-             "cause": " ".join(dict.fromkeys(n["cause"] for n in notes
-                                             if n["at"] <= b and (n["until"] or n["at"]) >= a - slack)) or "not recorded"}
-            for a, b in rows]
+    gaps = []
+    for a, b in rows:
+        parts = gap_parts(a, b, notes, spans, slack, network)
+        gaps.append({"from_ms": a // 1_000_000, "to_ms": b // 1_000_000, "seconds": (b - a) // 1_000_000_000,
+                     "parts": parts, "cause": gap_cause(a, b, notes, parts, slack)})
+    tried = awake_outages(outages, [(a, b) for a, b in rows], notes, slack)
     span = (last - first) / 1e9 if first else 0
     down = sum(g["seconds"] for g in gaps)
     return {"since_ms": (first or 0) // 1_000_000, "until_ms": (last or 0) // 1_000_000, "gap_threshold_s": GAP_S,
@@ -808,7 +848,7 @@ def uptime():
             "down_seconds": down, "up_fraction": round(1 - down / span, 4) if span else None,
             "chain": {"unreachable_since_ms": since // 1_000_000 if since else None,
                       "outages": [{"from_ms": x // 1_000_000, "to_ms": y // 1_000_000, "seconds": (y - x) // 1_000_000_000}
-                                  for x, y in outages]},
+                                  for x, y in tried]},
             "sockets": socket_record(), "network": network_record(now), "traffic": traffic_record(now)}
 
 
