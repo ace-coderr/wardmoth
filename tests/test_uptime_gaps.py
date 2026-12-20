@@ -100,3 +100,29 @@ def test_subtracting_one_span_from_another():
     assert api.subtract([(0, 10)], [(3, 5)]) == [(0, 3), (5, 10)]
     assert api.subtract([(0, 10)], [(0, 10)]) == [] and api.subtract([(0, 10)], [(20, 30)]) == [(0, 10)]
     assert api.subtract([(0, 10), (12, 20)], [(8, 14)]) == [(0, 8), (14, 20)]
+
+
+def _note(at, kind, cause, until=None):
+    return {"at": at * 10**9, "until": until * 10**9 if until else None, "kind": kind, "cause": cause}
+
+
+def test_a_chain_outage_does_not_count_the_time_the_laptop_was_asleep():
+    notes = [_note(1600, "sleep", "asleep"), _note(9000, "wake", "woke")]
+    seconds = [(x // 10**9, y // 10**9) for x, y in
+               api.awake_outages([(1000 * 10**9, 10000 * 10**9)], [(1500 * 10**9, 9100 * 10**9)], notes, 120 * 10**9)]
+    assert seconds == [(1000, 1600), (9000, 10000)]
+
+
+def test_a_gap_cause_reads_in_order_and_leaves_out_what_did_not_happen_in_it():
+    notes = [_note(100, "chain", "Chain out of reach.", until=20000),
+             _note(990, "wake", "The laptop woke (Windows wake source: Power Button)."),
+             _note(1010, "sleep", "The laptop went to sleep: see the reason (Windows sleep reason: Battery)."),
+             _note(5000, "wake", "The laptop woke (Windows wake source: S4 Doze to Hibernate)."),
+             _note(5003, "sleep", "The laptop went to sleep: it moved from sleep to hibernation (Windows sleep reason: Hibernate from Sleep - Fixed Timeout)."),
+             _note(8000, "wake", "The laptop woke (Windows wake source: Unknown).")]
+    cause = api.gap_cause(1000 * 10**9, 8100 * 10**9, notes, [{"kind": "laptop asleep", "seconds": 7000}], 120 * 10**9)
+    assert cause.startswith("The laptop went to sleep: the battery ran low")
+    assert "Chain out of reach" not in cause and "Power Button" not in cause and "S4 Doze" not in cause
+    assert cause.index("hibernation") < cause.index("Unknown")
+    with_chain = api.gap_cause(1000 * 10**9, 8100 * 10**9, notes, [{"kind": "chain unreachable", "seconds": 60}], 120 * 10**9)
+    assert with_chain.startswith("Chain out of reach.")

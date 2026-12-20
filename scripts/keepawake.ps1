@@ -54,7 +54,8 @@ function Get-PowerNotes([datetime]$after) {
             if ($asked.who -eq 'StartMenuExperienceHost.exe') { 'Sleep was chosen in the Start menu' } else { "$(Get-PublicName $asked.who) asked for it" }
           } else { 'a program asked for it' }
         }
-        default { 'see the reason' }
+        'Battery' { 'the battery ran low' }
+        default { 'Windows gave another reason' }
       }
       $kind = 'sleep'; $cause = "The laptop went to sleep: $why (Windows sleep reason: $reason)."
     }
