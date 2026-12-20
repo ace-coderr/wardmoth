@@ -115,6 +115,16 @@
   };
   // red means malicious, green means safe; anything between is neutral
   WM.verdictColor = (p) => (p == null ? "" : p >= 0.5 ? "var(--bad)" : p < 0.02 ? "var(--good)" : "var(--dim)");
+  /* Why the synthetic part of miner emission is at 0%, from each miner's scored rounds and average; null if nothing explains it. */
+  WM.syntheticWhy = function (miners, minRounds) {
+    const synthetic = miners.filter((m) => m.synthetic && m.synthetic.rounds > 0);
+    const ready = synthetic.filter((m) => m.synthetic.rounds + (m.real ? m.real.rounds : 0) >= minRounds);
+    const lead = "Synthetic pay is 0% right now because ";
+    if (!synthetic.length) return lead + "no synthetic round has closed yet, and it starts once a miner has " + minRounds + " scored rounds and a synthetic average above zero.";
+    if (!ready.length) return lead + "no miner has " + minRounds + " scored rounds yet, and it starts once one does and its synthetic average is above zero.";
+    if (ready.some((m) => m.synthetic.ema > 0)) return null;
+    return lead + "no miner\u2019s moving average over its synthetic rounds is above zero, which is what the best single constant guess would score, and it returns to a miner as soon as a newly closed round lifts that miner\u2019s average above zero.";
+  };
   WM.meter = function (p) {
     const fill = el("i", { class: p == null ? "" : p >= 0.5 ? "hi" : p < 0.02 ? "lo" : "" });
     const m = el("div", { class: "meter", role: "meter", "aria-label": "Probability malicious", "aria-valuemin": "0", "aria-valuemax": "1", "aria-valuenow": p == null ? "0" : String(p) }, fill);
