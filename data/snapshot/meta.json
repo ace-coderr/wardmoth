@@ -1,14 +1,14 @@
 {
- "exported_ms": 1797816394888,
- "last_live_ms": 1797816395404,
+ "exported_ms": 1797820063549,
+ "last_live_ms": 1797820063400,
  "netuid": 705,
- "block": 8706013,
- "ledger_seq": 217414,
+ "block": 8706314,
+ "ledger_seq": 220122,
  "counts": {
-  "items": 14445,
-  "challenges": 28916,
-  "answers": 158046,
-  "rounds": 36,
-  "excluded": 15114
+  "items": 14551,
+  "challenges": 29278,
+  "answers": 160134,
+  "rounds": 37,
+  "excluded": 15157
  }
 }
