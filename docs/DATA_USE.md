@@ -68,7 +68,7 @@ Windows of about ten minutes after each change, from the counters, in MB per hou
 
 | window | change just made | counted, MB/h | GB/day |
 | --- | --- | --- | --- |
-| before | the old code, interface counters of the whole machine | about 1,500 | about 36 |
+| before | the old code, interface counters of the whole machine (not the validator's own count) | about 1,500 | about 36 |
 | 1 | counters and revision filter | 221 | 5.3 |
 | 2 | PyPI documents only for new projects and picked updates; synthetic sources labelled; downloads paced | 89 | 2.1 |
 | 3 | PyPI updates at a fifth, no update downloads over 3 MB | 66 | 1.6 |
@@ -78,7 +78,7 @@ Windows of about ten minutes after each change, from the counters, in MB per hou
 
 In the last window the sources were: npm documents 2.2 MB, PyPI 1.7 MB, package files 1.7 MB (of which 1.2 MB for the synthetic generator), synthetic documents and manifests 1.4 MB, chain 0.5 MB, everything else under 0.1 MB, in 8.7 minutes.
 
-So the unthrottled demand is about 1.3 GB a day, a third of it the synthetic generator's, which is not paced because the synthetic pool is 30% of what miners earn. The budget is set at 1 GB, which the pace holds: about 12 MB an hour of the 54 has to give, and it comes from updates to existing packages and from PyPI (about 29 MB an hour of the 54 is sampled updates and PyPI, so roughly two fifths fewer of those), not from new packages and not from the synthetic generator. This is an estimate from one window, not a measured day: the hourly lines in `traffic.jsonl` and the Network page give the measured days from now on. If the trade is wrong, `--daily-mb` raises it, and `--update-sample` and `--synthetic-per-hour` move the two big shares directly.
+So these short windows suggested an unthrottled demand of about 1.3 GB a day (superseded: the measured day, 551 MB per 24 hours of uptime, is in the next section), a third of it the synthetic generator's, which is not paced because the synthetic pool is 30% of what miners earn. The budget is set at 1 GB, which the pace holds: about 12 MB an hour of the 54 has to give, and it comes from updates to existing packages and from PyPI (about 29 MB an hour of the 54 is sampled updates and PyPI, so roughly two fifths fewer of those), not from new packages and not from the synthetic generator. That was an estimate from short windows that began just after restarts and so ran high; the measured day is in the next section (551 MB per 24 hours of uptime, 55% of the budget, so the pace line was not reached). If the trade is wrong, `--daily-mb` raises it, and `--update-sample` and `--synthetic-per-hour` move the two big shares directly.
 
 ## Coverage, against data
 
