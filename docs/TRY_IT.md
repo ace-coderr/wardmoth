@@ -167,7 +167,7 @@ Switch the corpus off with `WARDMOTH_DEMO=0` (the subnet then stays idle, as in 
 WARDMOTH_LIVE_FEED=1 docker compose -f docker-compose.chain.yml up
 ```
 
-Now the validator reads the public npm changes feed and registry, and draws synthetic challenges from real packages (one an hour per `WARDMOTH_SYNTHETIC_PER_HOUR`, default 60). It only downloads packages and analyses them statically, in an unpacked temporary folder; nothing from a package is installed, imported or run. Budget: **1 GB a day on by default** (`WARDMOTH_DAILY_MB`); the validator slows down at 85% and stops reading at 100%, and says so in `/data/logs/validator.log`. Measured use with the same settings is in [DATA_USE.md](DATA_USE.md).
+Now the validator reads the public npm changes feed and registry, and draws synthetic challenges from real packages (one an hour per `WARDMOTH_SYNTHETIC_PER_HOUR`, default 60). It only downloads packages and analyses them statically, in an unpacked temporary folder; nothing from a package is installed, imported or run. Budget: **1 GB a day on by default** (`WARDMOTH_DAILY_MB`); the validator slows down at 85% and stops reading at 100%, and says so in `/data/logs/validator.log`. Measured on the testnet validator (synthetic challenges at 24 an hour, not the default 60, which costs more and was not measured): 551 MB per 24 hours of uptime, 55% of that budget (17 December 13:00 to 20 December 23:47 UTC, 24.25 hours up; shorter windows ran higher). Details in [DATA_USE.md](DATA_USE.md).
 
 Challenges start within a minute. The first synthetic round (40 challenges) closes in about 40 minutes at 60 an hour. Real-world rounds need real advisories and take days, as on the testnet. With the live feed on, the demo corpus is not used.
 
