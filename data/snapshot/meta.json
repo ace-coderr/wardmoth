@@ -1,9 +1,9 @@
 {
- "exported_ms": 1798050885974,
- "last_live_ms": 1798050868942,
+ "exported_ms": 1798050957162,
+ "last_live_ms": 1798050929011,
  "netuid": 705,
  "block": 8723096,
- "ledger_seq": 303218,
+ "ledger_seq": 303220,
  "counts": {
   "items": 18947,
   "challenges": 39595,
