@@ -104,7 +104,14 @@ else:
     raise SystemExit("the chain did not start producing blocks")
 PY
   say "making throwaway wallets (no password, kept only inside this container) and registering the subnet"
-  python scripts/bootstrap_localnet.py
+  # safe to run again: what already exists is reused, so a busy machine only costs time
+  local attempt
+  for attempt in 1 2 3; do
+    if python scripts/bootstrap_localnet.py; then break; fi
+    [ "$attempt" = 3 ] && exit 1
+    say "setting up the subnet failed; trying again in $((attempt * 20)) s"
+    sleep $((attempt * 20))
+  done
 
   local netuid vhk ip
   netuid=$(python -c "import json;print(json.load(open('$DATA/localnet-state.json'))['netuid'])")

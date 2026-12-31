@@ -55,32 +55,66 @@ def ensure_wallet(name: str) -> Wallet:
     return w
 
 
-def run(sub, intent, signer, what: str, attempts: int = 6):
-    """Submit an intent, retrying transient MEV Shield failures.
+def backoff(attempt: int) -> float:
+    """Seconds to wait after a failed attempt (counted from 0): 1.5, 2.4, 3.8, 6, 10, 16, then 20."""
+    return min(1.5 * 1.6 ** attempt, 20.0)
+
+
+def wait_for_node(sub, limit: float = 180, sleep=time.sleep) -> None:
+    """Return once the node answers and has produced a new block; give up after ``limit`` seconds."""
+    first, waited, attempt = None, 0.0, 0
+    while True:
+        try:
+            block = sub.block
+            if first is None:
+                first = block
+            elif block > first:
+                return
+        except Exception as exc:  # noqa: BLE001 - whatever the connection raises, the answer is to ask again
+            log(f"node not answering yet ({type(exc).__name__})")
+        if waited >= limit:
+            raise SystemExit(f"the node produced no new block in {limit:.0f} s")
+        pause = 0.5 if first is not None and attempt < 10 else backoff(attempt)
+        sleep(pause)
+        waited, attempt = waited + pause, attempt + 1
+
+
+def run(sub, intent, signer, what: str, attempts: int = 20, done=None, sleep=time.sleep):
+    """Submit an intent, retrying transient failures patiently.
 
     v11 always routes burned registration through MEV Shield (the SDK refuses
-    an unshielded raw call). With 0.25 s fast blocks the shield key rotates
-    quickly, so the decrypted inner call can miss its era (EXPIRED) or the
-    next key can be momentarily unavailable. Both are retried; everything
-    else is sent unshielded on localnet.
+    an unshielded raw call), and the runtime lets a shielded call live for 8
+    blocks only: 2 seconds with 0.25 s fast blocks. On a busy machine that
+    window is missed again and again for a while, and the next shield key can
+    be momentarily unavailable. So each retry waits longer than the one before
+    (about five minutes in all for 20 attempts), and only starts once the node
+    answers with a new block. ``done`` says whether the step has taken effect
+    after all, so that a lost reply does not submit it twice.
     """
     result = None
     for i in range(attempts):
+        wait_for_node(sub, sleep=sleep)
+        if i and done and done():
+            log(f"{what}: it had gone through")
+            return result
         try:
             result = sub.execute(intent, signer, shielded=False)
-        except bt.ChainError as exc:
-            if "NextKey" not in str(exc):
+        except Exception as exc:  # noqa: BLE001
+            transient = isinstance(exc, (OSError, TimeoutError)) or type(exc).__module__.startswith("bittensor._transport")
+            if not transient and not (isinstance(exc, bt.ChainError) and "NextKey" in str(exc)):
                 raise
-            log(f"{what}: shield key not ready, retry {i + 1}/{attempts}")
-            time.sleep(1.5)
+            log(f"{what}: {type(exc).__name__}, retry {i + 1}/{attempts}")
+            sleep(backoff(i))
             continue
         code = str(getattr(result.error, "code", "")) if not result.success else ""
-        if result.success or "EXPIRED" not in code:
+        if result.success or "EXPIRED" not in code.upper():
             return must(result, what)
         log(f"{what}: shielded inner call expired, retry {i + 1}/{attempts}")
-        time.sleep(1.5)
+        sleep(backoff(i))
+    if done and done():
+        return result
     if result is None:
-        raise SystemExit(f"{what} failed: shield key never became available")
+        raise SystemExit(f"{what} failed: the node or its shield key never became available")
     return must(result, what)
 
 
@@ -116,7 +150,16 @@ def main() -> int:
         raise SystemExit("refusing: bootstrap_localnet only talks to a local chain "
                          "(LOCALNET_HOSTS names more hosts, such as the chain container of the compose file)")
 
-    sub = bt.Subtensor(ENDPOINT)
+    for attempt in range(12):
+        try:
+            sub = bt.Subtensor(ENDPOINT)
+            break
+        except Exception as exc:  # noqa: BLE001 - the node may still be starting
+            if attempt == 11:
+                raise
+            log(f"cannot connect yet ({type(exc).__name__}), trying again")
+            time.sleep(backoff(attempt))
+    wait_for_node(sub)
     log(f"connected to {ENDPOINT}, block {sub.block}, fast blocks={sub.is_fast_blocks()}")
     genesis_hash = genesis_hash_of(ENDPOINT)
 
@@ -171,7 +214,8 @@ def main() -> int:
     for name in [VALIDATOR, *MINERS]:
         hk = wallets[name].hotkey.ss58_address
         if sub.neurons.uid(hotkey_ss58=hk, netuid=netuid) is None:
-            run(sub, bt.BurnedRegister(netuid=netuid), wallets[name], f"register {name}", attempts=20)
+            run(sub, bt.BurnedRegister(netuid=netuid), wallets[name], f"register {name}",
+                done=lambda: sub.neurons.uid(hotkey_ss58=hk, netuid=netuid) is not None)
             log(f"registered {name} on netuid {netuid}")
 
     vhk = wallets[VALIDATOR].hotkey.ss58_address
