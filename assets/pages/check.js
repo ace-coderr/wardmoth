@@ -50,7 +50,7 @@
       const dl = el("dl", { class: "kv" }); facts.forEach(([k, val]) => dl.append(el("dt", {}, k), el("dd", {}, String(val))));
       const tl = el("div", { class: "timeline" });
       (r.challenges || []).forEach((c) => tl.append(el("div", { class: "t" }, el("b", { class: "mono", style: "font-size:.8rem" }, "stage " + c.stage), el("div", { class: "muted", style: "font-size:.82rem" }, "asked " + c.miners + " miners, " + c.answers + " answered · " + WM.agoNs(c.issued_ns) + " · ledger #" + c.ledger_seq))));
-      out.append(el("div", { class: "grid cols-2 sec reveal" }, el("div", { class: "card" }, el("h3", {}, "Registry facts"), facts.length ? dl : el("p", { class: "muted" }, "No registry metadata recorded.")), el("div", { class: "card" }, el("h3", {}, "Challenge timeline"), tl)));
+      out.append(el("div", { class: "grid cols-2 sec reveal" }, el("div", { class: "card" }, el("h2", { class: "h3" }, "Registry facts"), facts.length ? dl : el("p", { class: "muted" }, "No registry metadata recorded.")), el("div", { class: "card" }, el("h2", { class: "h3" }, "Challenge timeline"), tl)));
     }
     WM.observeReveal(out);
   }
@@ -61,7 +61,7 @@
     try {
       const r = await api("/v1/check", q);
       if (!r.known) {
-        out.replaceChildren(el("div", { class: "state", role: "status", html: '<img class="moth-ico" src="favicon.svg" alt=""><h3>Queued for the miners</h3><p>' + WM.esc(r.message || "") + " This page updates when they answer.</p>" }));
+        out.replaceChildren(el("div", { class: "state", role: "status", html: '<img class="moth-ico" src="favicon.svg" alt=""><h2 class="h3">Queued for the miners</h2><p>' + WM.esc(r.message || "") + " This page updates when they answer.</p>" }));
         if (stopPoll) stopPoll();
         let tries = 0;
         stopPoll = WM.poll(async () => {
