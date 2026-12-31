@@ -274,12 +274,24 @@ def detector_of(model: Optional[str]) -> Optional[str]:
 def round_detectors(c, round_id: int) -> dict:
     """hotkey -> the detector version(s) behind that miner's answers in one round, "v1+v2" if both."""
     seen: dict[str, set] = {}
-    for r in c.execute("SELECT DISTINCT a.miner_hotkey, a.model FROM answers a JOIN challenges ch ON ch.challenge_id=a.challenge_id "
-                       "JOIN items i ON i.key=ch.item_key WHERE i.round_id=?", (round_id,)):
+    # CROSS JOIN keeps the items of the round as the outer loop, so only their answers are read
+    for r in c.execute("SELECT DISTINCT a.miner_hotkey, a.model FROM items i CROSS JOIN challenges ch ON ch.item_key=i.key "
+                       "CROSS JOIN answers a ON a.challenge_id=ch.challenge_id WHERE i.round_id=?", (round_id,)):
         v = detector_of(r["model"])
         if v:
             seen.setdefault(r["miner_hotkey"], set()).add(v)
     return {hk: "+".join(sorted(v)) for hk, v in seen.items()}
+
+
+def all_round_detectors(c) -> dict:
+    """round_id -> what round_detectors says for it, for every round, in one pass over the answers."""
+    seen: dict[int, dict[str, set]] = {}
+    for r in c.execute("SELECT DISTINCT i.round_id, a.miner_hotkey, a.model FROM answers a JOIN challenges ch "
+                       "ON ch.challenge_id=a.challenge_id JOIN items i ON i.key=ch.item_key WHERE i.round_id IS NOT NULL"):
+        v = detector_of(r["model"])
+        if v:
+            seen.setdefault(r["round_id"], {}).setdefault(r["miner_hotkey"], set()).add(v)
+    return {rid: {hk: "+".join(sorted(v)) for hk, v in by.items()} for rid, by in seen.items()}
 
 
 def round_detector(by_miner: dict) -> Optional[str]:
@@ -463,14 +475,26 @@ def miners():
             "owner_uid": net.get("owner_uid"), "block": net.get("block")}
 
 
+BUILT = "CASE WHEN instr(s.base_key, ' ') > 0 THEN 'chimera' ELSE 'single' END"
+
+
 def round_generator(c, r) -> Optional[str]:
     """How a synthetic round's challenges were built: from one release each ("single"), from several
     ("chimera"), or both. Only the fact is published, never which releases."""
     if r["pool"] != "synthetic":
         return None
-    kinds = {x[0] for x in c.execute("SELECT DISTINCT CASE WHEN instr(s.base_key, ' ') > 0 THEN 'chimera' ELSE 'single' END "
-                                     "FROM items i JOIN sealed s ON s.item_key = i.key WHERE i.round_id=?", (r["round_id"],))}
+    kinds = {x[0] for x in c.execute(f"SELECT DISTINCT {BUILT} FROM items i JOIN sealed s ON s.item_key = i.key "
+                                     "WHERE i.round_id=?", (r["round_id"],))}
     return "+".join(sorted(kinds, reverse=True)) or None
+
+
+def all_round_generators(c) -> dict:
+    """round_id -> what round_generator says for it, for every synthetic round, in one query."""
+    kinds: dict[int, set] = {}
+    for rid, kind in c.execute(f"SELECT DISTINCT i.round_id, {BUILT} FROM sealed s JOIN items i ON i.key = s.item_key "
+                               "JOIN rounds r ON r.round_id = i.round_id WHERE r.pool='synthetic'"):
+        kinds.setdefault(rid, set()).add(kind)
+    return {rid: "+".join(sorted(k, reverse=True)) for rid, k in kinds.items()}
 
 
 @app.get("/v1/rounds")
@@ -480,19 +504,21 @@ def rounds(limit: int = Query(50, ge=1, le=500)):
                      "final_ns, final_n_items, final_n_positives, final_base_rate, final_changed, final_result "
                      "FROM rounds ORDER BY round_id DESC LIMIT ?", (limit,)).fetchall()
     final_s = (kv(c, "config", {}) or {}).get("final_s")
-    return {"rounds": [round_summary(c, r, final_s) for r in rows]}
+    # one query each for all the rounds: asking round by round reads every answer once per round
+    detectors, generators = all_round_detectors(c), all_round_generators(c)
+    newest = dict(c.execute("SELECT round_id, MAX(published_ns) FROM items WHERE round_id IS NOT NULL GROUP BY round_id"))
+    return {"rounds": [round_summary(r, final_s, detectors.get(r["round_id"], {}), generators.get(r["round_id"]),
+                                     newest.get(r["round_id"])) for r in rows]}
 
 
-def round_summary(c, r, final_s) -> dict:
+def round_summary(r, final_s, detectors: dict, generator: Optional[str], newest: Optional[int]) -> dict:
     """One round with each miner's provisional score and, once settled, its final score."""
     provisional = json.loads(r["result"])
     final = json.loads(r["final_result"]) if r["final_result"] else {}
-    newest = c.execute("SELECT MAX(published_ns) p FROM items WHERE round_id=?", (r["round_id"],)).fetchone()["p"]
     out = {k: r[k] for k in ("round_id", "closed_ns", "n_items", "n_releases", "n_positives", "base_rate", "ledger_head",
                              "final_ns", "final_n_items", "final_n_positives", "final_base_rate", "final_changed")}
     synthetic = r["pool"] == "synthetic"
-    detectors = round_detectors(c, r["round_id"])
-    out.update(detector=round_detector(detectors), generator=round_generator(c, r), pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
+    out.update(detector=round_detector(detectors), generator=generator, pool=r["pool"], status="sealed" if synthetic else "final" if r["final_ns"] else "provisional",
                weights=json.loads(r["weights"]),
                final_due_ns=newest + int(final_s * 1e9) if newest and final_s and not synthetic else None,
                miners=[{"hotkey": hk, "uid": (provisional.get(hk) or final.get(hk) or {}).get("uid"),
