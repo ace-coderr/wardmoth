@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 import xmlrpc.client
 from dataclasses import dataclass, field
@@ -50,6 +51,15 @@ def _iso(ts: float | str) -> str:
 
 class TooBig(Exception):
     """A document that had more than the allowed number of bytes to receive."""
+
+
+EMAIL = re.compile(r"""\s*<?\(?[^\s<>,;()"']+@[^\s<>,;()"']+\.[^\s<>,;()"']+\)?>?""")
+
+
+def no_email(text: Optional[str]) -> str:
+    """``text`` without any email address: a name field often reads "Name <address>", and the address
+    is a person's, which nothing here needs to publish."""
+    return EMAIL.sub("", text or "").strip(" ,;")
 
 
 def _get_json(client: httpx.Client, url: str, wire_limit: int = 1 << 40) -> Optional[dict]:
@@ -377,8 +387,8 @@ def pypi_release(doc: dict) -> Optional[Release]:
         return None
     meta = {
         "description": (info.get("summary") or "")[:300],
-        "author": (info.get("author") or "")[:120],
-        "author_email_domain": (info.get("author_email") or "").split("@")[-1][:80] or None,
+        "author": no_email(info.get("author"))[:120],
+        "author_email_domain": (info.get("author_email") or "").split("@")[-1].strip(" >\"')")[:80] or None,
         "home_page": (info.get("home_page") or "")[:200] or None,
         "project_urls": {k: str(v)[:200] for k, v in list((info.get("project_urls") or {}).items())[:10]},
         "requires_dist": (info.get("requires_dist") or [])[:50],

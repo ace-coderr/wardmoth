@@ -28,6 +28,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from feeds.registry import no_email
 from subnet import traffic
 from subnet.protocol.ledger import GENESIS, OPEN_SEQ_SQL, SEAL_MARGIN_NS, head_message
 from subnet.scoring.engine import MinerState, Params, parts, shares
@@ -342,6 +343,8 @@ def item_view(c, r, now_ns, states, full=False) -> dict:
         rel = json.loads(r["release"])
         out["release"] = {k: rel.get(k) for k in ("published_at", "tarball_url", "tarball_integrity")}
         out["metadata"] = rel.get("metadata", {})
+        if out["metadata"].get("author"):     # releases recorded before addresses were left out
+            out["metadata"] = {**out["metadata"], "author": no_email(out["metadata"]["author"])}
         out["challenges"] = [dict(x) for x in c.execute(
             "SELECT challenge_id, stage, issued_ns, deadline_ns, ledger_seq, miners, answers FROM challenges "
             "WHERE item_key=? ORDER BY stage", (r["key"],))]

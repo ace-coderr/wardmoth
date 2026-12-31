@@ -205,3 +205,10 @@ def test_a_window_of_counters_is_divided_by_the_time_the_validator_was_up():
     s = mtd.summarise(rows, 6 * 3600)
     assert s["total_mb"] == 66.0 and s["mb_per_hour_up"] == 11.0 and s["mb_per_day_of_24_hours_up"] == 264.0
     assert s["mb_per_day_by_source"]["npm_documents"] == 240.0 and s["counts"] == {"docs_all": 3}
+
+
+def test_an_author_field_is_published_without_the_email_address():
+    from feeds.registry import no_email
+    assert no_email("A Person <a.person@mail.invalid>") == "A Person"
+    assert no_email("a@mail.invalid, B (b@mail.invalid)") == "B"
+    assert no_email("Some Team") == "Some Team" and no_email(None) == ""
