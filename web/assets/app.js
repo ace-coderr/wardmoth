@@ -107,9 +107,9 @@
   /* ---------- reusable view pieces ---------- */
   const MOTH_SVG = '<img class="moth-ico" src="favicon.svg" alt="">';
   WM.loading = (n = 4, h = 62) => el("div", { "aria-busy": "true", "aria-label": "Loading" }, Array.from({ length: n }, () => el("div", { class: "skel line", style: "height:" + h + "px" })));
-  WM.empty = (title, body) => el("div", { class: "state", role: "status", html: MOTH_SVG + "<h3>" + WM.esc(title) + "</h3><p>" + body + "</p>" });
+  WM.empty = (title, body) => el("div", { class: "state", role: "status", html: MOTH_SVG + "<h2 class=\"h3\">" + WM.esc(title) + "</h2><p>" + body + "</p>" });
   WM.fail = function (err, retry) {
-    const box = el("div", { class: "state error", role: "alert", html: MOTH_SVG + "<h3>Could not load this</h3><p>" + WM.esc(err.message || err) + "</p>" });
+    const box = el("div", { class: "state error", role: "alert", html: MOTH_SVG + "<h2 class=\"h3\">Could not load this</h2><p>" + WM.esc(err.message || err) + "</p>" });
     if (retry) box.append(el("button", { class: "btn", onclick: retry }, "Try again"));
     return box;
   };

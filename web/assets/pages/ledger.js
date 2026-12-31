@@ -37,7 +37,7 @@
     dl.append(el("dt", {}, "Entries so far"), el("dd", {}, lh ? WM.num(lh.seq + 1) : "0"), el("dt", {}, "Live head"), el("dd", { class: "mono" }, lh ? lh.hash : "–"), el("dt", {}, "Signed head"), el("dd", { class: "mono" }, h ? "#" + h.seq + " " + h.hash : "none yet"), el("dt", {}, "Validator"), el("dd", { class: "mono" }, h ? h.validator : "–"), el("dt", {}, "Signature"), el("dd", { class: "mono" }, h ? WM.short(h.signature, 14, 10) : "–"), el("dt", {}, "Message signed"), el("dd", { class: "mono" }, d.head_message ? d.head_message.replace(/\n/g, " ⏎ ") : "–"));
     const an = el("div", {});
     if (d.anchors && d.anchors.length) { an.append(el("h3", { style: "margin-top:20px" }, "On-chain anchors"), ...d.anchors.slice(0, 5).map((a) => el("div", { class: "ev" }, el("b", {}, a.ok ? "anchored" : "failed"), el("span", { class: "mono" }, "#" + a.seq + " " + WM.short(a.hash, 12, 8)), el("span", { class: "muted mono", style: "margin-left:auto" }, WM.agoNs(a.at_ns))))); }
-    headBox.append(el("div", { class: "card" }, el("h3", {}, "Chain head"), dl, an));
+    headBox.append(el("div", { class: "card" }, el("h2", { class: "h3" }, "Chain head"), dl, an));
   }
   function renderEntries(rows) {
     entriesBox.replaceChildren();
