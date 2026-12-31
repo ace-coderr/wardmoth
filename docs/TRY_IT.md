@@ -73,7 +73,7 @@ Open **http://localhost:8000/**. Every page reads the API in the container, not 
 ```bash
 docker compose run --rm replay audit      # the audit and the ledger check again, then exit (0 = passed)
 docker compose run --rm replay tamper     # change one number in one recorded answer; the audit must fail
-docker compose run --rm replay test       # the unit tests (216 pass; one needs a tool the image does not carry and is skipped)
+docker compose run --rm replay test       # the unit tests (in the image 245 pass and 3 are skipped)
 docker compose exec replay python -m scripts.verify_ledger --api http://127.0.0.1:8000 --no-chain
 docker compose exec replay python -m scripts.audit_rounds --as-of-last-entry --data-dir /data/validator
 ```
