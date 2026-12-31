@@ -10,6 +10,8 @@ Every new release is a moth. Some carry fire. Validators challenge miners the mo
 
 > Network: Bittensor 11.3.11 on the **test network only**. No real TAO is involved anywhere.
 > Testnet NetUID: **705** (created 2026-12-12; plan and spend in [docs/TESTNET_PLAN.md](docs/TESTNET_PLAN.md)).
+>
+> **Where testnet 705 stands (31 December 2026, 09:56 UTC).** The validator has been up **29.6%** of the time since 13 December. The real-world gate is closed: **4 of the 20** malicious releases it needs in 14 days. **2 real-world rounds** have closed (24 and 29 December, both still provisional) and 76 synthetic ones, with about **317,000 miner answers in closed rounds** (350,000 logged). Synthetic pay is at its **30% cap** and 70% is burned. The Network and Miner Board pages show the current figures.
 > Progress by task: [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Scope
@@ -143,7 +145,7 @@ Every downloaded package is treated as hostile. Packages are fetched and read, n
 ## Honest limits
 
 - Ground truth lags: advisories appear hours to weeks after a release (in a sample, about half of them within 24 hours). So provisional scores label some malicious releases as benign until the day-7 settlement, an advisory published after day 7 never counts, and some releases are never labelled.
-- Real-world positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so real-world rounds can take days to close.
+- Real-world positives are rare. In the first two days of the localnet experiment no advisory had yet matched any of about 2,700 challenged releases, so real-world rounds can take days to close. On testnet the first closed on 24 December, and the reference miner's skill in the two real-world rounds closed so far (provisional, 3 malicious releases each) was −5.28 and −0.20, both below zero.
 - Synthetic challenges test a narrower thing than the real world does: telling injected behaviour from harmless edits. A miner can be good at one and poor at the other, and the validator that writes them knows the answers ([docs/AUDIT.md](docs/AUDIT.md)).
 - The detector is a baseline for miners to beat. Synthetic challenges are read by v2, which analyses the JavaScript syntax tree; registry releases by v1, a small model over pattern counts, because v2 scored below it on real held-out releases. v2 is still weak on templates it has not seen. Numbers for both, and what they do not show, are in [docs/DETECTOR.md](docs/DETECTOR.md).
 - Only npm is scored; PyPI detection is not measured anywhere in this repository.

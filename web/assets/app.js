@@ -285,7 +285,10 @@
         el("td", { class: "n" }, r.days_to_open_in_a_wave == null ? (r.uptime >= 1 ? "–" : "more than 9 days") : "about " + r.days_to_open_in_a_wave + " days")));
       const mine = pr.per_window_at_uptime == null ? "" : ", and about " + pr.per_window_at_uptime + " for this one, which is up " + Math.round(pr.uptime * 100) + "% of the time";
       const closed = pr.opens ? "enough to open at this uptime" : "short of the " + g.needed + " the gate needs at this uptime, so it stays closed";
-      const timing = pr.earliest_open_never_stopping
+      const past = pr.checkpoint_2_ends && Date.now() > Date.parse(pr.checkpoint_2_ends + "T23:59:59Z");
+      const timing = past
+        ? "This projection was made before Checkpoint #2 closed on " + day(pr.checkpoint_2_ends) + (pr.earliest_open_never_stopping ? "; it put the earliest date a validator that never stops could hold " + g.needed + " at " + day(pr.earliest_open_never_stopping) : "") + "."
+        : pr.earliest_open_never_stopping
         ? (pr.before_checkpoint_2 ? "It could open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ", only if a wave of malicious releases arrives." : "It will not open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ": even a validator that never stops would first hold " + g.needed + " about " + day(pr.earliest_open_never_stopping) + " at the rate since " + pr.since + (pr.earliest_open_in_a_wave ? ", or about " + day(pr.earliest_open_in_a_wave) + " if a wave like the one before " + pr.wave_to + " arrived now" : "") + ".")
         : "It will not open before Checkpoint #2 closes on " + day(pr.checkpoint_2_ends) + ".";
       proj = el("div", { style: "margin-top:10px" },
