@@ -143,3 +143,12 @@ To see the worst case, the same catch-up was queued over the longest range it wi
 
 The cost on the wire, read as the excess of the two hourly records it ran in over the neighbouring hours: about 15 MB in all (documents of about 2 kB; the feed pages 2 MB). That is a fifth of what the earlier estimate gave for a stop of this length. The 8 challenged releases have the source `catchup`; none was in a provisional round.
 
+## Email addresses in package metadata
+
+The validator records what the registries publish about each release it challenges. For npm, the publisher and maintainers
+are recorded as account names, without addresses. For PyPI, the author field and the description are recorded, and some
+maintainers put their email address there. Addresses recorded that way are in older ledger entries, and so they can appear in
+the published snapshot, past snapshots included, and in the replay recording; free text such as a description can hold one in either
+registry. These addresses are already public on the registries. The ledger is hash-chained, so an old entry cannot be edited
+without breaking every entry after it. New entries leave email addresses out of the PyPI author field; descriptions are
+recorded as their publisher wrote them.
